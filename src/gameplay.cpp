@@ -1,8 +1,13 @@
 #include "app.hpp"
+#include "humanize.hpp"
 
 #include <windows.h>
 
+#include <algorithm>
 #include <cmath>
+#include <cstdint>
+#include <unordered_map>
+#include <vector>
 
 namespace app {
 
@@ -49,12 +54,104 @@ int localTeam(const std::vector<nf::Player>& players)
 
 bool aimCandidate(const nf::Player& p, int myTeam)
 {
-    if (p.self || p.dying || p.dbno || !p.hasHead) return false;
+    if (p.self || p.dying || p.dbno) return false;
     if (!gSet.showBots.load() && p.bot) return false;
     if (gSet.teamCheck.load() && myTeam >= 0 && p.team == myTeam) return false;
     if (gSet.maxDistance.load() > 0.f && p.distance > gSet.maxDistance.load()) return false;
     return true;
 }
+
+// Picks the bone the aimbot/triggerbot points at: 0 head, 1 neck, 2 chest (spine).
+// Falls back to the head when the chosen bone was not readable.
+bool aimPoint(const nf::Player& p, int hitbox, nf::Vec3& out)
+{
+    auto bone = [&](int slot) -> bool {
+        if (slot < 0 || slot >= nf::kBoneSlots || !p.hasBone[slot]) return false;
+        out = p.bones[slot];
+        return true;
+    };
+    if (hitbox == 1 && bone(nf::kBoneNeck)) return true;
+    if (hitbox == 2 && bone(nf::kBoneSpine)) return true;
+    if (!p.hasHead) return false;
+    out = p.head;
+    return true;
+}
+
+// One shared humanizing random source; aimStep and triggerStep both run on the
+// single cheatLoop thread, so no locking is needed.
+nf::HumanRng& rng()
+{
+    static nf::HumanRng instance(GetTickCount64()
+        ^ (static_cast<uint64_t>(GetCurrentProcessId()) << 16)
+        ^ static_cast<uint64_t>(GetCurrentThreadId()));
+    return instance;
+}
+
+struct VelSample {
+    nf::Vec3 pos{};
+    nf::Vec3 vel{};
+    ULONGLONG time = 0;
+    bool valid = false;
+};
+
+// Per-pawn head velocity, smoothed, used to lead moving targets.
+struct VelTable {
+    std::unordered_map<uintptr_t, VelSample> map;
+
+    nf::Vec3 track(uintptr_t pawn, const nf::Vec3& pos, ULONGLONG now)
+    {
+        if (map.size() > 128) map.clear();
+        VelSample& s = map[pawn];
+        if (!s.valid) {
+            s.pos = pos;
+            s.time = now;
+            s.valid = true;
+            return s.vel;
+        }
+        if (now > s.time) {
+            const double dt = static_cast<double>(now - s.time) / 1000.0;
+            const nf::Vec3 delta = pos - s.pos;
+            if (dt >= 0.002 && dt <= 0.5) {
+                const double inv = 1.0 / dt;
+                nf::Vec3 inst{ delta.x * inv, delta.y * inv, delta.z * inv };
+                const double speed = std::sqrt(nf::dot(inst, inst));
+                if (speed > 900.0 && speed > 1e-6) {
+                    const double k = 900.0 / speed;
+                    inst = { inst.x * k, inst.y * k, inst.z * k };
+                }
+                if (nf::finite(inst)) {
+                    s.vel = { s.vel.x * 0.7 + inst.x * 0.3,
+                              s.vel.y * 0.7 + inst.y * 0.3,
+                              s.vel.z * 0.7 + inst.z * 0.3 };
+                }
+            }
+            s.pos = pos;
+            s.time = now;
+        }
+        return s.vel;
+    }
+};
+
+// Leads a moving target by a small human-scale time that grows with distance.
+nf::Vec3 applyLead(const nf::Vec3& point, const nf::Vec3& velocity, double distanceM)
+{
+    if (!gSet.aimPrediction.load()) return point;
+    const double t = std::clamp(distanceM / 60.0, 0.0, 1.0);
+    const double lead = 0.09 * (0.5 + 0.5 * t);
+    nf::Vec3 out{ point.x + velocity.x * lead, point.y + velocity.y * lead,
+                  point.z + velocity.z * lead };
+    const nf::Vec3 delta = out - point;
+    const double mag = std::sqrt(nf::dot(delta, delta));
+    if (!nf::finite(out)) return point;
+    if (mag > 80.0 && mag > 1e-6) {
+        const double k = 80.0 / mag;
+        out = { point.x + delta.x * k, point.y + delta.y * k, point.z + delta.z * k };
+    }
+    return out;
+}
+
+constexpr float kMaxStepPx = 60.f;      // never jump further than this in one tick
+constexpr float kStopErrorPx = 1.2f;    // close enough, stop moving (natural stop)
 
 } // namespace
 
@@ -63,50 +160,100 @@ void aimStep(nf::Game& game, const nf::Camera& cam, uintptr_t mePawn,
 {
     (void)game;
     (void)mePawn;
-    gAimTarget = 0;
-    if (!gSet.aimbot.load() || gMenuOpen.load() || !cam.valid) return;
-    if (!keyDown(gSet.aimKey.load())) return;
+
+    struct AimState {
+        uintptr_t pawn = 0;
+        ULONGLONG readyAt = 0; // reaction-time deadline for the current lock
+        VelTable vel;
+    };
+    static AimState state;
+
+    const bool active = gSet.aimbot.load() && !gMenuOpen.load() && !gPanic.load() && cam.valid
+        && keyDown(gSet.aimKey.load()) && gScreenWidth.load() >= 2 && gScreenHeight.load() >= 2;
+    if (!active) {
+        state.pawn = 0;
+        gAimTarget = 0;
+        return;
+    }
 
     const int width = gScreenWidth.load();
     const int height = gScreenHeight.load();
-    if (width < 2 || height < 2) return;
-
     const float cx = width * 0.5f;
     const float cy = height * 0.5f;
-    const float fovPx = gSet.aimFov.load();
     const int myTeam = localTeam(players);
+    const int hitbox = gSet.aimHitbox.load();
+    const float fovPx = gSet.aimFov.load();
+    const float sticky = gSet.aimSticky.load();
+    const ULONGLONG now = GetTickCount64();
 
     const nf::Player* best = nullptr;
-    float bestDist = fovPx;
+    float bestScore = 1.0e9f;
     float bestX = 0.f, bestY = 0.f;
 
     for (const auto& p : players) {
         if (!aimCandidate(p, myTeam)) continue;
+        nf::Vec3 point{};
+        if (!aimPoint(p, hitbox, point)) continue;
+
+        // Velocity is tracked on the head bone for every candidate so switching
+        // targets still has a valid lead on the first tick.
+        const nf::Vec3 velocity = state.vel.track(p.pawn, p.head, now);
+        const nf::Vec3 aimed = applyLead(point, velocity, p.distance);
+
         float sx = 0.f, sy = 0.f;
-        if (!nf::worldToScreen(cam, p.head, width, height, sx, sy)) continue;
+        if (!nf::worldToScreen(cam, aimed, width, height, sx, sy)) continue;
         if (sx < 0.f || sy < 0.f || sx > width || sy > height) continue;
         const float dx = sx - cx;
         const float dy = sy - cy;
-        const float dist = std::sqrt(dx * dx + dy * dy);
-        if (dist < bestDist) {
-            bestDist = dist;
+
+        const bool locked = p.pawn != 0 && p.pawn == state.pawn;
+        if (!locked && fovPx <= 0.f) continue;
+        float score = std::sqrt(dx * dx + dy * dy);
+        if (!locked && score > fovPx) continue;
+        if (locked) score = std::max(0.f, score - sticky);
+
+        if (score < bestScore) {
+            bestScore = score;
             best = &p;
             bestX = sx;
             bestY = sy;
         }
     }
-    if (!best) return;
 
-    gAimTarget = best->pawn;
+    if (!best) {
+        state.pawn = 0;
+        gAimTarget = 0;
+        return;
+    }
 
-    const float smooth = gSet.aimSmooth.load() < 1.f ? 1.f : gSet.aimSmooth.load();
-    float dx = (bestX - cx) / smooth;
-    float dy = (bestY - cy) / smooth;
-    const float maxStep = 60.f;
-    if (dx > maxStep) dx = maxStep;
-    if (dx < -maxStep) dx = -maxStep;
-    if (dy > maxStep) dy = maxStep;
-    if (dy < -maxStep) dy = -maxStep;
+    if (best->pawn != state.pawn) {
+        state.pawn = best->pawn;
+        int delay = gSet.aimReactionMs.load();
+        if (gSet.humanize.load()) delay = nf::humanReactionMs(delay, rng());
+        if (delay < 0) delay = 0;
+        state.readyAt = now + static_cast<ULONGLONG>(delay);
+    }
+    gAimTarget = state.pawn;
+
+    if (now < state.readyAt) return;
+
+    const float errX = bestX - cx;
+    const float errY = bestY - cy;
+    if (std::sqrt(errX * errX + errY * errY) < kStopErrorPx) return;
+
+    const float smooth = std::max(1.f, gSet.aimSmooth.load());
+    float dx = 0.f, dy = 0.f;
+    if (gSet.humanize.load()) {
+        nf::humanAimStep(errX, errY, smooth, gSet.humanizeCurve.load(),
+            gSet.humanizeJitter.load(), rng(), dx, dy);
+    } else {
+        dx = errX / smooth;
+        dy = errY / smooth;
+    }
+    if (dx > kMaxStepPx) dx = kMaxStepPx;
+    if (dx < -kMaxStepPx) dx = -kMaxStepPx;
+    if (dy > kMaxStepPx) dy = kMaxStepPx;
+    if (dy < -kMaxStepPx) dy = -kMaxStepPx;
     if (std::fabs(dx) >= 0.5f || std::fabs(dy) >= 0.5f) moveMouse(dx, dy);
 }
 
@@ -114,36 +261,93 @@ void triggerStep(const nf::Camera& cam, uintptr_t mePawn,
     const std::vector<nf::Player>& players)
 {
     (void)mePawn;
-    if (!gSet.triggerbot.load() || gMenuOpen.load() || !cam.valid) return;
-    if (!keyDown(gSet.triggerKey.load())) return;
 
-    static ULONGLONG lastShot = 0;
+    // Non-blocking: a click is armed for nextClickAt, held until upAt, then
+    // released on a later tick. The worker loop never sleeps on the trigger.
+    struct TriggerState {
+        bool pending = false; // armed, waiting for the humanized reaction delay
+        bool holding = false; // left button is down
+        uintptr_t target = 0; // pawn the pending click is for
+        ULONGLONG nextClickAt = 0;
+        ULONGLONG upAt = 0;
+        ULONGLONG lastShot = 0;
+    };
+    static TriggerState trig;
+
     const ULONGLONG now = GetTickCount64();
-    if (now - lastShot < 60) return;
+
+    if (trig.holding && now >= trig.upAt) {
+        sendLeftButton(false);
+        trig.holding = false;
+        trig.lastShot = now;
+    }
+
+    const bool active = gSet.triggerbot.load() && !gMenuOpen.load() && !gPanic.load() && cam.valid
+        && keyDown(gSet.triggerKey.load());
+    if (!active) {
+        trig.pending = false;
+        trig.target = 0;
+        if (trig.holding) {
+            sendLeftButton(false);
+            trig.holding = false;
+            trig.lastShot = now;
+        }
+        return;
+    }
+    if (trig.holding) return;
+    if (now - trig.lastShot < 60) return;
 
     const int width = gScreenWidth.load();
     const int height = gScreenHeight.load();
     if (width < 2 || height < 2) return;
-
     const float cx = width * 0.5f;
     const float cy = height * 0.5f;
     const float radius = gSet.triggerRadius.load();
     const int myTeam = localTeam(players);
+    const int hitbox = gSet.aimHitbox.load();
 
+    const nf::Player* hit = nullptr;
+    float bestD2 = radius * radius;
     for (const auto& p : players) {
-        if (!aimCandidate(p, myTeam) || p.dbno) continue;
+        if (!aimCandidate(p, myTeam)) continue;
+        nf::Vec3 point{};
+        if (!aimPoint(p, hitbox, point)) continue;
         float sx = 0.f, sy = 0.f;
-        if (!nf::worldToScreen(cam, p.head, width, height, sx, sy)) continue;
+        if (!nf::worldToScreen(cam, point, width, height, sx, sy)) continue;
         const float dx = sx - cx;
         const float dy = sy - cy;
-        if (dx * dx + dy * dy > radius * radius) continue;
+        const float d2 = dx * dx + dy * dy;
+        if (d2 <= bestD2) {
+            bestD2 = d2;
+            hit = &p;
+        }
+    }
 
-        lastShot = now;
-        sendLeftButton(true);
-        Sleep(static_cast<DWORD>(gSet.triggerDelay.load()));
-        sendLeftButton(false);
+    if (!hit) {
+        trig.pending = false;
+        trig.target = 0;
         return;
     }
+
+    if (!trig.pending || trig.target != hit->pawn) {
+        trig.pending = true;
+        trig.target = hit->pawn;
+        int delay = gSet.triggerDelay.load();
+        if (gSet.triggerHumanize.load()) delay = nf::humanClickDelay(delay, rng());
+        if (delay < 0) delay = 0;
+        trig.nextClickAt = now + static_cast<ULONGLONG>(delay);
+        return;
+    }
+    if (now < trig.nextClickAt) return;
+
+    int hold = gSet.triggerHoldMs.load();
+    if (gSet.triggerHumanize.load()) hold = nf::humanHoldMs(hold, rng());
+    if (hold < 15) hold = 15;
+    sendLeftButton(true);
+    trig.holding = true;
+    trig.pending = false;
+    trig.target = 0;
+    trig.upAt = now + static_cast<ULONGLONG>(hold);
 }
 
 void cheatLoop(nf::Game& game)

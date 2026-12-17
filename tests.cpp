@@ -1,5 +1,6 @@
 // Pure-helper tests: no game, no overlay, no process needed.
 #include "sdk.hpp"
+#include "humanize.hpp"
 
 #include <cmath>
 #include <cstdio>
@@ -175,6 +176,86 @@ static void testOffsets(const std::string& path)
     CHECK(!missing.load("does-not-exist.json", missingError));
 }
 
+static void testHumanize()
+{
+    // RNG: deterministic for a seed, in range, never stuck at a fixed value.
+    HumanRng a(12345), b(12345), c(98765);
+    bool differs = false;
+    for (int i = 0; i < 64; ++i) {
+        const uint32_t va = a.next();
+        const uint32_t vb = b.next();
+        CHECK(va == vb);
+        if (va != c.next()) differs = true;
+    }
+    CHECK(differs);
+
+    HumanRng r(42);
+    for (int i = 0; i < 500; ++i) {
+        const double u = r.uniform();
+        CHECK(u >= 0.0 && u < 1.0);
+        const double v = r.range(-3.0, 5.0);
+        CHECK(v >= -3.0 && v <= 5.0);
+    }
+
+    // Curve factors: linear is 1/smooth; smooth clamps at 1.
+    CHECK_NEAR(aimCurveFactor(100.f, 10.f, 0), 0.1f, 1e-6f);
+    CHECK_NEAR(aimCurveFactor(100.f, 0.f, 0), 1.f, 1e-6f);
+    CHECK_NEAR(aimCurveFactor(100.f, -5.f, 0), 1.f, 1e-6f);
+    CHECK(aimCurveFactor(10.f, 10.f, 1) < aimCurveFactor(10.f, 10.f, 0));  // close: slower
+    CHECK(aimCurveFactor(400.f, 10.f, 1) > aimCurveFactor(400.f, 10.f, 0)); // far: faster
+    CHECK(aimCurveFactor(10.f, 10.f, 2) < aimCurveFactor(10.f, 10.f, 0));
+    CHECK(aimCurveFactor(400.f, 10.f, 2) > aimCurveFactor(400.f, 10.f, 0));
+    CHECK(std::isfinite(aimCurveFactor(std::nanf(""), 10.f, 1)));
+
+    // Step: linear + no jitter scales the error by 1/smooth.
+    HumanRng s1(7), s2(7);
+    float x = 0.f, y = 0.f;
+    humanAimStep(100.f, 0.f, 10.f, 0, 0.f, s1, x, y);
+    CHECK_NEAR(x, 10.f, 1e-4f);
+    CHECK_NEAR(y, 0.f, 1e-6f);
+
+    // Same seed + same inputs -> same step.
+    float x2 = 0.f, y2 = 0.f;
+    humanAimStep(100.f, 0.f, 10.f, 0, 0.f, s2, x2, y2);
+    CHECK(x == x2 && y == y2);
+
+    // Jitter stays inside the bound and the step stays in the target direction.
+    HumanRng j(99);
+    for (int i = 0; i < 300; ++i) {
+        float jx = 0.f, jy = 0.f;
+        humanAimStep(100.f, 0.f, 10.f, 0, 0.5f, j, jx, jy);
+        CHECK(std::fabs(jx - 10.f) <= 0.5001f);
+        CHECK(std::fabs(jy) <= 0.5001f);
+        CHECK(jx > 0.f);
+    }
+
+    // NaN inputs never produce non-finite output.
+    HumanRng n(3);
+    float nx = 0.f, ny = 0.f;
+    humanAimStep(std::nanf(""), std::nanf(""), std::nanf(""), 1, std::nanf(""), n, nx, ny);
+    CHECK(std::isfinite(nx) && std::isfinite(ny));
+    humanAimStep(0.f, 0.f, 1.f, 2, 0.f, n, nx, ny);
+    CHECK(std::isfinite(nx) && std::isfinite(ny));
+
+    // Timing helpers: zero base stays zero, positive base respects bounds.
+    HumanRng t(2024);
+    CHECK(humanReactionMs(0, t) == 0);
+    CHECK(humanReactionMs(-50, t) == 0);
+    CHECK(humanClickDelay(0, t) == 0);
+    CHECK(humanClickDelay(-1, t) == 0);
+    CHECK(humanHoldMs(0, t) == 40);
+    CHECK(humanHoldMs(-10, t) == 40);
+    for (int i = 0; i < 300; ++i) {
+        const int react = humanReactionMs(100, t);
+        CHECK(react >= 65 && react <= 135);
+        const int click = humanClickDelay(100, t);
+        CHECK(click >= 60 && click <= 140);
+        const int hold = humanHoldMs(50, t);
+        CHECK(hold >= 40 && hold <= 65);
+        CHECK(humanHoldMs(1, t) >= 15);
+    }
+}
+
 int main()
 {
     testRotation();
@@ -182,6 +263,7 @@ int main()
     testNameDecrypt();
     testJsonHex();
     testOffsets("offsets.json");
+    testHumanize();
 
     std::printf("\n%d checks, %d failures\n", gChecks, gFailures);
     return gFailures == 0 ? 0 : 1;

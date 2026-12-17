@@ -12,6 +12,7 @@ std::atomic<bool> gStop{ false };
 std::atomic<int> gScreenWidth{ 0 };
 std::atomic<int> gScreenHeight{ 0 };
 std::atomic<bool> gMenuOpen{ false };
+std::atomic<bool> gPanic{ false };
 std::atomic<uintptr_t> gAimTarget{ 0 };
 
 Settings gSet;
@@ -75,6 +76,17 @@ int jsonInt(const nlohmann::json& j, const char* key, int fallback)
     return j.contains(key) && j[key].is_number() ? j[key].get<int>() : fallback;
 }
 
+int clampInt(int value, int lo, int hi)
+{
+    return value < lo ? lo : (value > hi ? hi : value);
+}
+
+float clampFloat(float value, float lo, float hi)
+{
+    if (!std::isfinite(value)) return lo;
+    return value < lo ? lo : (value > hi ? hi : value);
+}
+
 } // namespace
 
 // ---- settings --------------------------------------------------------------
@@ -108,6 +120,17 @@ void loadSettings(const nlohmann::json& j)
     gSet.radarRange = jsonFloat(s, "radar_range", gSet.radarRange.load());
     gSet.fovCircle = jsonBool(s, "fov_circle", gSet.fovCircle.load());
     gSet.hud = jsonBool(s, "hud", gSet.hud.load());
+
+    gSet.humanize = jsonBool(s, "humanize", gSet.humanize.load());
+    gSet.humanizeJitter = clampFloat(jsonFloat(s, "humanize_jitter", gSet.humanizeJitter.load()), 0.f, 3.f);
+    gSet.humanizeCurve = clampInt(jsonInt(s, "humanize_curve", gSet.humanizeCurve.load()), 0, 2);
+    gSet.aimReactionMs = clampInt(jsonInt(s, "aim_reaction_ms", gSet.aimReactionMs.load()), 0, 600);
+    gSet.aimHitbox = clampInt(jsonInt(s, "aim_hitbox", gSet.aimHitbox.load()), 0, 2);
+    gSet.aimPrediction = jsonBool(s, "aim_prediction", gSet.aimPrediction.load());
+    gSet.aimSticky = clampFloat(jsonFloat(s, "aim_sticky", gSet.aimSticky.load()), 0.f, 400.f);
+    gSet.triggerHumanize = jsonBool(s, "trigger_humanize", gSet.triggerHumanize.load());
+    gSet.triggerHoldMs = clampInt(jsonInt(s, "trigger_hold_ms", gSet.triggerHoldMs.load()), 15, 300);
+    gSet.panicKey = clampInt(jsonInt(s, "panic_key", gSet.panicKey.load()), 1, 255);
 }
 
 bool saveSettings(const std::string& path)
@@ -147,7 +170,17 @@ bool saveSettings(const std::string& path)
         { "radar_size", gSet.radarSize.load() },
         { "radar_range", gSet.radarRange.load() },
         { "fov_circle", gSet.fovCircle.load() },
-        { "hud", gSet.hud.load() }
+        { "hud", gSet.hud.load() },
+        { "humanize", gSet.humanize.load() },
+        { "humanize_jitter", gSet.humanizeJitter.load() },
+        { "humanize_curve", gSet.humanizeCurve.load() },
+        { "aim_reaction_ms", gSet.aimReactionMs.load() },
+        { "aim_hitbox", gSet.aimHitbox.load() },
+        { "aim_prediction", gSet.aimPrediction.load() },
+        { "aim_sticky", gSet.aimSticky.load() },
+        { "trigger_humanize", gSet.triggerHumanize.load() },
+        { "trigger_hold_ms", gSet.triggerHoldMs.load() },
+        { "panic_key", gSet.panicKey.load() }
     };
 
     std::ofstream out(path);
@@ -160,88 +193,213 @@ bool saveSettings(const std::string& path)
 
 void applyPreset(int preset)
 {
-    gSet.esp = true;
-    gSet.box = true;
-    gSet.teamCheck = preset != 2;
+    gSet.teamCheck = true;
+    gSet.showBots = false;
+    gSet.showDbno = true;
+    gSet.aimbot = true;
+    gSet.aimHitbox = 0;
+    gSet.aimPrediction = true;
+    gSet.triggerHumanize = true;
+    gSet.triggerHoldMs = 45;
+    gSet.humanize = true;
+    gSet.radarCone = true;
 
     switch (preset) {
-    case 0: // legit
-        gSet.aimbot = true;
-        gSet.aimFov = 90.f;
-        gSet.aimSmooth = 14.f;
-        gSet.fovCircle = false;
-        gSet.triggerbot = false;
-        gSet.triggerDelay = 200;
-        gSet.triggerRadius = 2.5f;
+    case 0: // Legit - subtle, aim only, no visuals
+        gSet.esp = false;
+        gSet.box = false;
         gSet.skeleton = false;
         gSet.names = false;
+        gSet.distance = false;
         gSet.snaplines = false;
+        gSet.showDbno = false;
+        gSet.aimFov = 45.f;
+        gSet.aimSmooth = 24.f;
+        gSet.fovCircle = false;
+        gSet.triggerbot = false;
+        gSet.triggerDelay = 180;
+        gSet.triggerRadius = 2.f;
+        gSet.maxDistance = 180.f;
+        gSet.radar = false;
+        gSet.radarRange = 50.f;
+        gSet.hud = false;
+        gSet.humanizeJitter = 0.6f;
+        gSet.humanizeCurve = 2;
+        gSet.aimReactionMs = 160;
+        gSet.aimSticky = 80.f;
+        break;
+    case 1: // Legit+ - light visuals, humanized aim, triggerbot off
+        gSet.esp = true;
+        gSet.box = true;
+        gSet.skeleton = false;
+        gSet.names = false;
+        gSet.distance = true;
+        gSet.snaplines = false;
+        gSet.aimFov = 85.f;
+        gSet.aimSmooth = 16.f;
+        gSet.fovCircle = false;
+        gSet.triggerbot = false;
+        gSet.triggerDelay = 140;
+        gSet.triggerRadius = 3.f;
         gSet.maxDistance = 250.f;
         gSet.radar = true;
-        gSet.radarRange = 60.f;
-        gSet.radarCone = true;
+        gSet.radarRange = 70.f;
+        gSet.hud = true;
+        gSet.humanizeJitter = 0.45f;
+        gSet.humanizeCurve = 1;
+        gSet.aimReactionMs = 110;
+        gSet.aimSticky = 120.f;
         break;
-    case 1: // semi-rage
-        gSet.aimbot = true;
-        gSet.aimFov = 200.f;
-        gSet.aimSmooth = 6.f;
-        gSet.fovCircle = true;
-        gSet.triggerbot = true;
-        gSet.triggerDelay = 80;
-        gSet.triggerRadius = 4.f;
+    case 2: // Semi-rage
+        gSet.esp = true;
+        gSet.box = true;
         gSet.skeleton = true;
         gSet.names = true;
+        gSet.distance = true;
         gSet.snaplines = false;
-        gSet.maxDistance = 400.f;
+        gSet.aimFov = 180.f;
+        gSet.aimSmooth = 7.f;
+        gSet.fovCircle = true;
+        gSet.triggerbot = true;
+        gSet.triggerDelay = 70;
+        gSet.triggerRadius = 4.f;
+        gSet.maxDistance = 450.f;
         gSet.radar = true;
-        gSet.radarRange = 120.f;
-        gSet.radarCone = true;
+        gSet.radarRange = 130.f;
+        gSet.hud = true;
+        gSet.humanizeJitter = 0.25f;
+        gSet.humanizeCurve = 1;
+        gSet.aimReactionMs = 60;
+        gSet.aimSticky = 120.f;
         break;
-    default: // rage
-        gSet.aimbot = true;
+    default: // Rage
+        gSet.esp = true;
+        gSet.box = true;
+        gSet.skeleton = true;
+        gSet.names = true;
+        gSet.distance = true;
+        gSet.snaplines = true;
+        gSet.teamCheck = false;
+        gSet.showBots = true;
         gSet.aimFov = 420.f;
         gSet.aimSmooth = 1.5f;
         gSet.fovCircle = true;
         gSet.triggerbot = true;
         gSet.triggerDelay = 0;
         gSet.triggerRadius = 8.f;
-        gSet.skeleton = true;
-        gSet.names = true;
-        gSet.snaplines = true;
         gSet.maxDistance = 1000.f;
         gSet.radar = true;
         gSet.radarRange = 200.f;
-        gSet.radarCone = true;
+        gSet.hud = true;
+        gSet.humanize = false;
+        gSet.humanizeJitter = 0.f;
+        gSet.humanizeCurve = 0;
+        gSet.aimReactionMs = 0;
+        gSet.aimSticky = 0.f;
+        gSet.triggerHumanize = false;
         break;
     }
     saveSettings(exeDir() + "offsets.json");
 }
 
+namespace {
+
+struct PresetValues {
+    bool esp, box, skeleton, names, distance, snaplines, teamCheck, showBots, showDbno;
+    bool aimbot, fovCircle, triggerbot, radar, radarCone, hud;
+    float aimFov, aimSmooth, triggerRadius, maxDistance, radarRange;
+    int triggerDelay;
+    bool humanize, aimPrediction, triggerHumanize;
+    float humanizeJitter, aimSticky;
+    int humanizeCurve, aimReactionMs, aimHitbox, triggerHoldMs;
+};
+
+PresetValues presetValues(int preset)
+{
+    PresetValues v{};
+    v.teamCheck = true;
+    v.showBots = false;
+    v.showDbno = true;
+    v.aimbot = true;
+    v.aimHitbox = 0;
+    v.aimPrediction = true;
+    v.triggerHumanize = true;
+    v.triggerHoldMs = 45;
+    v.humanize = true;
+    v.radarCone = true;
+
+    switch (preset) {
+    case 0:
+        v.esp = false; v.box = false; v.skeleton = false; v.names = false;
+        v.distance = false; v.snaplines = false; v.showDbno = false;
+        v.aimFov = 45.f; v.aimSmooth = 24.f; v.fovCircle = false;
+        v.triggerbot = false; v.triggerDelay = 180; v.triggerRadius = 2.f;
+        v.maxDistance = 180.f; v.radar = false; v.radarRange = 50.f; v.hud = false;
+        v.humanizeJitter = 0.6f; v.humanizeCurve = 2; v.aimReactionMs = 160; v.aimSticky = 80.f;
+        break;
+    case 1:
+        v.esp = true; v.box = true; v.skeleton = false; v.names = false;
+        v.distance = true; v.snaplines = false;
+        v.aimFov = 85.f; v.aimSmooth = 16.f; v.fovCircle = false;
+        v.triggerbot = false; v.triggerDelay = 140; v.triggerRadius = 3.f;
+        v.maxDistance = 250.f; v.radar = true; v.radarRange = 70.f; v.hud = true;
+        v.humanizeJitter = 0.45f; v.humanizeCurve = 1; v.aimReactionMs = 110; v.aimSticky = 120.f;
+        break;
+    case 2:
+        v.esp = true; v.box = true; v.skeleton = true; v.names = true;
+        v.distance = true; v.snaplines = false;
+        v.aimFov = 180.f; v.aimSmooth = 7.f; v.fovCircle = true;
+        v.triggerbot = true; v.triggerDelay = 70; v.triggerRadius = 4.f;
+        v.maxDistance = 450.f; v.radar = true; v.radarRange = 130.f; v.hud = true;
+        v.humanizeJitter = 0.25f; v.humanizeCurve = 1; v.aimReactionMs = 60; v.aimSticky = 120.f;
+        break;
+    default:
+        v.esp = true; v.box = true; v.skeleton = true; v.names = true;
+        v.distance = true; v.snaplines = true; v.teamCheck = false; v.showBots = true;
+        v.aimFov = 420.f; v.aimSmooth = 1.5f; v.fovCircle = true;
+        v.triggerbot = true; v.triggerDelay = 0; v.triggerRadius = 8.f;
+        v.maxDistance = 1000.f; v.radar = true; v.radarRange = 200.f; v.hud = true;
+        v.humanize = false; v.humanizeJitter = 0.f; v.humanizeCurve = 0;
+        v.aimReactionMs = 0; v.aimSticky = 0.f; v.triggerHumanize = false;
+        break;
+    }
+    return v;
+}
+
+} // namespace
+
 int detectPreset()
 {
     const auto closeTo = [](float a, float b) { return std::fabs(a - b) < 0.01f; };
-    if (!gSet.esp.load() || !gSet.box.load() || !gSet.aimbot.load()) return -1;
 
-    const float fov = gSet.aimFov.load();
-    const float smooth = gSet.aimSmooth.load();
-    const float radius = gSet.triggerRadius.load();
-    const int delay = gSet.triggerDelay.load();
-    const bool trigger = gSet.triggerbot.load();
-    const bool skeleton = gSet.skeleton.load();
-    const bool names = gSet.names.load();
-    const bool snaplines = gSet.snaplines.load();
-    const float distance = gSet.maxDistance.load();
-    const float radarRange = gSet.radarRange.load();
-
-    if (!trigger && closeTo(fov, 90.f) && closeTo(smooth, 14.f) && delay == 200 && closeTo(radius, 2.5f)
-        && !skeleton && !names && !snaplines && closeTo(distance, 250.f) && closeTo(radarRange, 60.f)
-        && gSet.teamCheck.load()) return 0;
-    if (trigger && closeTo(fov, 200.f) && closeTo(smooth, 6.f) && delay == 80 && closeTo(radius, 4.f)
-        && skeleton && names && !snaplines && closeTo(distance, 400.f) && closeTo(radarRange, 120.f)
-        && gSet.teamCheck.load() && gSet.fovCircle.load()) return 1;
-    if (trigger && closeTo(fov, 420.f) && closeTo(smooth, 1.5f) && delay == 0 && closeTo(radius, 8.f)
-        && skeleton && names && snaplines && closeTo(distance, 1000.f) && closeTo(radarRange, 200.f)
-        && !gSet.teamCheck.load() && gSet.fovCircle.load()) return 2;
+    for (int preset = 0; preset < 4; ++preset) {
+        const PresetValues v = presetValues(preset);
+        if (gSet.esp.load() != v.esp || gSet.box.load() != v.box
+            || gSet.skeleton.load() != v.skeleton || gSet.names.load() != v.names
+            || gSet.distance.load() != v.distance || gSet.snaplines.load() != v.snaplines
+            || gSet.teamCheck.load() != v.teamCheck || gSet.showBots.load() != v.showBots
+            || gSet.showDbno.load() != v.showDbno || gSet.aimbot.load() != v.aimbot
+            || gSet.fovCircle.load() != v.fovCircle || gSet.triggerbot.load() != v.triggerbot
+            || gSet.radar.load() != v.radar || gSet.radarCone.load() != v.radarCone
+            || gSet.hud.load() != v.hud)
+            continue;
+        if (!closeTo(gSet.aimFov.load(), v.aimFov) || !closeTo(gSet.aimSmooth.load(), v.aimSmooth)
+            || !closeTo(gSet.triggerRadius.load(), v.triggerRadius)
+            || gSet.triggerDelay.load() != v.triggerDelay
+            || !closeTo(gSet.maxDistance.load(), v.maxDistance)
+            || !closeTo(gSet.radarRange.load(), v.radarRange))
+            continue;
+        if (gSet.humanize.load() != v.humanize || gSet.aimPrediction.load() != v.aimPrediction
+            || gSet.triggerHumanize.load() != v.triggerHumanize
+            || !closeTo(gSet.humanizeJitter.load(), v.humanizeJitter)
+            || !closeTo(gSet.aimSticky.load(), v.aimSticky)
+            || gSet.humanizeCurve.load() != v.humanizeCurve
+            || gSet.aimReactionMs.load() != v.aimReactionMs
+            || gSet.aimHitbox.load() != v.aimHitbox
+            || gSet.triggerHoldMs.load() != v.triggerHoldMs)
+            continue;
+        return preset;
+    }
     return -1;
 }
 

@@ -1,0 +1,113 @@
+#pragma once
+
+// Pure, header-only humanization helpers for the aim and trigger paths.
+// No Windows headers: tests compile this on its own.
+
+#include <cmath>
+#include <cstdint>
+
+namespace nf {
+
+// xorshift64* generator. Small, fast, deterministic for a given seed.
+struct HumanRng {
+    uint64_t state;
+
+    explicit HumanRng(uint64_t seed = 0x9E3779B97F4A7C15ull)
+        : state(seed ? seed : 0x9E3779B97F4A7C15ull) {}
+
+    uint32_t next()
+    {
+        uint64_t x = state;
+        x ^= x >> 12;
+        x ^= x << 25;
+        x ^= x >> 27;
+        state = x;
+        return static_cast<uint32_t>((x * 0x2545F4914F6CDD1Dull) >> 32);
+    }
+
+    double uniform()
+    {
+        return static_cast<double>(next()) / 4294967296.0;
+    }
+
+    double range(double lo, double hi)
+    {
+        if (!std::isfinite(lo) || !std::isfinite(hi)) return 0.0;
+        if (hi < lo) return range(hi, lo);
+        return lo + uniform() * (hi - lo);
+    }
+};
+
+// curve: 0 linear (1/smooth), 1 ease-out (slow near the target, faster far away),
+//        2 ease-in-out. smooth is clamped to >= 1. distancePx is the current error.
+inline float aimCurveFactor(float distancePx, float smooth, int curve)
+{
+    if (!std::isfinite(smooth) || smooth < 1.f) smooth = 1.f;
+    float d = std::fabs(distancePx);
+    if (!std::isfinite(d)) d = 0.f;
+    const float linear = 1.f / smooth;
+
+    if (curve == 1) {
+        float t = d / 200.f;
+        if (t < 0.f) t = 0.f;
+        if (t > 1.f) t = 1.f;
+        return linear * (0.55f + 0.9f * t);
+    }
+    if (curve == 2) {
+        float t = d / 200.f;
+        if (t < 0.f) t = 0.f;
+        if (t > 1.f) t = 1.f;
+        const float ease = t * t * (3.f - 2.f * t);
+        return linear * (0.4f + 1.2f * ease);
+    }
+    return linear;
+}
+
+// Computes the next relative mouse step towards (dxPx, dyPx): scaled by the curve,
+// then adds random jitter in [-jitterPx, jitterPx] on each axis when jitterPx > 0.
+inline void humanAimStep(float dxPx, float dyPx, float smooth, int curve, float jitterPx,
+    HumanRng& rng, float& outX, float& outY)
+{
+    if (!std::isfinite(dxPx)) dxPx = 0.f;
+    if (!std::isfinite(dyPx)) dyPx = 0.f;
+    if (!std::isfinite(smooth) || smooth < 1.f) smooth = 1.f;
+    if (!std::isfinite(jitterPx) || jitterPx < 0.f) jitterPx = 0.f;
+
+    const float distance = std::sqrt(dxPx * dxPx + dyPx * dyPx);
+    const float factor = aimCurveFactor(distance, smooth, curve);
+    float x = dxPx * factor;
+    float y = dyPx * factor;
+
+    if (jitterPx > 0.f) {
+        x += static_cast<float>(rng.range(-static_cast<double>(jitterPx), static_cast<double>(jitterPx)));
+        y += static_cast<float>(rng.range(-static_cast<double>(jitterPx), static_cast<double>(jitterPx)));
+    }
+    outX = std::isfinite(x) ? x : 0.f;
+    outY = std::isfinite(y) ? y : 0.f;
+}
+
+// baseMs <= 0 -> 0. Otherwise uniform in [base*0.65, base*1.35], rounded, min 0.
+inline int humanReactionMs(int baseMs, HumanRng& rng)
+{
+    if (baseMs <= 0) return 0;
+    const int value = static_cast<int>(std::lround(rng.range(baseMs * 0.65, baseMs * 1.35)));
+    return value < 0 ? 0 : value;
+}
+
+// baseMs <= 0 -> 0. Otherwise uniform in [base*0.6, base*1.4], rounded, min 0.
+inline int humanClickDelay(int baseMs, HumanRng& rng)
+{
+    if (baseMs <= 0) return 0;
+    const int value = static_cast<int>(std::lround(rng.range(baseMs * 0.6, baseMs * 1.4)));
+    return value < 0 ? 0 : value;
+}
+
+// baseMs <= 0 -> 40. Otherwise uniform in [base*0.8, base*1.3], rounded, min 15.
+inline int humanHoldMs(int baseMs, HumanRng& rng)
+{
+    if (baseMs <= 0) return 40;
+    const int value = static_cast<int>(std::lround(rng.range(baseMs * 0.8, baseMs * 1.3)));
+    return value < 15 ? 15 : value;
+}
+
+} // namespace nf
