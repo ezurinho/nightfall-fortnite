@@ -1,0 +1,188 @@
+// Pure-helper tests: no game, no overlay, no process needed.
+#include "sdk.hpp"
+
+#include <cmath>
+#include <cstdio>
+#include <fstream>
+#include <string>
+#include <vector>
+
+using namespace nf;
+
+static int gFailures = 0;
+static int gChecks = 0;
+
+#define CHECK(cond) do { ++gChecks; if (!(cond)) { ++gFailures; \
+    std::printf("FAIL %s:%d  %s\n", __FILE__, __LINE__, #cond); } } while (0)
+
+#define CHECK_NEAR(a, b, eps) do { ++gChecks; if (std::fabs((a) - (b)) > (eps)) { ++gFailures; \
+    std::printf("FAIL %s:%d  %s=%.4f  %s=%.4f\n", __FILE__, __LINE__, #a, double(a), #b, double(b)); } } while (0)
+
+static void testRotation()
+{
+    const Mat4 ident = rotationMatrix({ 0.0, 0.0, 0.0 });
+    CHECK_NEAR(ident.m[0][0], 1.f, 1e-5f); // forward = +X
+    CHECK_NEAR(ident.m[0][1], 0.f, 1e-5f);
+    CHECK_NEAR(ident.m[0][2], 0.f, 1e-5f);
+    CHECK_NEAR(ident.m[1][1], 1.f, 1e-5f); // right = +Y
+    CHECK_NEAR(ident.m[2][2], 1.f, 1e-5f); // up = +Z
+
+    // yaw +90 deg looks towards +Y.
+    const Mat4 yaw90 = rotationMatrix({ 0.0, 90.0, 0.0 });
+    CHECK_NEAR(yaw90.m[0][0], 0.f, 1e-5f);
+    CHECK_NEAR(yaw90.m[0][1], 1.f, 1e-5f);
+    CHECK_NEAR(yaw90.m[0][2], 0.f, 1e-5f);
+    CHECK_NEAR(yaw90.m[1][0], -1.f, 1e-5f);
+
+    // Rows stay orthonormal for arbitrary angles.
+    const Mat4 m = rotationMatrix({ 12.0, -47.0, 23.0 });
+    for (int r = 0; r < 3; ++r) {
+        const Vec3 row{ m.m[r][0], m.m[r][1], m.m[r][2] };
+        CHECK_NEAR(dot(row, row), 1.0, 1e-4);
+    }
+    const Vec3 r0{ m.m[0][0], m.m[0][1], m.m[0][2] };
+    const Vec3 r1{ m.m[1][0], m.m[1][1], m.m[1][2] };
+    CHECK_NEAR(dot(r0, r1), 0.0, 1e-4);
+}
+
+static void testProjection()
+{
+    Camera cam;
+    cam.location = { 0.0, 0.0, 0.0 };
+    cam.angles = { 0.0, 0.0, 0.0 };
+    cam.fov = 90.f;
+    cam.valid = true;
+
+    float sx = -1.f, sy = -1.f;
+    // Straight ahead: centre of the screen.
+    CHECK(worldToScreen(cam, { 1000.0, 0.0, 0.0 }, 1920, 1080, sx, sy));
+    CHECK_NEAR(sx, 960.f, 0.01f);
+    CHECK_NEAR(sy, 540.f, 0.01f);
+
+    // 1000 cm right and 1000 cm up at 1000 cm depth: 45 deg off-axis, fov 90.
+    CHECK(worldToScreen(cam, { 1000.0, 1000.0, 1000.0 }, 1920, 1080, sx, sy));
+    CHECK_NEAR(sx, 960.f + 960.f, 0.5f);  // right edge
+    CHECK_NEAR(sy, 540.f - 960.f, 0.5f);  // up
+
+    // Behind the camera and at the camera are rejected.
+    CHECK(!worldToScreen(cam, { -100.0, 0.0, 0.0 }, 1920, 1080, sx, sy));
+    CHECK(!worldToScreen(cam, { 0.0, 0.0, 0.0 }, 1920, 1080, sx, sy));
+
+    // Half fov: 45 deg off-axis lands on the edge, 22.5 deg lands at ~68% of half width.
+    cam.fov = 45.f;
+    const double half = 960.0 / std::tan(22.5 * kPi / 180.0);
+    CHECK(worldToScreen(cam, { 1000.0, 1000.0, 0.0 }, 1920, 1080, sx, sy));
+    CHECK_NEAR(sx, 960.f + static_cast<float>(half * 1000.0 / 1000.0), 1.0f);
+
+    // Invalid camera never projects.
+    cam.valid = false;
+    CHECK(!worldToScreen(cam, { 1000.0, 0.0, 0.0 }, 1920, 1080, sx, sy));
+}
+
+static void testNameDecrypt()
+{
+    // Encode "Player123" (9 chars + terminator) the way the game stores it.
+    const std::string plain = "Player123";
+    const int length = static_cast<int>(plain.size()) + 1;
+    const int limit = length - 1;
+    const int base = limit & 3;
+    std::vector<uint16_t> stored(static_cast<size_t>(length), 0);
+    for (int k = 0; k < limit; ++k) {
+        const int i = base + 3 * (k + 1);
+        stored[static_cast<size_t>(k)] = static_cast<uint16_t>(plain[static_cast<size_t>(k)] - (i & 7));
+    }
+    stored[static_cast<size_t>(limit)] = 0;
+    CHECK(decryptName(stored, length) == plain);
+
+    // Raw text with no shift is not a valid encoding; output stays printable.
+    std::vector<uint16_t> raw = { 'H', 'i', 0 };
+    const std::string decoded = decryptName(raw, 3);
+    CHECK(!decoded.empty());
+
+    // Invalid lengths become the bot placeholder.
+    CHECK(decryptName(stored, 0) == "AI");
+    CHECK(decryptName(stored, 300) == "AI");
+
+    // Non-printable code units are replaced, never passed through.
+    std::vector<uint16_t> bad = { 0x263A, 0xFFFF, 0 };
+    const std::string replaced = decryptName(bad, 3);
+    CHECK(replaced.find('?') != std::string::npos);
+
+    // Long names are clipped to 24 characters for the overlay.
+    std::string longName(40, 'A');
+    const int longLength = static_cast<int>(longName.size()) + 1;
+    const int longBase = (longLength - 1) & 3;
+    std::vector<uint16_t> longStored(static_cast<size_t>(longLength), 0);
+    for (int k = 0; k < longLength - 1; ++k) {
+        const int i = longBase + 3 * (k + 1);
+        longStored[static_cast<size_t>(k)] = static_cast<uint16_t>(longName[static_cast<size_t>(k)] - (i & 7));
+    }
+    CHECK(decryptName(longStored, longLength).size() == 24);
+}
+
+static void testJsonHex()
+{
+    const nlohmann::json section = {
+        { "string", "0x1BDD1CC8" },
+        { "number", 1234 },
+        { "negative", -5 },
+        { "bad", "not hex" }
+    };
+    CHECK(jsonHex(section, "string", 0) == 0x1BDD1CC8ull);
+    CHECK(jsonHex(section, "number", 0) == 1234u);
+    CHECK(jsonHex(section, "negative", 7) == static_cast<uintptr_t>(-5));
+    CHECK(jsonHex(section, "bad", 7) == 7u);
+    CHECK(jsonHex(section, "missing", 9) == 9u);
+    CHECK(jsonHex(nlohmann::json::object(), "missing", 9) == 9u);
+}
+
+static void testOffsets(const std::string& path)
+{
+    Offsets off;
+    std::string error;
+    CHECK(off.load(path, error));
+    if (error.empty()) {
+        CHECK(off.gEngine == 0x1BDD1CC8ull);
+        CHECK(off.gameViewport == 0xB70u);
+        CHECK(off.gameInstance == 0x248u);
+        CHECK(off.gameState == 0x1D0u);
+        CHECK(off.localPlayers == 0x38u);
+        CHECK(off.localPawn == 0x320u);
+        CHECK(off.pawnPrivate == 0x2F0u);
+        CHECK(off.boneArray == 0x660u);
+        CHECK(off.boneHead == 68);
+        CHECK(off.boneStride == 96);
+        CHECK(off.boneTranslation == 32);
+        CHECK(off.playerArray == 0x290u);
+    }
+
+    // A file without the world chain keys is rejected with a clear message.
+    {
+        const std::string badPath = "test-bad-offsets.json";
+        std::ofstream out(badPath);
+        out << "{ \"core\": { \"gEngine\": \"0x1\" } }";
+        out.close();
+        Offsets bad;
+        std::string badError;
+        CHECK(!bad.load(badPath, badError));
+        CHECK(badError.find("missing") != std::string::npos);
+        std::remove(badPath.c_str());
+    }
+
+    // Missing file is rejected, not crashed on.
+    Offsets missing;
+    std::string missingError;
+    CHECK(!missing.load("does-not-exist.json", missingError));
+}
+
+int main()
+{
+    testRotation();
+    testProjection();
+    testNameDecrypt();
+    testJsonHex();
+    testOffsets("offsets.json");
+
+    std::printf("\n%d checks, %d failures\n", gChecks, gFailures);
+    return gFailures == 0 ? 0 : 1;
+}

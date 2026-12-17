@@ -1,0 +1,565 @@
+#pragma once
+
+#include "memory.hpp"
+
+#include <nlohmann/json.hpp>
+
+#include <cmath>
+#include <cstdint>
+#include <fstream>
+#include <string>
+#include <vector>
+
+// Fortnite (Unreal Engine 5) external reader.
+//
+// Pointer chain, per the public dump this offsets.json is based on:
+//   base + gEngine -> UEngine + GameViewport -> UGameViewportClient + 0x78 -> UWorld
+//   UWorld + GameInstance -> LocalPlayers[0] -> PlayerController -> LocalPawn
+//   UWorld + GameState    -> PlayerArray (TArray<AFortPlayerStateAthena*>)
+//   PlayerState + PawnPrivate -> pawn + Mesh -> BoneArray (TArray<FTransform>)
+// Everything is read-only.
+namespace nf {
+
+constexpr double kPi = 3.14159265358979323846;
+
+struct Vec3 {
+    double x = 0.0, y = 0.0, z = 0.0;
+};
+
+inline Vec3 operator-(const Vec3& a, const Vec3& b) { return { a.x - b.x, a.y - b.y, a.z - b.z }; }
+inline Vec3 operator+(const Vec3& a, const Vec3& b) { return { a.x + b.x, a.y + b.y, a.z + b.z }; }
+inline double dot(const Vec3& a, const Vec3& b) { return a.x * b.x + a.y * b.y + a.z * b.z; }
+inline bool finite(const Vec3& v)
+{
+    return std::isfinite(v.x) && std::isfinite(v.y) && std::isfinite(v.z);
+}
+inline bool plausibleVec(const Vec3& v)
+{
+    if (!finite(v)) return false;
+    const double m = std::fabs(v.x) + std::fabs(v.y) + std::fabs(v.z);
+    return m > 1.0 && m < 5.0e6; // reject 0,0,0 and garbage doubles
+}
+
+// Camera angles in Unreal convention: x = pitch, y = yaw, degrees.
+struct Camera {
+    Vec3 location{};
+    Vec3 angles{};
+    float fov = 90.f;
+    bool valid = false;
+};
+
+struct Mat4 {
+    float m[4][4]{};
+};
+
+// Rotation -> basis matrix, same layout the public dump's world-to-screen uses:
+// row 0 is forward, row 1 is right, row 2 is up.
+inline Mat4 rotationMatrix(const Vec3& rot)
+{
+    const float pitch = static_cast<float>(rot.x * kPi / 180.0);
+    const float yaw = static_cast<float>(rot.y * kPi / 180.0);
+    const float roll = static_cast<float>(rot.z * kPi / 180.0);
+    const float sp = std::sin(pitch), cp = std::cos(pitch);
+    const float sy = std::sin(yaw), cy = std::cos(yaw);
+    const float sr = std::sin(roll), cr = std::cos(roll);
+
+    Mat4 out{};
+    out.m[0][0] = cp * cy;
+    out.m[0][1] = cp * sy;
+    out.m[0][2] = sp;
+
+    out.m[1][0] = sr * sp * cy - cr * sy;
+    out.m[1][1] = sr * sp * sy + cr * cy;
+    out.m[1][2] = -sr * cp;
+
+    out.m[2][0] = -(cr * sp * cy + sr * sy);
+    out.m[2][1] = cy * sr - cr * sp * sy;
+    out.m[2][2] = cr * cp;
+
+    out.m[3][3] = 1.f;
+    return out;
+}
+
+// Projects a world point (Unreal units, cm) into overlay pixels.
+// Returns false when the point is behind the camera.
+inline bool worldToScreen(const Camera& cam, const Vec3& world, int width, int height,
+    float& sx, float& sy)
+{
+    if (!cam.valid || width <= 0 || height <= 0) return false;
+    const Mat4 basis = rotationMatrix(cam.angles);
+    const Vec3 forward{ basis.m[0][0], basis.m[0][1], basis.m[0][2] };
+    const Vec3 right{ basis.m[1][0], basis.m[1][1], basis.m[1][2] };
+    const Vec3 up{ basis.m[2][0], basis.m[2][1], basis.m[2][2] };
+
+    const Vec3 delta = world - cam.location;
+    const double depth = dot(delta, forward);
+    if (depth < 1.0) return false;
+
+    const double tx = dot(delta, right);
+    const double ty = dot(delta, up);
+    const double fovRad = cam.fov * kPi / 360.0; // half-fov in radians
+    const double scale = (width * 0.5) / std::tan(fovRad);
+    sx = static_cast<float>(width * 0.5 + tx * scale / depth);
+    sy = static_cast<float>(height * 0.5 - ty * scale / depth);
+    return std::isfinite(sx) && std::isfinite(sy);
+}
+
+// FString name decryption from the public dump (PlayerName.h). The stored
+// UTF-16 code units have a repeating (i & 7) offset added to all but the last.
+inline std::string decryptName(const std::vector<uint16_t>& chars, int length)
+{
+    if (length <= 0 || length > 255) return "AI";
+    const size_t count = static_cast<size_t>(length);
+    const int limit = length - 1;
+    const int base = limit & 3;
+
+    std::string out;
+    out.reserve(count);
+    for (int k = 0; k < length; ++k) {
+        if (static_cast<size_t>(k) >= chars.size()) break;
+        uint16_t c = chars[static_cast<size_t>(k)];
+        if (k < limit) {
+            const int i = base + 3 * (k + 1);
+            c = static_cast<uint16_t>(c + (i & 7));
+        }
+        if (c == 0) break;
+        if (c < 0x20 || c > 0x7E) c = L'?';
+        out.push_back(static_cast<char>(c));
+    }
+    if (out.empty()) return "AI";
+    if (out.size() > 24) out.resize(24);
+    return out;
+}
+
+// ---- offsets ----------------------------------------------------------------
+
+inline uintptr_t jsonHex(const nlohmann::json& section, const char* key, uintptr_t fallback)
+{
+    if (!section.is_object() || !section.contains(key)) return fallback;
+    const auto& value = section[key];
+    try {
+        if (value.is_string()) return static_cast<uintptr_t>(std::stoull(value.get<std::string>(), nullptr, 16));
+        if (value.is_number_unsigned()) return static_cast<uintptr_t>(value.get<uint64_t>());
+        if (value.is_number_integer()) return static_cast<uintptr_t>(value.get<int64_t>());
+    } catch (const std::exception&) {
+        return fallback;
+    }
+    return fallback;
+}
+
+inline int jsonInt(const nlohmann::json& section, const char* key, int fallback)
+{
+    if (!section.is_object() || !section.contains(key) || !section[key].is_number()) return fallback;
+    return section[key].get<int>();
+}
+
+struct Offsets {
+    std::string module = "FortniteClient-Win64-Shipping.exe";
+    std::string build;
+
+    // core
+    uintptr_t gEngine = 0, uworldStatic = 0, gameViewport = 0, viewportWorld = 0;
+    uintptr_t gameInstance = 0, gameState = 0, playerArray = 0;
+    uintptr_t rootComponent = 0, componentToWorld = 0, boneArray = 0;
+    uintptr_t locationPointer = 0, rotationPointer = 0, fov = 0;
+    uintptr_t persistentLevel = 0, levels = 0, actors = 0;
+
+    // player
+    uintptr_t localPlayers = 0, playerController = 0, localPawn = 0, playerState = 0;
+    uintptr_t pawnPrivate = 0, mesh = 0, teamIndex = 0, playerName = 0;
+    uintptr_t bIsDying = 0, bIsDBNO = 0, bIsABot = 0, platform = 0;
+
+    // aim
+    uintptr_t targetedFortPawn = 0, locationUnderReticle = 0;
+
+    // bones
+    int boneHead = 68, boneNeck = 67, boneSpine = 5, bonePelvis = 2;
+    int boneUpperArmL = 9, boneLowerArmL = 10, boneHandL = 11;
+    int boneUpperArmR = 38, boneLowerArmR = 39, boneHandR = 40;
+    int boneThighL = 71, boneCalfL = 72, boneFootL = 75;
+    int boneThighR = 78, boneCalfR = 79, boneFootR = 82;
+    int boneCount = 135, boneStride = 96, boneTranslation = 32;
+
+    bool load(const std::string& path, std::string& error)
+    {
+        std::ifstream in(path);
+        if (!in) {
+            error = "cannot open " + path;
+            return false;
+        }
+        nlohmann::json j;
+        try {
+            in >> j;
+        } catch (const std::exception& e) {
+            error = std::string("offsets.json parse error: ") + e.what();
+            return false;
+        }
+
+        if (j.contains("meta")) {
+            module = j["meta"].value("module", module);
+            build = j["meta"].value("build", build);
+        }
+
+        const auto& c = j.contains("core") ? j["core"] : nlohmann::json::object();
+        gEngine = jsonHex(c, "gEngine", gEngine);
+        uworldStatic = jsonHex(c, "UWORLD", uworldStatic);
+        gameViewport = jsonHex(c, "GameViewport", gameViewport);
+        viewportWorld = jsonHex(c, "ViewportWorld", 0x78);
+        gameInstance = jsonHex(c, "GameInstance", gameInstance);
+        gameState = jsonHex(c, "GameState", gameState);
+        playerArray = jsonHex(c, "PlayerArray", playerArray);
+        rootComponent = jsonHex(c, "RootComponent", rootComponent);
+        componentToWorld = jsonHex(c, "ComponentToWorld", componentToWorld);
+        boneArray = jsonHex(c, "BoneArray", boneArray);
+        locationPointer = jsonHex(c, "LocationPointer", locationPointer);
+        rotationPointer = jsonHex(c, "RotationPointer", rotationPointer);
+        fov = jsonHex(c, "FOV", fov);
+        persistentLevel = jsonHex(c, "PersistentLevel", persistentLevel);
+        levels = jsonHex(c, "Levels", levels);
+        actors = jsonHex(c, "Actors", actors);
+
+        const auto& p = j.contains("player") ? j["player"] : nlohmann::json::object();
+        localPlayers = jsonHex(p, "LocalPlayers", localPlayers);
+        playerController = jsonHex(p, "PlayerController", playerController);
+        localPawn = jsonHex(p, "LocalPawn", localPawn);
+        playerState = jsonHex(p, "PlayerState", playerState);
+        pawnPrivate = jsonHex(p, "PawnPrivate", pawnPrivate);
+        mesh = jsonHex(p, "Mesh", mesh);
+        teamIndex = jsonHex(p, "TeamIndex", teamIndex);
+        playerName = jsonHex(p, "PlayerName", playerName);
+        bIsDying = jsonHex(p, "bIsDying", bIsDying);
+        bIsDBNO = jsonHex(p, "bIsDBNO", bIsDBNO);
+        bIsABot = jsonHex(p, "bIsABot", bIsABot);
+        platform = jsonHex(p, "Platform", platform);
+
+        const auto& a = j.contains("aim") ? j["aim"] : nlohmann::json::object();
+        targetedFortPawn = jsonHex(a, "TargetedFortPawn", targetedFortPawn);
+        locationUnderReticle = jsonHex(a, "LocationUnderReticle", locationUnderReticle);
+
+        const auto& b = j.contains("bones") ? j["bones"] : nlohmann::json::object();
+        boneHead = jsonInt(b, "head", boneHead);
+        boneNeck = jsonInt(b, "neck", boneNeck);
+        boneSpine = jsonInt(b, "spine", boneSpine);
+        bonePelvis = jsonInt(b, "pelvis", bonePelvis);
+        boneUpperArmL = jsonInt(b, "upperarm_l", boneUpperArmL);
+        boneLowerArmL = jsonInt(b, "lowerarm_l", boneLowerArmL);
+        boneHandL = jsonInt(b, "hand_l", boneHandL);
+        boneUpperArmR = jsonInt(b, "upperarm_r", boneUpperArmR);
+        boneLowerArmR = jsonInt(b, "lowerarm_r", boneLowerArmR);
+        boneHandR = jsonInt(b, "hand_r", boneHandR);
+        boneThighL = jsonInt(b, "thigh_l", boneThighL);
+        boneCalfL = jsonInt(b, "calf_l", boneCalfL);
+        boneFootL = jsonInt(b, "foot_l", boneFootL);
+        boneThighR = jsonInt(b, "thigh_r", boneThighR);
+        boneCalfR = jsonInt(b, "calf_r", boneCalfR);
+        boneFootR = jsonInt(b, "foot_r", boneFootR);
+        boneCount = jsonInt(b, "count", boneCount);
+        boneStride = jsonInt(b, "stride", boneStride);
+        boneTranslation = jsonInt(b, "translation", boneTranslation);
+
+        // UWorld needs a game state and a game instance; without those offsets the
+        // chain cannot be followed at all.
+        if (gEngine == 0 || gameViewport == 0 || gameInstance == 0 || gameState == 0) {
+            error = "offsets.json is missing core.gEngine / core.GameViewport / core.GameInstance / core.GameState";
+            return false;
+        }
+        if (playerArray == 0) playerArray = 0x290;
+        if (boneStride < 32 || boneStride > 512 || boneCount < 16 || boneCount > 1024) {
+            error = "offsets.json bones.stride / bones.count are out of range";
+            return false;
+        }
+        return true;
+    }
+};
+
+// ---- players ----------------------------------------------------------------
+
+enum BoneSlot : int {
+    kBoneHead = 0,
+    kBoneNeck,
+    kBoneSpine,
+    kBonePelvis,
+    kBoneUpperArmL,
+    kBoneLowerArmL,
+    kBoneHandL,
+    kBoneUpperArmR,
+    kBoneLowerArmR,
+    kBoneHandR,
+    kBoneThighL,
+    kBoneCalfL,
+    kBoneFootL,
+    kBoneThighR,
+    kBoneCalfR,
+    kBoneFootR,
+    kBoneSlots
+};
+
+struct Player {
+    uintptr_t state = 0;
+    uintptr_t pawn = 0;
+    int team = 0;
+    std::string name;
+    bool bot = false;
+    bool dbno = false;
+    bool dying = false;
+    bool self = false;
+    bool hasHead = false;
+    bool hasRoot = false;
+    Vec3 head{};
+    Vec3 root{};
+    Vec3 bones[kBoneSlots]{};
+    bool hasBone[kBoneSlots]{};
+    double distance = 0.0; // metres
+};
+
+class Game {
+public:
+    Game(wraith::Process& process, const Offsets& offsets)
+        : pm_(process), off_(offsets) {}
+
+    // Resolves GEngine -> GameViewport -> UWorld and the local player chain.
+    bool bootstrap()
+    {
+        engine_ = 0;
+        viewport_ = 0;
+        world_ = 0;
+        return walkWorld();
+    }
+
+    // Cheap per-frame refresh: follows level changes and respawns.
+    bool refresh() { return walkWorld(); }
+
+    uintptr_t gengine() const { return engine_; }
+    uintptr_t viewport() const { return viewport_; }
+    uintptr_t world() const { return world_; }
+    uintptr_t gameInstance() const { return gameInstance_; }
+    uintptr_t localPlayer() const { return localPlayer_; }
+    uintptr_t controller() const { return controller_; }
+    uintptr_t localPawn() const { return localPawn_; }
+    uintptr_t gameState() const { return gameState_; }
+    const Offsets& offsets() const { return off_; }
+
+    Camera readCamera() const
+    {
+        Camera cam;
+        if (!wraith::Process::plausible(world_) || !wraith::Process::plausible(controller_))
+            return cam;
+
+        uintptr_t locPtr = 0, rotPtr = 0;
+        if (!pm_.readT(world_ + off_.locationPointer, locPtr) || !wraith::Process::plausible(locPtr))
+            return cam;
+        if (!pm_.readT(world_ + off_.rotationPointer, rotPtr) || !wraith::Process::plausible(rotPtr))
+            return cam;
+
+        Vec3 location{};
+        RotationData rot{};
+        if (!pm_.readT(locPtr, location) || !pm_.readT(rotPtr, rot))
+            return cam;
+        if (!finite(location) || !std::isfinite(rot.a) || !std::isfinite(rot.b) || !std::isfinite(rot.c))
+            return cam;
+        if (rot.c < -1.0001 || rot.c > 1.0001) return cam;
+
+        double sinPitch = rot.c;
+        if (sinPitch > 1.0) sinPitch = 1.0;
+        if (sinPitch < -1.0) sinPitch = -1.0;
+
+        cam.location = location;
+        cam.angles.x = std::asin(sinPitch) * 180.0 / kPi;
+        cam.angles.y = std::atan2(-rot.a, rot.b) * 180.0 / kPi;
+        cam.angles.z = 0.0;
+
+        float fovRaw = pm_.readOr<float>(controller_ + off_.fov, 0.f);
+        float fovDeg = fovRaw * 90.f;
+        if (!(fovDeg >= 30.f && fovDeg <= 150.f)) fovDeg = 90.f;
+        cam.fov = fovDeg;
+        cam.valid = true;
+        return cam;
+    }
+
+    bool readPlayers(std::vector<Player>& out, const Camera& cam) const
+    {
+        out.clear();
+        if (!wraith::Process::plausible(gameState_)) return false;
+
+        uintptr_t data = 0;
+        int32_t count = 0;
+        if (!pm_.readT(gameState_ + off_.playerArray, data) || !wraith::Process::plausible(data))
+            return false;
+        if (!pm_.readT(gameState_ + off_.playerArray + 8, count)) return false;
+        if (count <= 0 || count > 200) return false;
+
+        std::vector<uintptr_t> states(static_cast<size_t>(count));
+        if (!pm_.read(data, states.data(), states.size() * sizeof(uintptr_t))) return false;
+
+        const uintptr_t localState = wraith::Process::plausible(controller_)
+            ? pm_.readOr<uintptr_t>(controller_ + off_.playerState, 0)
+            : 0;
+
+        for (uintptr_t statePtr : states) {
+            if (!wraith::Process::plausible(statePtr)) continue;
+
+            Player p;
+            p.state = statePtr;
+            p.pawn = pm_.readOr<uintptr_t>(statePtr + off_.pawnPrivate, 0);
+            if (!wraith::Process::plausible(p.pawn)) continue;
+
+            p.self = (statePtr == localState) || (p.pawn == localPawn_);
+            p.team = pm_.readOr<int32_t>(statePtr + off_.teamIndex, 0);
+            p.bot = pm_.readOr<uint8_t>(statePtr + off_.bIsABot, 0) != 0;
+            p.dying = pm_.readOr<uint8_t>(statePtr + off_.bIsDying, 0) != 0;
+            p.dbno = pm_.readOr<uint8_t>(statePtr + off_.bIsDBNO, 0) != 0;
+            p.name = readName(statePtr);
+
+            readBones(p);
+            if (!p.hasHead && p.hasBone[kBonePelvis]) {
+                p.head = p.bones[kBonePelvis];
+                p.hasHead = true;
+            }
+            if (p.hasBone[kBonePelvis]) {
+                p.root = p.bones[kBonePelvis];
+                p.hasRoot = true;
+            }
+            if (!p.hasRoot) {
+                const uintptr_t rootComp = pm_.readOr<uintptr_t>(p.pawn + off_.rootComponent, 0);
+                if (wraith::Process::plausible(rootComp)) {
+                    Vec3 location{};
+                    if (pm_.readT(rootComp + off_.componentToWorld + 0x20, location) && plausibleVec(location)) {
+                        p.root = location;
+                        p.hasRoot = true;
+                    }
+                }
+            }
+            if (!p.hasRoot && !p.hasHead) continue;
+
+            if (cam.valid) {
+                const Vec3 origin = p.hasRoot ? p.root : p.head;
+                p.distance = std::sqrt(dot(origin - cam.location, origin - cam.location)) / 100.0;
+            }
+            out.push_back(std::move(p));
+        }
+        return true;
+    }
+
+private:
+    struct RotationData {
+        double a = 0.0, b = 0.0, c = 0.0;
+    };
+
+    bool walkWorld()
+    {
+        engine_ = pm_.readOr<uintptr_t>(pm_.base() + off_.gEngine, 0);
+        if (!wraith::Process::plausible(engine_)) {
+            engine_ = 0;
+            world_ = 0;
+            gameState_ = 0;
+            gameInstance_ = 0;
+            localPlayer_ = 0;
+            controller_ = 0;
+            localPawn_ = 0;
+            return false;
+        }
+
+        viewport_ = pm_.readOr<uintptr_t>(engine_ + off_.gameViewport, 0);
+        uintptr_t world = 0;
+        if (wraith::Process::plausible(viewport_))
+            world = pm_.readOr<uintptr_t>(viewport_ + off_.viewportWorld, 0);
+        // UWORLD is encrypted in current builds; the static is only a fallback
+        // for builds where the gEngine chain is unavailable.
+        if (!wraith::Process::plausible(world))
+            world = pm_.readOr<uintptr_t>(pm_.base() + off_.uworldStatic, 0);
+
+        if (!wraith::Process::plausible(world)) {
+            world_ = 0;
+            gameState_ = 0;
+            gameInstance_ = 0;
+            localPlayer_ = 0;
+            controller_ = 0;
+            localPawn_ = 0;
+            return false;
+        }
+        world_ = world;
+
+        gameState_ = pm_.readOr<uintptr_t>(world_ + off_.gameState, 0);
+        gameInstance_ = pm_.readOr<uintptr_t>(world_ + off_.gameInstance, 0);
+        localPlayer_ = 0;
+        controller_ = 0;
+        localPawn_ = 0;
+
+        if (wraith::Process::plausible(gameInstance_)) {
+            const uintptr_t listData = pm_.readOr<uintptr_t>(gameInstance_ + off_.localPlayers, 0);
+            int32_t listCount = 0;
+            if (wraith::Process::plausible(listData)
+                && pm_.readT(gameInstance_ + off_.localPlayers + 8, listCount)
+                && listCount > 0 && listCount <= 8) {
+                localPlayer_ = pm_.readOr<uintptr_t>(listData, 0);
+            }
+        }
+        if (wraith::Process::plausible(localPlayer_)) {
+            controller_ = pm_.readOr<uintptr_t>(localPlayer_ + off_.playerController, 0);
+            if (wraith::Process::plausible(controller_))
+                localPawn_ = pm_.readOr<uintptr_t>(controller_ + off_.localPawn, 0);
+        }
+        return wraith::Process::plausible(world_);
+    }
+
+    std::string readName(uintptr_t statePtr) const
+    {
+        const uintptr_t namePtr = pm_.readOr<uintptr_t>(statePtr + off_.playerName, 0);
+        if (!wraith::Process::plausible(namePtr)) return "AI";
+        const int32_t length = pm_.readOr<int32_t>(namePtr + 0x10, 0);
+        if (length <= 0 || length > 255) return "AI";
+        const uintptr_t textPtr = pm_.readOr<uintptr_t>(namePtr + 0x8, 0);
+        if (!wraith::Process::plausible(textPtr)) return "AI";
+        std::vector<uint16_t> chars(static_cast<size_t>(length));
+        if (!pm_.read(textPtr, chars.data(), chars.size() * sizeof(uint16_t))) return "AI";
+        return decryptName(chars, length);
+    }
+
+    void readBones(Player& p) const
+    {
+        const uintptr_t meshPtr = pm_.readOr<uintptr_t>(p.pawn + off_.mesh, 0);
+        if (!wraith::Process::plausible(meshPtr)) return;
+
+        uintptr_t boneData = 0;
+        int32_t boneCount = 0;
+        if (!pm_.readT(meshPtr + off_.boneArray, boneData) || !wraith::Process::plausible(boneData))
+            return;
+        if (!pm_.readT(meshPtr + off_.boneArray + 8, boneCount)) return;
+        if (boneCount <= 0 || boneCount > off_.boneCount + 64) return;
+
+        const int ids[kBoneSlots] = {
+            off_.boneHead, off_.boneNeck, off_.boneSpine, off_.bonePelvis,
+            off_.boneUpperArmL, off_.boneLowerArmL, off_.boneHandL,
+            off_.boneUpperArmR, off_.boneLowerArmR, off_.boneHandR,
+            off_.boneThighL, off_.boneCalfL, off_.boneFootL,
+            off_.boneThighR, off_.boneCalfR, off_.boneFootR
+        };
+        for (int slot = 0; slot < kBoneSlots; ++slot) {
+            const int id = ids[slot];
+            if (id < 0 || id >= boneCount) continue;
+            const uintptr_t address = boneData + static_cast<uintptr_t>(id) * off_.boneStride + off_.boneTranslation;
+            Vec3 location{};
+            if (pm_.readT(address, location) && plausibleVec(location)) {
+                p.bones[slot] = location;
+                p.hasBone[slot] = true;
+            }
+        }
+        if (p.hasBone[kBoneHead]) {
+            p.head = p.bones[kBoneHead];
+            p.hasHead = true;
+        }
+    }
+
+    wraith::Process& pm_;
+    Offsets off_;
+    uintptr_t engine_ = 0;
+    uintptr_t viewport_ = 0;
+    uintptr_t world_ = 0;
+    uintptr_t gameInstance_ = 0;
+    uintptr_t localPlayer_ = 0;
+    uintptr_t controller_ = 0;
+    uintptr_t localPawn_ = 0;
+    uintptr_t gameState_ = 0;
+};
+
+} // namespace nf

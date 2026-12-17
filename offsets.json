@@ -1,0 +1,99 @@
+{
+  "meta": {
+    "game": "Fortnite",
+    "module": "FortniteClient-Win64-Shipping.exe",
+    "build": "Fortnite+Release-44.00-CL-61384392",
+    "source": "itsunderscores/Fortnite-Offsets (2026-12-09), keys remapped; run --update-offsets after every patch",
+    "note": "UWORLD is encrypted in this build, so the world comes from GEngine -> GameViewport -> World. Every number below is read at runtime; nothing is compiled in."
+  },
+
+  "core": {
+    "gEngine": "0x1BDD1CC8",
+    "UWORLD": "0x1BDD0240",
+    "GameViewport": "0xB70",
+    "ViewportWorld": "0x78",
+    "GameInstance": "0x248",
+    "GameState": "0x1D0",
+    "PersistentLevel": "0x40",
+    "Levels": "0x1E8",
+    "Actors": "0xA0",
+    "RootComponent": "0x1B0",
+    "ComponentToWorld": "0x1E0",
+    "BoneArray": "0x660",
+    "LocationPointer": "0x178",
+    "RotationPointer": "0x188",
+    "FOV": "0x37C",
+    "Seconds": "0x198"
+  },
+
+  "player": {
+    "LocalPlayers": "0x38",
+    "PlayerController": "0x30",
+    "LocalPawn": "0x320",
+    "PlayerState": "0x298",
+    "PawnPrivate": "0x2F0",
+    "Mesh": "0x2F8",
+    "TeamIndex": "0x1001",
+    "PlayerName": "0xA70",
+    "bIsDying": "0x738",
+    "bIsDBNO": "0x8A8",
+    "bIsABot": "0x282",
+    "Platform": "0x408"
+  },
+
+  "aim": {
+    "TargetedFortPawn": "0x17B8",
+    "LocationUnderReticle": "0x2280"
+  },
+
+  "bones": {
+    "head": 68,
+    "neck": 67,
+    "spine": 5,
+    "pelvis": 2,
+    "upperarm_l": 9,
+    "lowerarm_l": 10,
+    "hand_l": 11,
+    "upperarm_r": 38,
+    "lowerarm_r": 39,
+    "hand_r": 40,
+    "thigh_l": 71,
+    "calf_l": 72,
+    "foot_l": 75,
+    "thigh_r": 78,
+    "calf_r": 79,
+    "foot_r": 82,
+    "count": 135,
+    "stride": 96,
+    "translation": 32,
+    "note": "FTransform is 0x60 bytes: FQuat at 0x00, translation at 0x20. Game thread refreshes the mesh bone cache every frame."
+  },
+
+  "settings": {
+    "menu_key": 45,
+    "aim_key": 2,
+    "trigger_key": 6,
+    "esp_enabled": true,
+    "box": true,
+    "snaplines": false,
+    "names": true,
+    "distance": true,
+    "skeleton": true,
+    "team_check": true,
+    "show_bots": false,
+    "show_dbno": true,
+    "aimbot": false,
+    "triggerbot": false,
+    "aim_fov": 140.0,
+    "aim_smooth": 8.0,
+    "max_distance": 400.0,
+    "trigger_radius": 4.0,
+    "trigger_delay_ms": 120,
+    "radar": true,
+    "radar_cone": true,
+    "radar_size": 170.0,
+    "radar_range": 150.0,
+    "fov_circle": true,
+    "hud": true
+  }
+}
