@@ -68,7 +68,8 @@ public:
         if (writable_) return true;
         if (!pid_) return false;
         const HANDLE h = OpenProcess(
-            PROCESS_QUERY_INFORMATION | PROCESS_VM_READ | PROCESS_VM_WRITE | PROCESS_VM_OPERATION,
+            PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_VM_READ | PROCESS_VM_WRITE
+                | PROCESS_VM_OPERATION | SYNCHRONIZE,
             FALSE, pid_);
         if (!h) return false;
         if (handle_ && handle_ != INVALID_HANDLE_VALUE) CloseHandle(handle_);
@@ -167,8 +168,10 @@ private:
     // be applied, so an idle run never holds a writable handle.
     bool open(DWORD pid)
     {
+        // Minimal rights: read memory, a limited query right and SYNCHRONIZE
+        // for alive() — no debug privilege is requested or enabled.
         const HANDLE h = OpenProcess(
-            PROCESS_QUERY_INFORMATION | PROCESS_VM_READ, FALSE, pid);
+            PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_VM_READ | SYNCHRONIZE, FALSE, pid);
         if (!h) return false;
         handle_ = h;
         pid_ = pid;

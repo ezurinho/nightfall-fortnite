@@ -6,9 +6,9 @@ follows the public pointer chain, and draws in its own layered overlay window.
 
 ```
 Game                    Fortnite, UE5
-Read path               OpenProcess(PROCESS_VM_READ) -> GEngine -> GameViewport -> UWorld
+Read path               OpenProcess(PROCESS_VM_READ | PROCESS_QUERY_LIMITED_INFORMATION | SYNCHRONIZE)
 Overlay                 D3D11 -> DIB -> UpdateLayeredWindow, WS_EX_LAYERED | WS_EX_TRANSPARENT
-                        + SetWindowDisplayAffinity(WDA_EXCLUDEFROMCAPTURE)
+                        random class name + title per run, SetWindowDisplayAffinity(WDA_EXCLUDEFROMCAPTURE)
 Offsets                 offsets.json, hot-editable, one-command update from a public dump
 ```
 
@@ -23,14 +23,21 @@ Offsets                 offsets.json, hot-editable, one-command update from a pu
   velocity prediction for moving targets. Moves the mouse with relative `SendInput`.
 - **Humanized triggerbot** — non-blocking click with a randomized delay and hold time, inside a
   pixel radius around the crosshair. The worker loop never sleeps through a click.
+- **Aim options** — aim toggle (press the aim key to latch aim on/off instead of holding), head
+  dot marker on the head bone, and triggerbot only while aim is active (`aim_toggle`, `head_dot`,
+  `trigger_require_aim` in `offsets.json`, Aimbot tab).
 - **Presets** — Legit, Legit+, Semi-rage, Rage, saved straight into `offsets.json`.
 - **Panic key** — `END` by default: hides the overlay and stops aim and trigger immediately;
   press it again to restore. Rebindable in the Config tab.
 - **Offsets updater** — `nightfall --update-offsets` downloads the current public
   `itsunderscores/Fortnite-Offsets` dump and merges the engine / player / aim keys.
 - **Diagnostics** — `--verify`, `--dump`, HUD line ("world ok", "player list unreadable", ...).
-- **Stealth options** — `--no-console` hides the console window; the overlay stays excluded from
-  screen captures (`WDA_EXCLUDEFROMCAPTURE`).
+- **Stealth options** — `--no-console` hides the console window (and `run.bat` passes it by
+  default); the overlay window gets a fresh random lowercase class name and title each run
+  (registered and unregistered with the process), is a tool window with no taskbar button, and
+  stays excluded from screen captures (`WDA_EXCLUDEFROMCAPTURE`). The process handle uses only
+  `PROCESS_VM_READ | PROCESS_QUERY_LIMITED_INFORMATION | SYNCHRONIZE`; no debug privilege is
+  requested.
 
 ## Legit presets
 
@@ -67,8 +74,9 @@ run.bat
 
 `INSERT` opens the menu (the overlay becomes interactive while it is open), `END` is the panic
 key (hides the overlay and stops aim). Aim and trigger only fire while the menu is closed. The
-overlay can start without a console window with `nightfall --no-console`. Settings
-are saved to `offsets.json` on exit and from the Config tab.
+`run.bat` launcher passes `--no-console` so no console window shows; run `build\nightfall.exe`
+directly when you want the log output. Settings are saved to `offsets.json` on exit and from the
+Config tab.
 
 After a Fortnite update, refresh the offsets:
 
@@ -83,10 +91,11 @@ player in `PlayerArray`. If the world does not resolve, the offsets are stale �
 ## Layout
 
 ```
-src/memory.hpp    process attach by module, RPM, chunked image read (read-only)
+src/memory.hpp    process attach by module, RPM, chunked image read (read-only, minimal handle rights)
 src/sdk.hpp       UE5 reader: Offsets, camera, PlayerArray walk, bone TArray, name decrypt,
                   rotation matrix and world-to-screen (header-only, pure math testable)
-src/overlay.hpp   layered click-through window, D3D11 offscreen target, UpdateLayeredWindow
+src/overlay.hpp   layered click-through window with a random class/title per run, D3D11 offscreen
+                  target, UpdateLayeredWindow
 src/theme.hpp     palette and rounding from the LianFlow ImGui kit
 src/widgets.hpp   animated tab row from the kit
 src/fonts_poppins.*  Poppins 17/21 embedded (SIL OFL 1.1)
@@ -152,9 +161,10 @@ tests.bat          :: projection, name decrypt, JSON hex, offsets loading, human
 ## Detection notes
 
 What this design avoids: no module inside the game, no thread in the game, no renderer hook, no
-writes to game memory, overlay excluded from captures. What it does not avoid: a layered topmost
-window owned by an unsigned process is visible to the anti-cheat's window census (even with a
-hidden console and the panic key), `OpenProcess` on the game is visible to kernel callbacks /
+writes to game memory, overlay excluded from captures, random window class/title and hidden
+console by default. What it does not avoid: a layered topmost window owned by an unsigned process
+is still visible to the anti-cheat's window census (random names only remove fixed strings, the
+panic key only hides it while active), `OpenProcess` on the game is visible to kernel callbacks /
 ETW, and the read pattern is visible to a kernel driver. Humanized aim and trigger timing only
 change how the input looks in a capture or a replay; they do not remove the reads and do not
 defeat server-side statistics or a kernel anti-cheat. No external tool can honestly promise
