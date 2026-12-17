@@ -1,0 +1,170 @@
+#include "app.hpp"
+#include "overlay.hpp"
+
+#include <imgui.h>
+#include <nlohmann/json.hpp>
+
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <fstream>
+#include <thread>
+
+namespace {
+
+struct Flags {
+    bool verify = false;
+    bool dump = false;
+    bool updateOffsets = false;
+    bool openMenu = false;
+    bool capturable = false;
+    bool solid = false;
+};
+
+bool parseFlags(int argc, char** argv, Flags& flags)
+{
+    for (int i = 1; i < argc; ++i) {
+        if (std::strcmp(argv[i], "--verify") == 0) flags.verify = true;
+        else if (std::strcmp(argv[i], "--dump") == 0) flags.dump = true;
+        else if (std::strcmp(argv[i], "--update-offsets") == 0) flags.updateOffsets = true;
+        else if (std::strcmp(argv[i], "--menu") == 0) flags.openMenu = true;
+        else if (std::strcmp(argv[i], "--capturable") == 0) flags.capturable = true;
+        else if (std::strcmp(argv[i], "--solid") == 0) flags.solid = true;
+        else if (std::strcmp(argv[i], "--help") == 0 || std::strcmp(argv[i], "-h") == 0) { app::printUsage(); std::exit(0); }
+        else {
+            std::printf("[flags] unknown argument: %s\n", argv[i]);
+            return false;
+        }
+    }
+    return true;
+}
+
+bool loadConfig(const std::string& path, nlohmann::json& out)
+{
+    std::ifstream in(path);
+    if (!in) return false;
+    try {
+        in >> out;
+    } catch (const std::exception& e) {
+        std::printf("[config] %s\n", e.what());
+        return false;
+    }
+    return true;
+}
+
+int runOverlay(wraith::Process& process, nf::Game& game, const std::string& configPath,
+    bool startWithMenu, bool capturable, bool solid)
+{
+    wraith::Overlay overlay;
+    if (!overlay.init(process.pid(), capturable, solid)) {
+        std::printf("[overlay] init failed\n");
+        return 1;
+    }
+    std::printf("[overlay] window 0x%llX attached to pid %lu\n",
+        static_cast<unsigned long long>(reinterpret_cast<uintptr_t>(overlay.hwnd())),
+        static_cast<unsigned long>(process.pid()));
+
+    std::thread worker(app::cheatLoop, std::ref(game));
+
+    bool menuOpen = startWithMenu;
+    bool quit = false;
+    bool menuWasDown = false;
+    overlay.setInteractive(menuOpen);
+
+    while (!quit && !app::gStop.load() && overlay.running()) {
+        if (!overlay.beginFrame()) break;
+
+        const bool menuDown = app::keyDown(app::gSet.menuKey.load());
+        if (menuDown && !menuWasDown) {
+            menuOpen = !menuOpen;
+            overlay.setInteractive(menuOpen);
+        }
+        menuWasDown = menuDown;
+
+        ImGui::GetIO().MouseDrawCursor = menuOpen;
+        app::gMenuOpen = menuOpen;
+
+        const ImVec2 display = ImGui::GetIO().DisplaySize;
+        app::gScreenWidth = static_cast<int>(display.x);
+        app::gScreenHeight = static_cast<int>(display.y);
+
+        app::State state;
+        {
+            std::lock_guard<std::mutex> lock(app::gSnapshot.mtx);
+            state = app::gSnapshot.state;
+        }
+
+        app::drawHud(state);
+        app::drawEsp();
+        app::drawRadar();
+        app::drawMenu(game, configPath, menuOpen, quit);
+
+        overlay.endFrame();
+    }
+
+    app::gStop = true;
+    if (worker.joinable()) worker.join();
+    app::saveSettings(configPath);
+    overlay.shutdown();
+    std::printf("[exit] clean\n");
+    return 0;
+}
+
+} // namespace
+
+int main(int argc, char** argv)
+{
+    SetProcessDPIAware();
+    std::setvbuf(stdout, nullptr, _IONBF, 0);
+
+    Flags flags;
+    if (!parseFlags(argc, argv, flags)) {
+        app::printUsage();
+        return 1;
+    }
+
+    const std::string configPath = app::exeDir() + "offsets.json";
+
+    if (flags.updateOffsets) return app::updateOffsets(configPath) ? 0 : 1;
+
+    nf::Offsets offsets;
+    std::string error;
+    if (!offsets.load(configPath, error)) {
+        std::printf("[config] %s\n", error.c_str());
+        return 1;
+    }
+    std::printf("[config] %s (%s)\n", offsets.build.empty() ? "unknown build" : offsets.build.c_str(),
+        offsets.module.c_str());
+
+    nlohmann::json config;
+    if (!loadConfig(configPath, config)) return 1;
+    app::loadSettings(config);
+
+    wraith::Process process;
+    if (!process.attach(app::widen(offsets.module).c_str())) {
+        std::printf("[attach] no process with %s loaded - start Fortnite first\n", offsets.module.c_str());
+        return 1;
+    }
+    std::printf("[attach] pid %lu base 0x%llX size 0x%zX (read-only handle)\n",
+        static_cast<unsigned long>(process.pid()),
+        static_cast<unsigned long long>(process.base()), process.size());
+
+    nf::Game game(process, offsets);
+    if (!game.bootstrap()) {
+        std::printf("[bootstrap] GEngine -> GameViewport -> UWorld not resolved - run --update-offsets\n");
+        return 2;
+    }
+    std::printf("[bootstrap] world 0x%llX local pawn 0x%llX\n",
+        static_cast<unsigned long long>(game.world()),
+        static_cast<unsigned long long>(game.localPawn()));
+
+    if (flags.verify || flags.dump) {
+        app::gScreenWidth = 1920;
+        app::gScreenHeight = 1080;
+        const app::State state = app::readState(game);
+        app::printState(state);
+        return state.listOk && !state.players.empty() ? 0 : 3;
+    }
+
+    return runOverlay(process, game, configPath, flags.openMenu, flags.capturable, flags.solid);
+}
