@@ -17,13 +17,41 @@ Offsets                 offsets.json, hot-editable, one-command update from a pu
 - **ESP** — boxes, skeleton (16 bones, 15 links), names (decrypted from `PlayerState`), distance,
   snaplines, per-team colours, knocked / bot filters, distance cutoff.
 - **Radar** — 2D blip map with view cone, rotated by the local camera yaw.
-- **Aimbot** — smoothed relative mouse movement (`SendInput`) to the head bone, pixel FOV circle,
-  key hold.
-- **Triggerbot** — left click when an enemy head is inside a pixel radius around the crosshair.
-- **Presets** — Legit / Semi-rage / Rage, saved straight into `offsets.json`.
+- **Humanized aimbot** — hold the aim key to steer towards a target with an ease-out or
+  ease-in-out smoothing curve, small per-step jitter, a reaction delay before locking a new
+  target, a sticky bonus that keeps the current target, hitbox choice (head / neck / chest) and
+  velocity prediction for moving targets. Moves the mouse with relative `SendInput`.
+- **Humanized triggerbot** — non-blocking click with a randomized delay and hold time, inside a
+  pixel radius around the crosshair. The worker loop never sleeps through a click.
+- **Presets** — Legit, Legit+, Semi-rage, Rage, saved straight into `offsets.json`.
+- **Panic key** — `END` by default: hides the overlay and stops aim and trigger immediately;
+  press it again to restore. Rebindable in the Config tab.
 - **Offsets updater** — `nightfall --update-offsets` downloads the current public
   `itsunderscores/Fortnite-Offsets` dump and merges the engine / player / aim keys.
 - **Diagnostics** — `--verify`, `--dump`, HUD line ("world ok", "player list unreadable", ...).
+- **Stealth options** — `--no-console` hides the console window; the overlay stays excluded from
+  screen captures (`WDA_EXCLUDEFROMCAPTURE`).
+
+## Legit presets
+
+| Setting | Legit | Legit+ |
+|---|---|---|
+| ESP | off | box + distance + radar |
+| Aimbot | on | on |
+| FOV (px) | 45 | 85 |
+| Smoothing | 24 | 16 |
+| Curve | ease-in-out | ease-out |
+| Jitter | 0.6 px | 0.45 px |
+| Reaction | 160 ms | 110 ms |
+| Triggerbot | off | off |
+| Radar | off | on |
+| Humanize | on | on |
+
+Semi-rage and Rage raise FOV, lower smoothing and enable the triggerbot; Rage turns humanization
+off. Exact values live in `applyPreset` in `src/config.cpp` and are saved to `offsets.json`.
+
+Humanization only makes aim movement look less mechanical. It does not defeat server-side
+statistics, replay review or an anti-cheat that compares input statistics.
 
 ## Quick start
 
@@ -37,8 +65,10 @@ Start Fortnite, be in a match, then:
 run.bat
 ```
 
-`INSERT` opens the menu (the overlay becomes interactive while it is open). Aim and trigger only
-fire while the menu is closed. Settings are saved to `offsets.json` on exit and from the Config tab.
+`INSERT` opens the menu (the overlay becomes interactive while it is open), `END` is the panic
+key (hides the overlay and stops aim). Aim and trigger only fire while the menu is closed. The
+overlay can start without a console window with `nightfall --no-console`. Settings
+are saved to `offsets.json` on exit and from the Config tab.
 
 After a Fortnite update, refresh the offsets:
 
@@ -61,8 +91,9 @@ src/theme.hpp     palette and rounding from the LianFlow ImGui kit
 src/widgets.hpp   animated tab row from the kit
 src/fonts_poppins.*  Poppins 17/21 embedded (SIL OFL 1.1)
 src/main.cpp      entry: flags, attach, bootstrap, overlay loop
-src/config.cpp    settings, presets, save/load
-src/gameplay.cpp  state reader, aimbot, triggerbot, worker thread
+src/config.cpp    settings, 4 presets, save/load
+src/humanize.hpp  humanized aim curve, jitter, reaction/click timing (header-only, testable)
+src/gameplay.cpp  state reader, humanized aimbot + prediction, triggerbot, worker thread
 src/render.cpp    ESP, radar, menu, HUD
 src/modes.cpp     --verify / --dump / --update-offsets
 offsets.json      every version-dependent number
@@ -101,10 +132,11 @@ the public dump's routine: every UTF-16 unit except the last has a repeating `(i
 
 | Mode | What it does |
 |---|---|
-| *(none)* | overlay + menu, `INSERT` toggles mouse capture |
+| *(none)* | overlay + menu, `INSERT` toggles mouse capture, `END` panic |
 | `--verify` / `--dump` | print chain, camera, players once |
 | `--update-offsets` | download public dump, merge keys into `offsets.json` |
 | `--menu` | start with the menu open |
+| `--no-console` | hide the console window |
 | `--capturable` | keep the overlay in screen captures (diagnostics only) |
 | `--solid` | fill the overlay (diagnostics only) |
 
@@ -112,7 +144,7 @@ the public dump's routine: every UTF-16 unit except the last has a repeating `(i
 
 ```bat
 build.bat          :: MSVC C++20, src\ at /W4 /permissive-, vendored ImGui at /W0
-tests.bat          :: 52 checks over projection, name decrypt, JSON hex, offsets loading
+tests.bat          :: projection, name decrypt, JSON hex, offsets loading, humanize helpers
 ```
 
 `cmake -B build -A x64 && cmake --build build --config Release` works too.
@@ -121,16 +153,18 @@ tests.bat          :: 52 checks over projection, name decrypt, JSON hex, offsets
 
 What this design avoids: no module inside the game, no thread in the game, no renderer hook, no
 writes to game memory, overlay excluded from captures. What it does not avoid: a layered topmost
-window owned by an unsigned process is visible to the anti-cheat's window census, `OpenProcess`
-on the game is visible to kernel callbacks / ETW, and the read pattern is visible to a kernel
-driver. No external tool can honestly promise "undetected"; treat that as a moving target and do
-not use this on an account you care about.
+window owned by an unsigned process is visible to the anti-cheat's window census (even with a
+hidden console and the panic key), `OpenProcess` on the game is visible to kernel callbacks /
+ETW, and the read pattern is visible to a kernel driver. Humanized aim and trigger timing only
+change how the input looks in a capture or a replay; they do not remove the reads and do not
+defeat server-side statistics or a kernel anti-cheat. No external tool can honestly promise
+"undetected"; treat that as a moving target and do not use this on an account you care about.
 
 ## Status
 
 - Compiles clean with `/W4 /permissive- /std:c++20` on MSVC 14.51.
-- `tests.bat`: 52 checks, 0 failures (rotation matrix, world-to-screen, FString name decrypt,
-  offsets JSON loading and validation, hex parsing).
+- `tests.bat` runs the pure-helper checks (projection, name decrypt, JSON hex, offsets loading,
+  humanize helpers); see its output for the current count.
 - `--update-offsets` verified live against `itsunderscores/Fortnite-Offsets` (30 keys merged).
 - **Not verified against a running Fortnite client**: the game was not available in the build
   environment, so the chain, camera rotation layout and bone ids come from the public 44.00 dump

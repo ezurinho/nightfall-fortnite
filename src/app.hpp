@@ -16,6 +16,7 @@ extern std::atomic<bool> gStop;
 extern std::atomic<int> gScreenWidth;
 extern std::atomic<int> gScreenHeight;
 extern std::atomic<bool> gMenuOpen;
+extern std::atomic<bool> gPanic; // true while the panic key has everything hidden
 
 struct Settings {
     std::atomic<int> menuKey{ VK_INSERT };
@@ -43,6 +44,17 @@ struct Settings {
     std::atomic<float> radarRange{ 150.f };
     std::atomic<bool> fovCircle{ true };
     std::atomic<bool> hud{ true };
+    // humanization / legit
+    std::atomic<bool> humanize{ true };          // humanized aim curve + jitter + reaction
+    std::atomic<float> humanizeJitter{ 0.45f };  // max random offset per step, pixels
+    std::atomic<int> humanizeCurve{ 1 };         // 0 linear, 1 ease-out, 2 ease-in-out
+    std::atomic<int> aimReactionMs{ 110 };       // delay before aim starts on a new target
+    std::atomic<int> aimHitbox{ 0 };             // 0 head, 1 neck, 2 chest
+    std::atomic<bool> aimPrediction{ true };     // lead moving targets
+    std::atomic<float> aimSticky{ 120.f };       // px bonus to stay on the current target
+    std::atomic<bool> triggerHumanize{ true };   // jitter the click timing
+    std::atomic<int> triggerHoldMs{ 45 };        // how long the click is held
+    std::atomic<int> panicKey{ VK_END };         // hide overlay + stop aim, press again to restore
 };
 
 extern Settings gSet;

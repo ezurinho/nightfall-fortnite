@@ -19,6 +19,7 @@ struct Flags {
     bool openMenu = false;
     bool capturable = false;
     bool solid = false;
+    bool noConsole = false;
 };
 
 bool parseFlags(int argc, char** argv, Flags& flags)
@@ -30,6 +31,7 @@ bool parseFlags(int argc, char** argv, Flags& flags)
         else if (std::strcmp(argv[i], "--menu") == 0) flags.openMenu = true;
         else if (std::strcmp(argv[i], "--capturable") == 0) flags.capturable = true;
         else if (std::strcmp(argv[i], "--solid") == 0) flags.solid = true;
+        else if (std::strcmp(argv[i], "--no-console") == 0) flags.noConsole = true;
         else if (std::strcmp(argv[i], "--help") == 0 || std::strcmp(argv[i], "-h") == 0) { app::printUsage(); std::exit(0); }
         else {
             std::printf("[flags] unknown argument: %s\n", argv[i]);
@@ -69,10 +71,15 @@ int runOverlay(wraith::Process& process, nf::Game& game, const std::string& conf
     bool menuOpen = startWithMenu;
     bool quit = false;
     bool menuWasDown = false;
+    bool panicWasDown = false;
     overlay.setInteractive(menuOpen);
 
     while (!quit && !app::gStop.load() && overlay.running()) {
         if (!overlay.beginFrame()) break;
+
+        const bool panicDown = app::keyDown(app::gSet.panicKey.load());
+        if (panicDown && !panicWasDown) app::gPanic = !app::gPanic.load();
+        panicWasDown = panicDown;
 
         const bool menuDown = app::keyDown(app::gSet.menuKey.load());
         if (menuDown && !menuWasDown) {
@@ -122,6 +129,7 @@ int main(int argc, char** argv)
         app::printUsage();
         return 1;
     }
+    if (flags.noConsole && GetConsoleWindow()) ShowWindow(GetConsoleWindow(), SW_HIDE);
 
     const std::string configPath = app::exeDir() + "offsets.json";
 

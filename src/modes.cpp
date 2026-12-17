@@ -21,9 +21,12 @@ void printUsage()
         "  nightfall --dump          same as --verify\n"
         "  nightfall --update-offsets  pull the latest offsets.json and merge it\n"
         "  nightfall --menu          start with the menu open\n"
+        "  nightfall --no-console    hide the console window\n"
         "  nightfall --capturable    keep the overlay in capture (diagnostics)\n"
         "  nightfall --solid         fill the overlay (diagnostics)\n"
         "\n"
+        "Keys: INSERT menu, END panic (hides overlay and stops aim; press again to\n"
+        "restore). Presets: Legit, Legit+, Semi-rage, Rage (Aimbot tab).\n"
         "Needs FortniteClient-Win64-Shipping.exe running. No writes to the game process.\n");
 }
 

@@ -15,7 +15,7 @@ namespace {
 constexpr int kVkCount = 256;
 
 struct KeyCapture {
-    int slot = -1; // 0 menu, 1 aim, 2 trigger
+    int slot = -1; // 0 menu, 1 aim, 2 trigger, 3 panic
     bool previous[kVkCount]{};
 };
 
@@ -97,6 +97,7 @@ void pollKeyCapture()
                 if (state.slot == 0) gSet.menuKey = vk;
                 else if (state.slot == 1) gSet.aimKey = vk;
                 else if (state.slot == 2) gSet.triggerKey = vk;
+                else if (state.slot == 3) gSet.panicKey = vk;
             }
             state.slot = -1;
         }
@@ -141,7 +142,7 @@ bool visiblePlayer(const nf::Player& p, int myTeam)
 
 void drawHud(const State& state)
 {
-    if (!gSet.hud.load()) return;
+    if (!gSet.hud.load() || gPanic.load()) return;
 
     size_t alive = 0;
     for (const auto& p : state.players)
@@ -179,7 +180,7 @@ void drawHud(const State& state)
 
 void drawEsp()
 {
-    if (!gSet.esp.load() || !snapshotReady()) return;
+    if (!gSet.esp.load() || gPanic.load() || !snapshotReady()) return;
 
     const State st = copyState();
     const ImVec2 display = ImGui::GetIO().DisplaySize;
@@ -285,7 +286,7 @@ void drawEsp()
 
 void drawRadar()
 {
-    if (!gSet.radar.load() || !snapshotReady()) return;
+    if (!gSet.radar.load() || gPanic.load() || !snapshotReady()) return;
 
     const State st = copyState();
     nf::Vec3 origin{};
@@ -352,7 +353,7 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
     pollKeyCapture();
 
     static std::string status;
-    ImGui::SetNextWindowSize(ImVec2(500, 520), ImGuiCond_FirstUseEver);
+    ImGui::SetNextWindowSize(ImVec2(540, 600), ImGuiCond_FirstUseEver);
     ImGui::Begin("nightfall", nullptr, ImGuiWindowFlags_NoCollapse);
 
     static int page = 0;
@@ -364,7 +365,7 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
     widgets::tabUnderline("menu", page);
     ImGui::Dummy(ImVec2(0.f, 6.f));
 
-    ImGui::BeginChild("page", ImVec2(0.f, 352.f));
+    ImGui::BeginChild("page", ImVec2(0.f, 430.f));
     {
         if (page == 0) {
             bool esp = gSet.esp.load();
@@ -393,7 +394,7 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
         }
 
         if (page == 1) {
-            static const char* kPresets[] = { "Legit", "Semi-rage", "Rage" };
+            static const char* kPresets[] = { "Legit", "Legit+", "Semi-rage", "Rage" };
             const int activePreset = detectPreset();
             ImGui::TextDisabled("Presets");
             auto presetButton = [&](const char* label, int value, float width) {
@@ -406,11 +407,13 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
                 if (active) ImGui::PopStyleColor(2);
                 return clicked;
             };
-            if (presetButton(kPresets[0], 0, 80.f)) { applyPreset(0); status = "preset: legit (saved)"; }
+            if (presetButton(kPresets[0], 0, 82.f)) { applyPreset(0); status = "preset: legit (saved)"; }
             ImGui::SameLine();
-            if (presetButton(kPresets[1], 1, 90.f)) { applyPreset(1); status = "preset: semi-rage (saved)"; }
+            if (presetButton(kPresets[1], 1, 88.f)) { applyPreset(1); status = "preset: legit+ (saved)"; }
             ImGui::SameLine();
-            if (presetButton(kPresets[2], 2, 80.f)) { applyPreset(2); status = "preset: rage (saved)"; }
+            if (presetButton(kPresets[2], 2, 92.f)) { applyPreset(2); status = "preset: semi-rage (saved)"; }
+            ImGui::SameLine();
+            if (presetButton(kPresets[3], 3, 72.f)) { applyPreset(3); status = "preset: rage (saved)"; }
             ImGui::SameLine();
             if (activePreset >= 0)
                 ImGui::TextColored(ImVec4(0.68f, 0.56f, 0.91f, 1.f), "active: %s", kPresets[activePreset]);
@@ -437,6 +440,48 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
                 gSet.triggerDelay = delay;
 
             ImGui::Separator();
+            ImGui::TextDisabled("Humanization");
+            bool humanize = gSet.humanize.load();
+            if (ImGui::Checkbox("Humanize aim", &humanize)) gSet.humanize = humanize;
+            if (ImGui::IsItemHovered()) ImGui::SetTooltip("Eased mouse curve + jitter + reaction delay");
+            float jitter = gSet.humanizeJitter.load();
+            if (ImGui::SliderFloat("Jitter px", &jitter, 0.f, 3.f, "%.2f")) gSet.humanizeJitter = jitter;
+            if (ImGui::IsItemHovered()) ImGui::SetTooltip("Max random offset added to each aim step");
+            static const char* kCurves[] = { "Linear", "Ease-out", "Ease-in-out" };
+            int curve = gSet.humanizeCurve.load();
+            if (curve < 0 || curve > 2) curve = 1;
+            if (ImGui::BeginCombo("Curve", kCurves[curve])) {
+                for (int i = 0; i < 3; ++i) {
+                    if (ImGui::Selectable(kCurves[i], curve == i)) gSet.humanizeCurve = i;
+                }
+                ImGui::EndCombo();
+            }
+            if (ImGui::IsItemHovered()) ImGui::SetTooltip("Ease-out: fast start, slow settle");
+            int reaction = gSet.aimReactionMs.load();
+            if (ImGui::SliderInt("Reaction ms", &reaction, 0, 600, "%d ms")) gSet.aimReactionMs = reaction;
+            if (ImGui::IsItemHovered()) ImGui::SetTooltip("Delay before aim starts on a new target");
+            static const char* kHitboxes[] = { "Head", "Neck", "Chest" };
+            int hitbox = gSet.aimHitbox.load();
+            if (hitbox < 0 || hitbox > 2) hitbox = 0;
+            if (ImGui::BeginCombo("Hitbox", kHitboxes[hitbox])) {
+                for (int i = 0; i < 3; ++i) {
+                    if (ImGui::Selectable(kHitboxes[i], hitbox == i)) gSet.aimHitbox = i;
+                }
+                ImGui::EndCombo();
+            }
+            bool prediction = gSet.aimPrediction.load();
+            if (ImGui::Checkbox("Prediction", &prediction)) gSet.aimPrediction = prediction;
+            if (ImGui::IsItemHovered()) ImGui::SetTooltip("Lead targets that are moving");
+            float sticky = gSet.aimSticky.load();
+            if (ImGui::SliderFloat("Sticky px", &sticky, 0.f, 400.f, "%.0f")) gSet.aimSticky = sticky;
+            if (ImGui::IsItemHovered()) ImGui::SetTooltip("Bonus distance to stay on the current target");
+            bool trigHuman = gSet.triggerHumanize.load();
+            if (ImGui::Checkbox("Humanize trigger", &trigHuman)) gSet.triggerHumanize = trigHuman;
+            if (ImGui::IsItemHovered()) ImGui::SetTooltip("Randomized click delay and hold time");
+            int hold = gSet.triggerHoldMs.load();
+            if (ImGui::SliderInt("Hold ms", &hold, 15, 300, "%d ms")) gSet.triggerHoldMs = hold;
+
+            ImGui::Separator();
             ImGui::Text("Aim key: %s", keyName(gSet.aimKey.load()));
             ImGui::Text("Trigger key: %s", keyName(gSet.triggerKey.load()));
             ImGui::TextDisabled("Bind them in the Config tab. Aim moves the mouse (SendInput).");
@@ -458,6 +503,8 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
             rebindRow("Menu key", 0, gSet.menuKey);
             rebindRow("Aim key", 1, gSet.aimKey);
             rebindRow("Trigger key", 2, gSet.triggerKey);
+            rebindRow("Panic key", 3, gSet.panicKey);
+            ImGui::TextDisabled("Panic hides the overlay and stops aim. Press it again to restore.");
             ImGui::Separator();
             if (ImGui::Button("Save settings", ImVec2(150.f, 0.f)))
                 status = app::saveSettings(configPath) ? "settings saved" : "save failed";
@@ -479,6 +526,7 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
                 ImGui::Text("camera %s", gSnapshot.state.camera.valid ? "ok" : "none");
             }
             ImGui::Text("aim target 0x%llX", static_cast<unsigned long long>(gAimTarget.load()));
+            ImGui::Text("panic: %s", gPanic.load() ? "on" : "off");
             ImGui::Text("fps %.0f", ImGui::GetIO().Framerate);
             ImGui::Text("config %s", configPath.c_str());
             ImGui::Separator();
