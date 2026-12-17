@@ -27,6 +27,10 @@ void printUsage()
         "\n"
         "Keys: INSERT menu, END panic (hides overlay and stops aim; press again to\n"
         "restore). Presets: Legit, Legit+, Semi-rage, Rage (Aimbot tab).\n"
+        "Options: aim toggle (press aim key to latch aim on/off), head dot, trigger\n"
+        "only while aiming (Aimbot tab).\n"
+        "The overlay window gets a random class name and title each run and is\n"
+        "excluded from screen capture.\n"
         "Needs FortniteClient-Win64-Shipping.exe running. No writes to the game process.\n");
 }
 

@@ -153,7 +153,26 @@ nf::Vec3 applyLead(const nf::Vec3& point, const nf::Vec3& velocity, double dista
 constexpr float kMaxStepPx = 60.f;      // never jump further than this in one tick
 constexpr float kStopErrorPx = 1.2f;    // close enough, stop moving (natural stop)
 
+// Latch state for the toggle-style aim key, shared with triggerStep through aimIsActive().
+struct AimLatch {
+    bool latched = false;
+    bool prevKey = false;
+};
+
+AimLatch& aimLatch()
+{
+    static AimLatch instance;
+    return instance;
+}
+
+std::atomic<bool> gAimActiveFlag{ false };
+
 } // namespace
+
+bool aimIsActive()
+{
+    return gAimActiveFlag.load();
+}
 
 void aimStep(nf::Game& game, const nf::Camera& cam, uintptr_t mePawn,
     const std::vector<nf::Player>& players)
@@ -168,8 +187,23 @@ void aimStep(nf::Game& game, const nf::Camera& cam, uintptr_t mePawn,
     };
     static AimState state;
 
-    const bool active = gSet.aimbot.load() && !gMenuOpen.load() && !gPanic.load() && cam.valid
-        && keyDown(gSet.aimKey.load()) && gScreenWidth.load() >= 2 && gScreenHeight.load() >= 2;
+    // Aim key: hold by default, or latch on/off when aim_toggle is on.
+    AimLatch& latch = aimLatch();
+    const bool usable = gSet.aimbot.load() && !gMenuOpen.load() && !gPanic.load();
+    const bool down = keyDown(gSet.aimKey.load());
+    if (gSet.aimToggle.load()) {
+        if (!usable) latch.latched = false;
+        else if (down && !latch.prevKey) latch.latched = !latch.latched;
+        latch.prevKey = down;
+    } else {
+        latch.latched = false;
+        latch.prevKey = down;
+    }
+    const bool keyActive = gSet.aimToggle.load() ? latch.latched : down;
+
+    const bool active = usable && keyActive && cam.valid
+        && gScreenWidth.load() >= 2 && gScreenHeight.load() >= 2;
+    gAimActiveFlag = active;
     if (!active) {
         state.pawn = 0;
         gAimTarget = 0;
@@ -283,7 +317,8 @@ void triggerStep(const nf::Camera& cam, uintptr_t mePawn,
     }
 
     const bool active = gSet.triggerbot.load() && !gMenuOpen.load() && !gPanic.load() && cam.valid
-        && keyDown(gSet.triggerKey.load());
+        && keyDown(gSet.triggerKey.load())
+        && (!gSet.triggerRequireAim.load() || aimIsActive());
     if (!active) {
         trig.pending = false;
         trig.target = 0;

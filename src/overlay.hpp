@@ -10,6 +10,7 @@
 
 #include <cstdio>
 #include <cstring>
+#include <cwchar>
 
 #ifndef WDA_EXCLUDEFROMCAPTURE
 #define WDA_EXCLUDEFROMCAPTURE 0x00000011
@@ -43,17 +44,30 @@ public:
             return false;
         }
 
+        // Per-run class name and title: nothing in the window census points
+        // back to a known tool name or a fixed string pattern.
+        uint64_t seed = GetTickCount64() ^ (static_cast<uint64_t>(GetCurrentProcessId()) << 17);
+        LARGE_INTEGER qpc{};
+        QueryPerformanceCounter(&qpc);
+        seed ^= static_cast<uint64_t>(qpc.QuadPart) * 0x9E3779B97F4A7C15ull;
+        seed ^= reinterpret_cast<uintptr_t>(this);
+        if (seed == 0) seed = 0xA5A5A5A5A5A5A5A5ull;
+        makeWord(className_, 32, 8, 12, seed);
+        makeWord(title_, 32, 5, 9, seed ^ 0xD1B54A32D192ED03ull);
+        hInstance_ = GetModuleHandleW(nullptr);
+
         WNDCLASSEXW wc{};
         wc.cbSize = sizeof(wc);
         wc.style = CS_HREDRAW | CS_VREDRAW;
         wc.lpfnWndProc = &Overlay::wndProc;
-        wc.hInstance = GetModuleHandleW(nullptr);
+        wc.hInstance = hInstance_;
         wc.hCursor = LoadCursorA(nullptr, IDC_ARROW);
-        wc.lpszClassName = L"wraith_overlay_wnd";
+        wc.lpszClassName = className_;
         if (!RegisterClassExW(&wc) && GetLastError() != ERROR_CLASS_ALREADY_EXISTS) {
             std::printf("[overlay] RegisterClassEx failed %lu\n", GetLastError());
             return false;
         }
+        classRegistered_ = true;
 
         RECT client{};
         GetClientRect(target_, &client);
@@ -62,7 +76,7 @@ public:
         // cannot work with, which is why there is no swap chain here.
         hwnd_ = CreateWindowExW(
             WS_EX_TOPMOST | WS_EX_TRANSPARENT | WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE,
-            wc.lpszClassName, L"", WS_POPUP,
+            className_, title_, WS_POPUP,
             0, 0, client.right - client.left, client.bottom - client.top,
             nullptr, nullptr, wc.hInstance, this);
         if (!hwnd_) {
@@ -114,6 +128,10 @@ public:
         if (device_) { device_->Release(); device_ = nullptr; }
         if (hwnd_ && IsWindow(hwnd_)) DestroyWindow(hwnd_);
         hwnd_ = nullptr;
+        if (classRegistered_ && hInstance_) {
+            UnregisterClassW(className_, hInstance_);
+            classRegistered_ = false;
+        }
     }
 
     bool running() const { return target_ && IsWindow(target_) && IsWindow(hwnd_); }
@@ -207,6 +225,28 @@ public:
     bool interactive() const { return interactive_; }
 
 private:
+    // Lowercase random word, length in [minLen, maxLen], written into out.
+    static void makeWord(wchar_t* out, size_t cap, int minLen, int maxLen, uint64_t seed)
+    {
+        uint64_t s = seed ? seed : 0x9E3779B97F4A7C15ull;
+        const auto next = [&s]() {
+            s ^= s >> 12;
+            s ^= s << 25;
+            s ^= s >> 27;
+            return static_cast<uint32_t>((s * 0x2545F4914F6CDD1Dull) >> 32);
+        };
+        int len = minLen + static_cast<int>(next() % static_cast<uint32_t>(maxLen - minLen + 1));
+        if (len < 1) len = 1;
+        if (static_cast<size_t>(len) >= cap) len = static_cast<int>(cap - 1);
+        // Keep a vowel in the word so it reads like an ordinary window name.
+        const wchar_t vowels[] = L"aeiou";
+        for (int i = 0; i < len; ++i) {
+            if (i == len / 2) out[i] = vowels[next() % 5u];
+            else out[i] = static_cast<wchar_t>(L'a' + static_cast<wchar_t>(next() % 26u));
+        }
+        out[len] = L'\0';
+    }
+
     struct EnumCtx {
         DWORD pid = 0;
         HWND found = nullptr;
@@ -371,6 +411,10 @@ private:
 
     HWND hwnd_ = nullptr;
     HWND target_ = nullptr;
+    HINSTANCE hInstance_ = nullptr;
+    wchar_t className_[32]{};
+    wchar_t title_[32]{};
+    bool classRegistered_ = false;
     DWORD targetPid_ = 0;
     ID3D11Device* device_ = nullptr;
     ID3D11DeviceContext* context_ = nullptr;

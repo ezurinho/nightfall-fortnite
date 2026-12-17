@@ -55,6 +55,9 @@ struct Settings {
     std::atomic<bool> triggerHumanize{ true };   // jitter the click timing
     std::atomic<int> triggerHoldMs{ 45 };        // how long the click is held
     std::atomic<int> panicKey{ VK_END };         // hide overlay + stop aim, press again to restore
+    std::atomic<bool> aimToggle{ false };        // aim key latches aim on/off instead of holding
+    std::atomic<bool> triggerRequireAim{ false }; // triggerbot only fires while aim is active
+    std::atomic<bool> headDot{ false };          // small dot on the target head
 };
 
 extern Settings gSet;
@@ -102,6 +105,8 @@ void aimStep(nf::Game& game, const nf::Camera& cam, uintptr_t mePawn,
     const std::vector<nf::Player>& players);
 void triggerStep(const nf::Camera& cam, uintptr_t mePawn,
     const std::vector<nf::Player>& players);
+// True while aim is effectively active this tick (aimbot on, key held or latched).
+bool aimIsActive();
 
 // ---- render ----------------------------------------------------------------
 

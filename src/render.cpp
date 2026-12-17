@@ -278,6 +278,11 @@ void drawEsp()
             draw->AddText(ImVec2(rx - textSize.x * 0.5f, bottom + 2.f), color, text);
         }
 
+        if (gSet.headDot.load()) {
+            draw->AddCircleFilled(ImVec2(hx, hy), 2.5f, color);
+            draw->AddCircle(ImVec2(hx, hy), 4.f, IM_COL32(0, 0, 0, 150), 12, 1.0f);
+        }
+
         if (locked) {
             draw->AddCircle(ImVec2(hx, hy), 5.f, IM_COL32(255, 205, 70, 220), 12, 1.6f);
         }
@@ -353,7 +358,7 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
     pollKeyCapture();
 
     static std::string status;
-    ImGui::SetNextWindowSize(ImVec2(540, 600), ImGuiCond_FirstUseEver);
+    ImGui::SetNextWindowSize(ImVec2(540, 630), ImGuiCond_FirstUseEver);
     ImGui::Begin("nightfall", nullptr, ImGuiWindowFlags_NoCollapse);
 
     static int page = 0;
@@ -365,7 +370,7 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
     widgets::tabUnderline("menu", page);
     ImGui::Dummy(ImVec2(0.f, 6.f));
 
-    ImGui::BeginChild("page", ImVec2(0.f, 430.f));
+    ImGui::BeginChild("page", ImVec2(0.f, 455.f));
     {
         if (page == 0) {
             bool esp = gSet.esp.load();
@@ -380,6 +385,9 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
             if (ImGui::Checkbox("Distance", &dist)) gSet.distance = dist;
             bool snap = gSet.snaplines.load();
             if (ImGui::Checkbox("Snaplines", &snap)) gSet.snaplines = snap;
+            bool headDot = gSet.headDot.load();
+            if (ImGui::Checkbox("Head dot", &headDot)) gSet.headDot = headDot;
+            if (ImGui::IsItemHovered()) ImGui::SetTooltip("Small dot on each visible player's head");
             bool team = gSet.teamCheck.load();
             if (ImGui::Checkbox("Team filter", &team)) gSet.teamCheck = team;
             bool bots = gSet.showBots.load();
@@ -423,8 +431,14 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
 
             bool aim = gSet.aimbot.load();
             if (ImGui::Checkbox("Aimbot", &aim)) { gSet.aimbot = aim; if (!aim) gAimTarget = 0; }
+            bool aimToggle = gSet.aimToggle.load();
+            if (ImGui::Checkbox("Aim toggle (latch)", &aimToggle)) gSet.aimToggle = aimToggle;
+            if (ImGui::IsItemHovered()) ImGui::SetTooltip("Press the aim key once to latch aim on, again to release");
             bool trig = gSet.triggerbot.load();
             if (ImGui::Checkbox("Triggerbot", &trig)) gSet.triggerbot = trig;
+            bool trigAim = gSet.triggerRequireAim.load();
+            if (ImGui::Checkbox("Trigger only while aiming", &trigAim)) gSet.triggerRequireAim = trigAim;
+            if (ImGui::IsItemHovered()) ImGui::SetTooltip("Fire only while aim is active (key held or latched)");
             bool circle = gSet.fovCircle.load();
             if (ImGui::Checkbox("FOV circle", &circle)) gSet.fovCircle = circle;
 

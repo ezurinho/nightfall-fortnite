@@ -131,6 +131,9 @@ void loadSettings(const nlohmann::json& j)
     gSet.triggerHumanize = jsonBool(s, "trigger_humanize", gSet.triggerHumanize.load());
     gSet.triggerHoldMs = clampInt(jsonInt(s, "trigger_hold_ms", gSet.triggerHoldMs.load()), 15, 300);
     gSet.panicKey = clampInt(jsonInt(s, "panic_key", gSet.panicKey.load()), 1, 255);
+    gSet.aimToggle = jsonBool(s, "aim_toggle", gSet.aimToggle.load());
+    gSet.triggerRequireAim = jsonBool(s, "trigger_require_aim", gSet.triggerRequireAim.load());
+    gSet.headDot = jsonBool(s, "head_dot", gSet.headDot.load());
 }
 
 bool saveSettings(const std::string& path)
@@ -180,7 +183,10 @@ bool saveSettings(const std::string& path)
         { "aim_sticky", gSet.aimSticky.load() },
         { "trigger_humanize", gSet.triggerHumanize.load() },
         { "trigger_hold_ms", gSet.triggerHoldMs.load() },
-        { "panic_key", gSet.panicKey.load() }
+        { "panic_key", gSet.panicKey.load() },
+        { "aim_toggle", gSet.aimToggle.load() },
+        { "trigger_require_aim", gSet.triggerRequireAim.load() },
+        { "head_dot", gSet.headDot.load() }
     };
 
     std::ofstream out(path);
@@ -203,6 +209,9 @@ void applyPreset(int preset)
     gSet.triggerHoldMs = 45;
     gSet.humanize = true;
     gSet.radarCone = true;
+    gSet.aimToggle = false;
+    gSet.triggerRequireAim = false;
+    gSet.headDot = false;
 
     switch (preset) {
     case 0: // Legit - subtle, aim only, no visuals
@@ -227,6 +236,7 @@ void applyPreset(int preset)
         gSet.humanizeCurve = 2;
         gSet.aimReactionMs = 160;
         gSet.aimSticky = 80.f;
+        gSet.aimToggle = true;
         break;
     case 1: // Legit+ - light visuals, humanized aim, triggerbot off
         gSet.esp = true;
@@ -249,6 +259,7 @@ void applyPreset(int preset)
         gSet.humanizeCurve = 1;
         gSet.aimReactionMs = 110;
         gSet.aimSticky = 120.f;
+        gSet.aimToggle = true;
         break;
     case 2: // Semi-rage
         gSet.esp = true;
@@ -309,7 +320,7 @@ struct PresetValues {
     bool aimbot, fovCircle, triggerbot, radar, radarCone, hud;
     float aimFov, aimSmooth, triggerRadius, maxDistance, radarRange;
     int triggerDelay;
-    bool humanize, aimPrediction, triggerHumanize;
+    bool humanize, aimPrediction, triggerHumanize, aimToggle, triggerRequireAim, headDot;
     float humanizeJitter, aimSticky;
     int humanizeCurve, aimReactionMs, aimHitbox, triggerHoldMs;
 };
@@ -336,6 +347,7 @@ PresetValues presetValues(int preset)
         v.triggerbot = false; v.triggerDelay = 180; v.triggerRadius = 2.f;
         v.maxDistance = 180.f; v.radar = false; v.radarRange = 50.f; v.hud = false;
         v.humanizeJitter = 0.6f; v.humanizeCurve = 2; v.aimReactionMs = 160; v.aimSticky = 80.f;
+        v.aimToggle = true;
         break;
     case 1:
         v.esp = true; v.box = true; v.skeleton = false; v.names = false;
@@ -344,6 +356,7 @@ PresetValues presetValues(int preset)
         v.triggerbot = false; v.triggerDelay = 140; v.triggerRadius = 3.f;
         v.maxDistance = 250.f; v.radar = true; v.radarRange = 70.f; v.hud = true;
         v.humanizeJitter = 0.45f; v.humanizeCurve = 1; v.aimReactionMs = 110; v.aimSticky = 120.f;
+        v.aimToggle = true;
         break;
     case 2:
         v.esp = true; v.box = true; v.skeleton = true; v.names = true;
@@ -396,7 +409,10 @@ int detectPreset()
             || gSet.humanizeCurve.load() != v.humanizeCurve
             || gSet.aimReactionMs.load() != v.aimReactionMs
             || gSet.aimHitbox.load() != v.aimHitbox
-            || gSet.triggerHoldMs.load() != v.triggerHoldMs)
+            || gSet.triggerHoldMs.load() != v.triggerHoldMs
+            || gSet.aimToggle.load() != v.aimToggle
+            || gSet.triggerRequireAim.load() != v.triggerRequireAim
+            || gSet.headDot.load() != v.headDot)
             continue;
         return preset;
     }

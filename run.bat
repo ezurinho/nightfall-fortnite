@@ -11,5 +11,5 @@ if not exist build\nightfall.exe (
 )
 
 if not exist build\offsets.json copy /y offsets.json build\offsets.json >nul
-build\nightfall.exe %*
+build\nightfall.exe --no-console %*
 popd
