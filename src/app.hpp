@@ -18,6 +18,7 @@ extern std::atomic<int> gScreenHeight;
 extern std::atomic<bool> gMenuOpen;
 extern std::atomic<bool> gPanic; // true while the panic key has everything hidden
 extern std::atomic<unsigned long> gGamePid; // 1.4: pid of the attached game, for the foreground gate
+extern std::atomic<int> gMenuPageOverride; // 1.7: dev/preview page override (-1 = normal nav)
 
 struct Settings {
     std::atomic<int> menuKey{ VK_INSERT };
@@ -64,7 +65,17 @@ struct Settings {
     std::atomic<bool> headDot{ false };          // small dot on the target head
     std::atomic<int> espToggleKey{ VK_INSERT };  // toggle ESP without opening the menu
     std::atomic<int> aimBotToggleKey{ VK_DELETE }; // toggle aimbot without opening the menu
+    // 1.7: check the public offsets dump in the background at startup and pull
+    // it automatically when Fortnite patched (never writes when already current).
+    std::atomic<bool> autoUpdateOffsets{ true };
 };
+
+// 1.7: serializes read-modify-write access to offsets.json between the overlay
+// main thread (saveSettings / Update offsets button) and the startup refresh.
+extern std::mutex gConfigFileMtx;
+void setOffsetsStatus(const std::string& text);
+std::string offsetsStatusText();
+std::string offsetsStatusShort();
 
 extern Settings gSet;
 
@@ -137,6 +148,8 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
 
 void printState(const State& state);
 bool updateOffsets(const std::string& configPath);
+int checkOffsets(const std::string& configPath); // 0 current, 2 update available, 1 failed
+void autoRefreshOffsets(std::string configPath); // background startup check, safe to run in a thread
 void printUsage();
 
 // ---- self update (1.3) -----------------------------------------------------

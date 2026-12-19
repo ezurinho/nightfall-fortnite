@@ -32,4 +32,8 @@ std::string checksumFor(const std::string& sumsText, const std::string& assetNam
 UpdateInfo checkForUpdate();
 bool applyUpdate(const UpdateInfo& info, std::string& message);
 
+// 1.7: shared HTTPS text fetch (WinHTTP) used by the offsets freshness pipeline
+// as well as the updater. Returns false with a short error on any failure.
+bool fetchText(const std::wstring& url, std::string& body, std::string& error);
+
 } // namespace app

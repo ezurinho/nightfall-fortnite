@@ -1,0 +1,184 @@
+// Dev tool (preview.bat): renders the nightfall menu offscreen with D3D11 and
+// writes one BMP per page, so the UI can be reviewed at real pixel sizes
+// without Fortnite running. Not part of nightfall.exe.
+#include "app.hpp"
+#include "selfupdate.hpp"
+#include "theme.hpp"
+
+#include <imgui.h>
+#include <imgui_impl_dx11.h>
+
+#include <d3d11.h>
+#include <windows.h>
+
+#include <cstdio>
+#include <cstring>
+#include <fstream>
+#include <string>
+#include <vector>
+
+namespace {
+
+bool writeBmp(const std::string& path, const std::vector<uint8_t>& bgra, int width, int height)
+{
+    if (width <= 0 || height <= 0) return false;
+    const uint32_t rowBytes = static_cast<uint32_t>(width) * 4u;
+    const uint32_t imageBytes = rowBytes * static_cast<uint32_t>(height);
+    BITMAPFILEHEADER file{};
+    file.bfType = 0x4D42;
+    file.bfOffBits = sizeof(BITMAPFILEHEADER) + sizeof(BITMAPINFOHEADER);
+    file.bfSize = file.bfOffBits + imageBytes;
+    BITMAPINFOHEADER info{};
+    info.biSize = sizeof(BITMAPINFOHEADER);
+    info.biWidth = width;
+    info.biHeight = height; // bottom-up: rows are written from the last scanline
+    info.biPlanes = 1;
+    info.biBitCount = 32;
+    info.biCompression = BI_RGB;
+    info.biSizeImage = imageBytes;
+
+    std::ofstream out(path, std::ios::binary | std::ios::trunc);
+    if (!out) return false;
+    out.write(reinterpret_cast<const char*>(&file), sizeof(file));
+    out.write(reinterpret_cast<const char*>(&info), sizeof(info));
+    if (bgra.size() < static_cast<size_t>(imageBytes)) return false;
+    for (int y = height - 1; y >= 0; --y)
+        out.write(reinterpret_cast<const char*>(bgra.data() + static_cast<size_t>(y) * rowBytes), rowBytes);
+    return out.good();
+}
+
+} // namespace
+
+int main(int argc, char** argv)
+{
+    SetProcessDPIAware();
+    const std::string prefix = argc > 1 ? argv[1] : "menu";
+    const int canvasW = 1080, canvasH = 760;
+
+    wraith::Process process;
+    nf::Offsets offsets;
+    std::string error;
+    if (!offsets.load("offsets.json", error)) {
+        std::printf("[preview] offsets.json: %s\n", error.c_str());
+        return 1;
+    }
+    nlohmann::json cfg;
+    {
+        std::ifstream in("offsets.json");
+        try { in >> cfg; } catch (const std::exception&) {}
+    }
+    app::loadSettings(cfg);
+    app::setOffsetsStatus("offsets up to date (" + offsets.build + ")");
+    app::gMenuPageOverride = -1;
+
+    // Fake runtime snapshot so the header chips, Aimbot and Info pages show live data.
+    app::gGamePid = 4820;
+    app::gAimTarget = 0x7FF6D4E5FB00ull;
+    {
+        std::lock_guard<std::mutex> lock(app::gSnapshot.mtx);
+        app::gSnapshot.ready = true;
+        app::gSnapshot.state.world = 0x7FF6A1B2C3D0ull;
+        app::gSnapshot.state.localPawn = 0x7FF6D4E5F600ull;
+        app::gSnapshot.state.gameState = 0x7FF6D4E5F900ull;
+        app::gSnapshot.state.listOk = true;
+        app::gSnapshot.state.camera.valid = true;
+        app::gSnapshot.state.players.resize(7);
+        for (auto& p : app::gSnapshot.state.players) { p.name = "player"; p.team = 1; p.distance = 42.0; }
+    }
+
+    ID3D11Device* device = nullptr;
+    ID3D11DeviceContext* context = nullptr;
+    const D3D_FEATURE_LEVEL levels[] = { D3D_FEATURE_LEVEL_11_0, D3D_FEATURE_LEVEL_10_1 };
+    HRESULT hr = D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_HARDWARE, nullptr,
+        D3D11_CREATE_DEVICE_BGRA_SUPPORT, levels, 2, D3D11_SDK_VERSION, &device, nullptr, &context);
+    if (FAILED(hr)) {
+        std::printf("[preview] D3D11CreateDevice failed 0x%08lX\n", static_cast<unsigned long>(hr));
+        return 1;
+    }
+
+    D3D11_TEXTURE2D_DESC desc{};
+    desc.Width = canvasW;
+    desc.Height = canvasH;
+    desc.MipLevels = 1;
+    desc.ArraySize = 1;
+    desc.Format = DXGI_FORMAT_B8G8R8A8_UNORM;
+    desc.SampleDesc.Count = 1;
+    desc.Usage = D3D11_USAGE_DEFAULT;
+    desc.BindFlags = D3D11_BIND_RENDER_TARGET;
+    ID3D11Texture2D* target = nullptr;
+    ID3D11RenderTargetView* rtv = nullptr;
+    if (FAILED(device->CreateTexture2D(&desc, nullptr, &target))
+        || FAILED(device->CreateRenderTargetView(target, nullptr, &rtv))) {
+        std::printf("[preview] render target failed\n");
+        return 1;
+    }
+    desc.Usage = D3D11_USAGE_STAGING;
+    desc.BindFlags = 0;
+    desc.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+    ID3D11Texture2D* staging = nullptr;
+    if (FAILED(device->CreateTexture2D(&desc, nullptr, &staging))) {
+        std::printf("[preview] staging texture failed\n");
+        return 1;
+    }
+
+    IMGUI_CHECKVERSION();
+    ImGui::CreateContext();
+    ImGui::StyleColorsDark();
+    theme::applyStyle();
+    theme::loadFonts();
+    ImGui_ImplDX11_Init(device, context);
+
+    nf::Game game(process, offsets);
+    std::vector<uint8_t> pixels(static_cast<size_t>(canvasW) * canvasH * 4u);
+
+    for (int page = 0; page < 5; ++page) {
+        app::gMenuPageOverride = page;
+        for (int frame = 0; frame < 3; ++frame) {
+            ImGui_ImplDX11_NewFrame();
+            ImGuiIO& io = ImGui::GetIO();
+            io.DisplaySize = ImVec2(static_cast<float>(canvasW), static_cast<float>(canvasH));
+            io.DeltaTime = 1.f / 60.f;
+            io.MousePos = ImVec2(-FLT_MAX, -FLT_MAX);
+            ImGui::NewFrame();
+            // Place the window inside the canvas.
+            ImGui::SetNextWindowPos(ImVec2(150.f, 40.f), ImGuiCond_Always);
+            ImGui::SetNextWindowSize(ImVec2(780.f, 680.f), ImGuiCond_Always);
+            bool quit = false;
+            app::drawMenu(game, "offsets.json", true, quit);
+            ImGui::Render();
+
+            context->OMSetRenderTargets(1, &rtv, nullptr);
+            const float clear[4] = { 0.062f, 0.068f, 0.078f, 1.f };
+            context->ClearRenderTargetView(rtv, clear);
+            D3D11_VIEWPORT vp{};
+            vp.Width = static_cast<float>(canvasW);
+            vp.Height = static_cast<float>(canvasH);
+            vp.MaxDepth = 1.f;
+            context->RSSetViewports(1, &vp);
+            ImGui_ImplDX11_RenderDrawData(ImGui::GetDrawData());
+        }
+
+        context->CopyResource(staging, target);
+        D3D11_MAPPED_SUBRESOURCE mapped{};
+        if (SUCCEEDED(context->Map(staging, 0, D3D11_MAP_READ, 0, &mapped))) {
+            const size_t rowBytes = static_cast<size_t>(canvasW) * 4u;
+            for (int y = 0; y < canvasH; ++y) {
+                std::memcpy(pixels.data() + static_cast<size_t>(y) * rowBytes,
+                    static_cast<const uint8_t*>(mapped.pData) + static_cast<size_t>(y) * mapped.RowPitch,
+                    rowBytes);
+            }
+            context->Unmap(staging, 0);
+        }
+        const std::string path = prefix + "-" + std::to_string(page) + ".bmp";
+        std::printf("[preview] %s %s\n", path.c_str(), writeBmp(path, pixels, canvasW, canvasH) ? "ok" : "failed");
+    }
+
+    ImGui_ImplDX11_Shutdown();
+    ImGui::DestroyContext();
+    if (staging) staging->Release();
+    if (rtv) rtv->Release();
+    if (target) target->Release();
+    if (context) context->Release();
+    if (device) device->Release();
+    return 0;
+}

@@ -4,6 +4,7 @@
 #include "humanize.hpp"
 #include "selfupdate.hpp"
 #include "espmodel.hpp"
+#include "offsetsfeed.hpp"
 
 #include <cmath>
 #include <cstdio>
@@ -147,10 +148,25 @@ static void testOffsets(const std::string& path)
     std::string error;
     CHECK(off.load(path, error));
     if (error.empty()) {
-        CHECK(off.gEngine == 0x1BDD1CC8ull);
+        // 1.7: build Fortnite+Release-44.10-CL-61568780 (itsunderscores dump).
+        CHECK(off.build == "Fortnite+Release-44.10-CL-61568780");
+        CHECK(off.gEngine == 0x1C755308ull);
+        CHECK(off.uworldStatic == 0x1C753820ull);
         CHECK(off.gameViewport == 0xB70u);
-        CHECK(off.gameInstance == 0x248u);
-        CHECK(off.gameState == 0x1D0u);
+        CHECK(off.viewportWorld == 0x78u);
+        CHECK(off.gameInstance == 0x250u);
+        CHECK(off.gameState == 0x1D8u);
+        CHECK(off.persistentLevel == 0x38u);
+        CHECK(off.levels == 0x1F0u);
+        CHECK(off.actors == 0x40u);
+        CHECK(off.seconds == 0x198u);
+        CHECK(off.lastRenderTime == 0x328u);
+        CHECK(off.lastRenderTimeAlt == 0x32Cu);
+        CHECK(off.boneArrayCache == 0x670u);
+        CHECK(off.botMask == 0x08u);
+        CHECK(off.rotationLayout == "spread");
+        CHECK(off.rotationB == 0x20u);
+        CHECK(off.rotationC == 0x1D0u);
         CHECK(off.localPlayers == 0x38u);
         CHECK(off.localPawn == 0x320u);
         CHECK(off.pawnPrivate == 0x2F0u);
@@ -159,6 +175,8 @@ static void testOffsets(const std::string& path)
         CHECK(off.boneStride == 96);
         CHECK(off.boneTranslation == 32);
         CHECK(off.playerArray == 0x290u);
+        CHECK(off.targetedFortPawn == 0x17C8u);
+        CHECK(off.locationUnderReticle == 0x21A0u);
     }
 
     // A file without the world chain keys is rejected with a clear message.
@@ -292,12 +310,181 @@ static void testOffsetsAgeAndToggles()
     CHECK(offsetsAgeText(1000, 1000 + 86400, "B") == "offsets B \u00b7 updated 1 day ago");
     CHECK(offsetsAgeText(5000, 1000, "B") == "offsets B \u00b7 updated today");
     CHECK(nextToggleState(0) == 1 && nextToggleState(1) == 0);
+
+    // 1.7: offsets freshness status labels for the menu chips.
+    setOffsetsStatus("offsets up to date (B)");
+    CHECK(offsetsStatusShort() == "offsets current");
+    setOffsetsStatus("offsets update available: B");
+    CHECK(offsetsStatusShort() == "offsets stale");
+    setOffsetsStatus("offsets updated to B - restart to apply");
+    CHECK(offsetsStatusShort() == "offsets refreshed");
+    setOffsetsStatus("offsets download failed (x)");
+    CHECK(offsetsStatusShort() == "offsets check failed");
+    setOffsetsStatus("remote dump rejected: x");
+    CHECK(offsetsStatusShort() == "offsets check failed");
+    setOffsetsStatus("offsets check pending");
+    CHECK(offsetsStatusShort() == "checking offsets");
+    setOffsetsStatus("whatever");
+    CHECK(offsetsStatusShort() == "offsets ready");
+    CHECK(offsetsStatusText() == "whatever");
+}
+
+static void testOffsetsFeed()
+{
+    using namespace nf;
+    // 1.7: build line parsing from the public README table.
+    const std::string readme =
+        "# Fortnite Offsets\n"
+        "| **Last updated** | December 17, 2026 |\n"
+        "| **Status** | Fortnite+Release-44.10-CL-61568780 |\n";
+    CHECK(parseBuildFromText(readme) == "Fortnite+Release-44.10-CL-61568780");
+    CHECK(parseLastUpdatedFromText(readme) == "December 17, 2026");
+    CHECK(parseBuildFromText("no build here").empty());
+    CHECK(parseBuildFromText("Fortnite+").empty());
+    CHECK(parseLastUpdatedFromText("nothing").empty());
+
+    CHECK(parseHexValue("0x1C755308") == 0x1C755308ull);
+    CHECK(parseHexValue("1c755308") == 0x1C755308ull);
+    CHECK(parseHexValue("0x") == 0x0u);
+    CHECK(parseHexValue("0xZZ") == 0x0u);
+    CHECK(parseHexValue("0x12345678901234567") == 0x0u); // > 16 hex digits
+
+    CHECK(!buildNeedsUpdate("Fortnite+Release-44.10-CL-61568780", "Fortnite+Release-44.10-CL-61568780"));
+    CHECK(!buildNeedsUpdate("fortnite+release-44.10-cl-61568780", "Fortnite+Release-44.10-CL-61568780"));
+    CHECK(buildNeedsUpdate("", "Fortnite+Release-44.10-CL-61568780"));
+    CHECK(buildNeedsUpdate("Fortnite+Release-44.00-CL-61384392", "Fortnite+Release-44.10-CL-61568780"));
+    CHECK(!buildNeedsUpdate("Fortnite+Release-44.10", ""));
+
+    // 1.7: merge keeps local bones/settings, copies mapped keys, writes meta.
+    nlohmann::json local = {
+        { "meta", { { "module", "FortniteClient-Win64-Shipping.exe" }, { "build", "old" } } },
+        { "core", { { "gEngine", "0x1" }, { "GameViewport", "0x2" }, { "GameInstance", "0x3" },
+                    { "GameState", "0x4" }, { "PersistentLevel", "0x5" }, { "Levels", "0x6" }, { "Actors", "0x7" } } },
+        { "player", nlohmann::json::object() },
+        { "aim", nlohmann::json::object() },
+        { "bones", { { "head", 68 }, { "stride", 96 } } },
+        { "settings", { { "aimbot", false }, { "aim_fov", 140.0 } } }
+    };
+    const nlohmann::json remote = {
+        { "core", { { "gEngine", "0x1C755308" }, { "UWORLD", "0x1C753820" }, { "GameViewport", "0xB70" },
+                    { "GameInstance", "0x250" }, { "GameState", "0x1D8" }, { "PlayerArray", "0x290" },
+                    { "PersistentLevel", "0x38" }, { "Levels", "0x1F0" }, { "Actors", "0x40" },
+                    { "Seconds", "0x198" }, { "LastRenderTime", "0x32C" } } },
+        { "player", { { "Mesh", "0x2F8" }, { "LocalPawn", "0x320" } } },
+        { "aim", { { "TargetedFortPawn", "0x17C8" } } },
+        { "loot", { { "SearchText", "0xD90" } } },
+        { "pickup", { { "WeaponDisplayTier", "0x296" } } }
+    };
+    nlohmann::json merged = local;
+    const OffsetsMergeReport ok = mergeRemoteOffsets(merged, remote, "Fortnite+Release-44.10-CL-61568780", 1797000000, "2026-12-19 01:00");
+    CHECK(ok.ok());
+    CHECK(ok.applied == 14);
+    CHECK(merged["core"]["gEngine"] == "0x1C755308");
+    CHECK(merged["core"]["LastRenderTime"] == "0x32C");
+    CHECK(merged["player"]["Mesh"] == "0x2F8");
+    CHECK(merged["aim"]["TargetedFortPawn"] == "0x17C8");
+    CHECK(merged["loot"]["SearchText"] == "0xD90");
+    CHECK(merged["pickup"]["WeaponDisplayTier"] == "0x296");
+    CHECK(merged["meta"]["build"] == "Fortnite+Release-44.10-CL-61568780");
+    CHECK(merged["meta"]["updated_epoch"] == 1797000000);
+    CHECK(merged["meta"]["updated"] == "2026-12-19 01:00");
+    CHECK(merged["meta"]["module"] == "FortniteClient-Win64-Shipping.exe");
+    CHECK(merged["bones"]["stride"] == 96);
+    CHECK(merged["settings"]["aim_fov"] == 140.0);
+    // Optional keys absent from the remote dump are reported, not fatal.
+    CHECK(!ok.missing.empty());
+
+    // A remote dump missing the world chain is rejected and leaves local untouched.
+    nlohmann::json broken = local;
+    nlohmann::json badRemote = remote;
+    badRemote["core"].erase("gEngine");
+    const OffsetsMergeReport bad = mergeRemoteOffsets(broken, badRemote, "B", 1, "s");
+    CHECK(!bad.ok());
+    CHECK(!bad.errors.empty());
+    CHECK(broken["core"]["gEngine"] == "0x1");
+    CHECK(mergeRemoteOffsets(local, nlohmann::json::object(), "B", 1, "s").errors.size() > 0);
+
+    // 1.7: 44.x visibility helper (world Seconds - mesh LastRenderTime).
+    CHECK(renderVisibleAt(100.0, 99.95f));
+    CHECK(renderVisibleAt(100.0, 99.94f));  // exactly 0.06 counts as visible
+    CHECK(!renderVisibleAt(100.0, 99.90f));
+    CHECK(renderVisibleAt(0.0, 99.9f));     // no data
+    CHECK(renderVisibleAt(100.0, 0.f));
+    CHECK(renderVisibleAt(std::nan(""), 1.f));
+    CHECK(renderVisibleAt(100.0, std::numeric_limits<float>::infinity()));
+
+    // 1.7: candidate LastRenderTime selection (0x328 vs 0x32C disagreement).
+    CHECK_NEAR(pickRenderTime(100.0, 99.95f, 0.f), 99.95f, 1e-6f);
+    CHECK_NEAR(pickRenderTime(100.0, 0.f, 99.90f), 99.90f, 1e-6f);
+    CHECK_NEAR(pickRenderTime(100.0, 99.80f, 99.95f), 99.95f, 1e-6f); // most recent wins
+    CHECK_NEAR(pickRenderTime(100.0, 1e30f, 99.95f), 99.95f, 1e-6f); // absurd value rejected
+    CHECK_NEAR(pickRenderTime(100.0, 200.f, -5.f), 0.f, 1e-6f);      // future/negative rejected
+    CHECK_NEAR(pickRenderTime(0.0, 5.f, 0.f), 5.f, 1e-6f);           // no world clock: first usable
+    CHECK_NEAR(pickRenderTime(100.0, 0.f, 0.f), 0.f, 1e-6f);
+
+    // 1.7: component-to-world composition used for bones.
+    RawTransform ident{};
+    ident.q[3] = 1.0;
+    ident.tx = 10.0; ident.ty = 20.0; ident.tz = 30.0;
+    CHECK(transformValid(ident));
+    const Vec3 moved = transformPoint(ident, 1.0, 2.0, 3.0);
+    CHECK_NEAR(moved.x, 11.0, 1e-9);
+    CHECK_NEAR(moved.y, 22.0, 1e-9);
+    CHECK_NEAR(moved.z, 33.0, 1e-9);
+    // 90 degrees about Z maps local +X to +Y.
+    RawTransform rot{};
+    const double half = 3.14159265358979323846 / 4.0;
+    rot.q[2] = std::sin(half);
+    rot.q[3] = std::cos(half);
+    CHECK(transformValid(rot));
+    const Vec3 turned = transformPoint(rot, 1.0, 0.0, 0.0);
+    CHECK_NEAR(turned.x, 0.0, 1e-9);
+    CHECK_NEAR(turned.y, 1.0, 1e-9);
+    CHECK_NEAR(turned.z, 0.0, 1e-9);
+    // Non-unit quaternion and NaN are rejected.
+    RawTransform badT{};
+    badT.q[3] = 0.0;
+    CHECK(!transformValid(badT));
+    badT.q[3] = 1.0;
+    badT.tx = std::numeric_limits<double>::quiet_NaN();
+    CHECK(!transformValid(badT));
+    // Zero scale is treated as 1 (same guard as ToMatrixWithScale).
+    RawTransform unitScale{};
+    unitScale.q[3] = 1.0;
+    unitScale.sx = unitScale.sy = unitScale.sz = 0.0;
+    const Vec3 scaled = transformPoint(unitScale, 2.0, 3.0, 4.0);
+    CHECK_NEAR(scaled.x, 2.0, 1e-9);
+    CHECK_NEAR(scaled.y, 3.0, 1e-9);
+    CHECK_NEAR(scaled.z, 4.0, 1e-9);
+
+    // 1.7: merge keeps the verified primary LastRenderTime when the remote
+    // dump only lists the known alternate (0x32C), and demotes on a real move.
+    {
+        nlohmann::json doc = local;
+        doc["core"]["LastRenderTime"] = "0x328";
+        doc["core"]["LastRenderTimeAlt"] = "0x32C";
+        const OffsetsMergeReport rep = mergeRemoteOffsets(doc, remote, "B", 1, "s");
+        CHECK(rep.ok());
+        CHECK(doc["core"]["LastRenderTime"] == "0x328");
+        CHECK(doc["core"]["LastRenderTimeAlt"] == "0x32C");
+    }
+    {
+        nlohmann::json doc = local;
+        doc["core"]["LastRenderTime"] = "0x328";
+        doc["core"]["LastRenderTimeAlt"] = "0x32C";
+        nlohmann::json movedRemote = remote;
+        movedRemote["core"]["LastRenderTime"] = "0x340";
+        const OffsetsMergeReport rep = mergeRemoteOffsets(doc, movedRemote, "B", 1, "s");
+        CHECK(rep.ok());
+        CHECK(doc["core"]["LastRenderTime"] == "0x340");
+        CHECK(doc["core"]["LastRenderTimeAlt"] == "0x328");
+    }
 }
 
 static void testSelfUpdate()
 {
     using namespace app;
-    CHECK(std::string(versionString()) == "1.6");
+    CHECK(std::string(versionString()) == "1.7");
     CHECK(normalizeVersion("v1.2") == "1.2");
     CHECK(normalizeVersion("V2.0.1") == "2.0.1");
     CHECK(normalizeVersion("release-1.2.0") == "1.2.0");
@@ -449,6 +636,7 @@ int main()
     testNameDecrypt();
     testJsonHex();
     testOffsets("offsets.json");
+    testOffsetsFeed();
     testHumanize();
     testPresets();
 

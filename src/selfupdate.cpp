@@ -14,7 +14,7 @@ namespace app {
 
 const char* versionString()
 {
-    return "1.6";
+    return "1.7";
 }
 
 namespace {
@@ -424,6 +424,11 @@ bool applyUpdate(const UpdateInfo& info, std::string& message)
         }
     }
     return true;
+}
+
+bool fetchText(const std::wstring& url, std::string& body, std::string& error)
+{
+    return winHttpGet(url, body, error, 1024 * 1024);
 }
 
 } // namespace app

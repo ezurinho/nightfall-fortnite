@@ -51,6 +51,45 @@ Offsets                 offsets.json, hot-editable, one-command update from a pu
 - **HUD hint strip (1.5)** — a bottom-left strip in the overlay shows the live binds for menu,
   panic, ESP toggle, aimbot toggle and aim key; the Info tab prints `nightfall <version>`.
 - **Version flag (1.5)** — `nightfall --version` prints the built-in version and exits.
+- **Current offsets 44.10 (1.7)** — `offsets.json` now carries the `Fortnite+Release-44.10-CL-61568780`
+  consensus values gathered from public dumps (`itsunderscores/Fortnite-Offsets`, the underscores.dev
+  SDK viewer, sihost): `gEngine 0x1C755308`, `PlayerArray 0x290`, `GameInstance 0x250`, `GameState 0x1D8`,
+  `Levels 0x1F0`, `Seconds 0x198`, `PlayerName 0xA70`, `KillScore 0x1018`, `bIsCrouched 0x440`,
+  `bIsABot` bitfield byte at `0x282` with mask `0x08`, `TargetedFortPawn 0x17C8`, `LocationUnderReticle 0x21A0`,
+  weapon / loot / pickup sections, and `RotationLayout "spread"` (a @ 0, b @ +0x20, c @ +0x1D0). The static
+  `UWORLD` is encrypted in 44.x and is no longer read; the world always comes from the `gEngine` chain.
+  Sources and conflicts are written down in `docs/OFFSETS-CURRENT.md`.
+- **Dual LastRenderTime + visibility (1.7)** — public dumps disagree on the mesh timestamp offset
+  (`0x328` in the live viewer, `0x32C` upstream). `offsets.json` keeps both (`core.LastRenderTime`,
+  `core.LastRenderTimeAlt`); the reader reads both and picks the plausible one (finite, within a second
+  of `UWorld.Seconds`, newest wins). The `Visible only` heuristic now uses `Seconds - LastRenderTime > 0.06`
+  (plus the old mesh fields when set) and `--verify` prints both raw values and the visibility result.
+- **Bones composed with ComponentToWorld (1.7)** — when the mesh transform at `0x1E0` is a valid
+  `FTransform` (stride 96, translation 32), each bone is composed through `ToMatrixWithScale` + matrix
+  multiply instead of being read as a raw world translation; otherwise the raw path still works.
+- **Validated offsets refresh (1.7)** — `--update-offsets` no longer replaces `offsets.json` with
+  whatever the URL returns. It fetches the upstream README to read the current build string, skips when
+  the local build is already current, otherwise fetches the dump (raw.githubusercontent with a
+  jsDelivr fallback), parses the JSON, merges the mapped engine / player / aim keys (loot / pickup
+  copied whole) and validates the required keys before writing anything. Writes are atomic
+  (temp file + `MoveFileExW(REPLACE_EXISTING | WRITE_THROUGH)`) and the previous file is kept as
+  `offsets.json.bak`. If the upstream file only lists the known `LastRenderTimeAlt` value, the local
+  primary stays; when a new primary arrives the old primary is demoted to `LastRenderTimeAlt`.
+  `--check-offsets` performs the read-only check: exit `0` current, `2` update available, `1` failed.
+- **Offsets auto refresh at startup (1.7)** — when `settings.auto_update_offsets` is on (default) the
+  overlay starts a background check right after launching: current offsets show `offsets current`
+  (green chip in the header), a newer build is downloaded, validated, written atomically and the header
+  shows `offsets refreshed - restart to apply`. The Config tab shows the live status, the age line and
+  `Update offsets now`; file access is serialized with the settings save (`gConfigFileMtx`).
+- **Menu redesign on the kit (1.7)** — the ImGui menu was rebuilt on the vendored LianFlow kit instead
+  of stock widgets: custom header with a draggable title bar, logo, version chip and live chips
+  (players / offsets freshness / fps); 188 px sidebar with geometry-drawn icons, a sliding selection pill,
+  hover nudge and always-visible preset pills; card sections drawn with `ImDrawListSplitter`; animated
+  toggle switches, custom sliders with value pills, combo rows, pill buttons, a search box that filters
+  every row (`N matches`, empty state) and a 4 s fading status strip in the footer. Typography is Poppins
+  14 / 17 / 21 from the embedded font. Pages: Visuals, Aimbot (with a live Match card), Radar, Config
+  (key binds, offsets freshness, settings) and Info. `preview.bat` renders all five pages offscreen
+  (D3D11 + ImGui, 780x680) to `build\menu-preview-*.bmp` for visual review without the game.
 - **Aim/trigger hardening (1.4)** — aim and trigger only act while the Fortnite window is in the
   foreground (window focus never leaks clicks or mouse movement into another app), slow aim steps
   keep their fractional pixel remainder between ticks (`PixelAccumulator`), and the worker loop
@@ -136,9 +175,11 @@ src/sdk.hpp       UE5 reader: Offsets, camera, PlayerArray walk, bone TArray, na
                   rotation matrix and world-to-screen (header-only, pure math testable)
 src/overlay.hpp   layered click-through window with a random class/title per run, D3D11 offscreen
                   target, UpdateLayeredWindow
-src/theme.hpp     palette and rounding from the LianFlow ImGui kit
-src/widgets.hpp   animated tab row from the kit
-src/fonts_poppins.*  Poppins 17/21 embedded (SIL OFL 1.1)
+src/theme.hpp     palette, rounding and fonts from the LianFlow ImGui kit (14/17/21 Poppins)
+src/widgets.hpp   animated kit widgets: card, toggle, slider, combo, pill/action button, chip, icons, search
+src/fonts_poppins.*  Poppins 14/17/21 embedded (SIL OFL 1.1)
+src/offsetsfeed.hpp  pure offsets feed parsing / validated merge / build compare (header-only, testable)
+src/preview.cpp + preview.bat  dev tool: offscreen D3D11 render of the menu pages to BMP
 src/main.cpp      entry: flags, attach, bootstrap, overlay loop
 src/config.cpp    settings, 4 presets, save/load
 src/humanize.hpp  humanized aim curve, jitter, reaction/click timing (header-only, testable)
@@ -157,14 +198,14 @@ third_party/      ImGui 1.90 WIP (LianFlow kit), nlohmann/json v3.11.3 (vendored
 base + gEngine                     UEngine
   + GameViewport (0xB70)           UGameViewportClient
     + 0x78                         UWorld
-      + GameInstance (0x248)       UGameInstance -> LocalPlayers[0] -> PlayerController
+      + GameInstance (0x250)       UGameInstance -> LocalPlayers[0] -> PlayerController
       |                              + LocalPawn (0x320)            local pawn
       |                              + FOV (0x37C) * 90             camera fov
-      + GameState (0x1D0)          AGameState -> PlayerArray (0x290)
+      + GameState (0x1D8)          AGameState -> PlayerArray (0x290)
       |                              AFortPlayerStateAthena*: PawnPrivate, TeamIndex,
       |                              PlayerName, bIsDying, bIsDBNO, bIsABot
       + LocationPointer (0x178)    Vec3 camera location
-      + RotationPointer (0x188)    RotationData {A, B, C}:
+      + RotationPointer (0x188)    RotationData {A @ 0, B @ +0x20, C @ +0x1D0} (spread, 44.x):
       |                              pitch = asin(C), yaw = atan2(-A, B)
       + GameState / PersistentLevel / Levels (kept in offsets.json)
 
@@ -173,8 +214,8 @@ pawn + Mesh (0x2F8) -> BoneArray (0x660, TArray<FTransform>)
   head = 68, neck = 67, spine = 5, pelvis = 2, arms 9/10/11 + 38/39/40, legs 71/72/75 + 78/79/82
 ```
 
-`UWORLD` is encrypted in current builds, so the world comes from the `gEngine` chain. The static
-`UWORLD` in `offsets.json` is only a fallback for older builds.
+`UWORLD` is encrypted in current builds, so the world always comes from the `gEngine` chain. The
+static `UWORLD` value in `offsets.json` is documentation only and is never dereferenced.
 
 Name decryption (`PlayerState + 0xA70` -> pointer -> data at `+0x8`, length at `+0x10`) reproduces
 the public dump's routine: every UTF-16 unit except the last has a repeating `(i & 7)` offset added.
@@ -185,7 +226,8 @@ the public dump's routine: every UTF-16 unit except the last has a repeating `(i
 |---|---|
 | *(none)* | overlay + menu, `INSERT` toggles mouse capture, `END` panic |
 | `--verify` / `--dump` | print chain, camera, players once |
-| `--update-offsets` | download public dump, merge keys into `offsets.json` |
+| `--update-offsets` | fetch the public dump, validate and merge keys into `offsets.json` atomically (keeps `.bak`) |
+| `--check-offsets` | read-only freshness check: exit `0` current, `2` update available, `1` failed (1.7) |
 | `--version` | print the version and exit (1.5) |
 | `--update-check` | ask GitHub for the latest release and compare versions (read-only, 1.3) |
 | `--update` | download, verify SHA-256 and replace `nightfall.exe` (+ release `offsets.json`, 1.3) |
@@ -203,7 +245,7 @@ tests.bat          :: projection, name decrypt, JSON hex, offsets loading, human
 
 `cmake -B build -A x64 && cmake --build build --config Release` works too.
 
-Version **1.6**: `build\nightfall-tests.exe` prints `3735 checks, 0 failures`; `--preset` from the command line, the quick toggle keys / offsets age line (1.2), the auto-update helpers (release feed JSON, version compare, checksum line, 1.3), the ESP/radar/aim helpers (radar blip clamp, feet box, visibility filter, pixel accumulator, worker backoff + jitter, 1.4) and the visibility heuristic + keybind conflict counter (1.5) are covered there.
+Version **1.7**: `build\nightfall-tests.exe` prints `3826 checks, 0 failures`; `--preset` from the command line, the quick toggle keys / offsets age line (1.2), the auto-update helpers (release feed JSON, version compare, checksum line, 1.3), the ESP/radar/aim helpers (radar blip clamp, feet box, visibility filter, pixel accumulator, worker backoff + jitter, 1.4), the visibility heuristic + keybind conflict counter (1.5), the 44.10 offsets load/consensus values, README/hex feed parsing, validated merge (required-key rejection without mutation, `LastRenderTime` alt/demote handling), `renderVisibleAt` / `pickRenderTime` and `FTransform` composition (1.7) are covered there.
 
 ## Detection notes
 
@@ -222,8 +264,13 @@ defeat server-side statistics or a kernel anti-cheat. No external tool can hones
 - Compiles clean with `/W4 /permissive- /std:c++20` on MSVC 14.51.
 - `tests.bat` runs the pure-helper checks (projection, name decrypt, JSON hex, offsets loading,
   humanize helpers); see its output for the current count.
-- `--update-offsets` verified live against `itsunderscores/Fortnite-Offsets` (30 keys merged).
+- `--update-offsets` validated live against `itsunderscores/Fortnite-Offsets` (build
+  `Fortnite+Release-44.10-CL-61568780`, README freshness check + validated merge).
+- `preview.bat` renders the five menu pages offscreen and they were reviewed for clipped or
+  overlapping text at 780x680.
 - **Not verified against a running Fortnite client**: the game was not available in the build
-  environment, so the chain, camera rotation layout and bone ids come from the public 44.00 dump
-  and are untested here. Run `--verify` in a match; if the camera is invalid or boxes are in the
-  wrong place, the camera layout or `bones.*` values need adjusting in `offsets.json`.
+  environment, so the chain, camera rotation layout, `LastRenderTime` candidate and bone ids come
+  from the public 44.10 dumps (cross-checked across three sources) and are untested here. Run
+  `--verify` in a match: it prints the resolved chain, camera, and per-mesh `render 0x... / 0x...`
+  candidates; if boxes are in the wrong place, adjust `bones.*`, `core.Rotation*` or
+  `core.LastRenderTime*` in `offsets.json`.

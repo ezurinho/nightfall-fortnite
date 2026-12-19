@@ -1,14 +1,16 @@
 #include "app.hpp"
+#include "offsetsfeed.hpp"
 #include "sdk.hpp"
 #include "selfupdate.hpp"
 
 #include <windows.h>
-#include <urlmon.h>
 
 #include <cstdio>
 #include <cstring>
+#include <ctime>
 #include <fstream>
 #include <string>
+#include <thread>
 
 namespace app {
 
@@ -21,6 +23,7 @@ void printUsage()
         "  nightfall --verify        print the resolved chain and players, exit\n"
         "  nightfall --dump          same as --verify\n"
         "  nightfall --update-offsets  pull the latest offsets.json and merge it\n"
+        "  nightfall --check-offsets check the remote build against offsets.json (read-only)\n"
         "  nightfall --version       print the version and exit\n"
         "  nightfall --update-check  ask GitHub for the latest release and compare versions (read-only)\n"
         "  nightfall --update        download the latest nightfall.exe, verify SHA256 and replace this exe\n"
@@ -60,141 +63,245 @@ void printState(const State& state)
     for (const auto& p : state.players) {
         float hx = 0.f, hy = 0.f;
         const bool onScreen = p.hasHead && nf::worldToScreen(state.camera, p.head, width, height, hx, hy);
-        std::printf("  %-24s team %2d  dist %6.1f m  %s%s%s%s  head %s%s\n",
+        std::printf("  %-24s team %2d  dist %6.1f m  %s%s%s%s  head %s%s  render %.3f/%.3f %s\n",
             p.name.c_str(), p.team, p.distance, p.self ? "SELF " : "", p.bot ? "BOT " : "",
             p.dbno ? "DBNO " : "", p.dying ? "DYING " : "",
-            p.hasHead ? "ok" : "none", onScreen ? " (on screen)" : "");
+            p.hasHead ? "ok" : "none", onScreen ? " (on screen)" : "",
+            p.renderPrimary, p.renderAlt, p.visible ? "visible" : "hidden");
     }
 }
 
 namespace {
 
-std::string fieldText(const nlohmann::json& j, const char* section, const char* key)
+const wchar_t* const kOffsetsUrls[] = {
+    L"https://raw.githubusercontent.com/itsunderscores/Fortnite-Offsets/main/offsets.json",
+    L"https://cdn.jsdelivr.net/gh/itsunderscores/Fortnite-Offsets@main/offsets.json",
+};
+const wchar_t* const kReadmeUrls[] = {
+    L"https://raw.githubusercontent.com/itsunderscores/Fortnite-Offsets/main/README.md",
+    L"https://cdn.jsdelivr.net/gh/itsunderscores/Fortnite-Offsets@main/README.md",
+};
+
+// Tries each mirror in order; the first success wins.
+bool fetchFirst(const wchar_t* const* urls, size_t count, std::string& body, std::string& error)
 {
-    if (!j.contains(section) || !j[section].is_object()) return {};
-    const auto& s = j[section];
-    if (!s.contains(key)) return {};
-    const auto& v = s[key];
-    if (v.is_string()) return v.get<std::string>();
-    if (v.is_number_unsigned()) {
-        char buffer[32]{};
-        std::snprintf(buffer, sizeof(buffer), "0x%llX", static_cast<unsigned long long>(v.get<uint64_t>()));
-        return buffer;
+    for (size_t i = 0; i < count; ++i) {
+        std::string bodyAttempt, attemptError;
+        if (app::fetchText(urls[i], bodyAttempt, attemptError)) {
+            body = std::move(bodyAttempt);
+            return true;
+        }
+        error = attemptError.empty() ? "download failed" : attemptError;
     }
-    return {};
+    return false;
 }
 
-} // namespace
-
-// Downloads the public offset dump and merges every engine/player/aim key into
-// the local offsets.json. Bones, settings and meta stay local.
-bool updateOffsets(const std::string& configPath)
+bool writeTextAtomic(const std::string& path, const std::string& content)
 {
-    char tempDir[MAX_PATH]{};
-    GetTempPathA(MAX_PATH, tempDir);
-    const std::string tempFile = std::string(tempDir) + "nightfall-offsets-download.json";
-    DeleteFileA(tempFile.c_str());
-
-    const wchar_t* url = L"https://raw.githubusercontent.com/itsunderscores/Fortnite-Offsets/main/offsets.json";
-    std::printf("[offsets] downloading %ls\n", url);
-    const HRESULT hr = URLDownloadToFileW(nullptr, url, widen(tempFile).c_str(), 0, nullptr);
-    if (FAILED(hr)) {
-        std::printf("[offsets] download failed (0x%08lX)\n", static_cast<unsigned long>(hr));
+    const std::string temp = path + ".tmp";
+    HANDLE file = CreateFileW(widen(temp).c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS,
+        FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (file == INVALID_HANDLE_VALUE) return false;
+    DWORD written = 0;
+    const bool wrote = WriteFile(file, content.data(), static_cast<DWORD>(content.size()), &written, nullptr)
+        && written == content.size();
+    if (wrote) FlushFileBuffers(file);
+    CloseHandle(file);
+    if (!wrote) {
+        DeleteFileW(widen(temp).c_str());
         return false;
     }
+    return MoveFileExW(widen(temp).c_str(), widen(path).c_str(),
+        MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) != 0;
+}
 
+struct RefreshOutcome {
+    bool ok = false;
+    bool changed = false;
+    std::string localBuild;
+    std::string remoteBuild;
+    std::string remoteUpdated;
+    std::string message;
+};
+
+// Shared freshness pipeline. Fetches the README build line first; when the
+// remote build differs (or force is set) it downloads offsets.json, validates
+// it, merges it into the local file (keeping bones/settings), keeps the old
+// file as offsets.json.bak and writes atomically. Network is only attempted
+// here, never in the pure helpers of offsetsfeed.hpp.
+RefreshOutcome refreshOffsets(const std::string& configPath, bool force, bool verbose)
+{
+    RefreshOutcome out;
+    std::string readme, readmeError;
+    if (fetchFirst(kReadmeUrls, 2, readme, readmeError)) {
+        out.remoteBuild = nf::parseBuildFromText(readme);
+        out.remoteUpdated = nf::parseLastUpdatedFromText(readme);
+    } else if (verbose) {
+        std::printf("[offsets] README unavailable (%s), using offsets.json only\n", readmeError.c_str());
+    }
+
+    nlohmann::json local;
+    {
+        std::lock_guard<std::mutex> lock(app::gConfigFileMtx);
+        std::ifstream in(configPath);
+        try {
+            in >> local;
+        } catch (const std::exception&) {
+            out.message = "local offsets.json is not readable";
+            return out;
+        }
+        in.close();
+    }
+    if (local.contains("meta") && local["meta"].is_object())
+        out.localBuild = local["meta"].value("build", std::string());
+
+    if (verbose) {
+        std::printf("[offsets] local build  %s\n", out.localBuild.empty() ? "(unknown)" : out.localBuild.c_str());
+        std::printf("[offsets] remote build %s%s%s%s\n",
+            out.remoteBuild.empty() ? "(unknown)" : out.remoteBuild.c_str(),
+            out.remoteUpdated.empty() ? "" : "  (updated ",
+            out.remoteUpdated.empty() ? "" : out.remoteUpdated.c_str(),
+            out.remoteUpdated.empty() ? "" : ")");
+    }
+
+    if (!force && !nf::buildNeedsUpdate(out.localBuild, out.remoteBuild)) {
+        if (!out.remoteBuild.empty()) {
+            out.ok = true;
+            out.message = "offsets up to date (" + out.remoteBuild + ")";
+            if (verbose) std::printf("[offsets] %s\n", out.message.c_str());
+            app::setOffsetsStatus(out.message);
+            return out;
+        }
+        // README did not yield a build: fall through and compare the payload.
+    }
+
+    std::string body, fetchError;
+    if (!fetchFirst(kOffsetsUrls, 2, body, fetchError)) {
+        out.message = "offsets download failed (" + fetchError + ")";
+        if (verbose) std::printf("[offsets] %s\n", out.message.c_str());
+        app::setOffsetsStatus(out.message);
+        return out;
+    }
     nlohmann::json remote;
     try {
-        std::ifstream in(tempFile);
-        in >> remote;
+        remote = nlohmann::json::parse(body);
     } catch (const std::exception& e) {
-        std::printf("[offsets] downloaded file is not valid JSON: %s\n", e.what());
-        DeleteFileA(tempFile.c_str());
-        return false;
-    }
-    DeleteFileA(tempFile.c_str());
-
-    std::ifstream localIn(configPath);
-    nlohmann::json local;
-    try {
-        localIn >> local;
-    } catch (const std::exception&) {
-        std::printf("[offsets] local offsets.json is not readable\n");
-        return false;
-    }
-    localIn.close();
-
-    struct Mapping { const char* localSection; const char* localKey; const char* remoteSection; const char* remoteKey; };
-    const Mapping mappings[] = {
-        { "core", "gEngine", "core", "gEngine" },
-        { "core", "UWORLD", "core", "UWORLD" },
-        { "core", "GameViewport", "core", "GameViewport" },
-        { "core", "GameInstance", "core", "GameInstance" },
-        { "core", "GameState", "core", "GameState" },
-        { "core", "PlayerArray", "core", "PlayerArray" },
-        { "core", "RootComponent", "core", "RootComponent" },
-        { "core", "ComponentToWorld", "core", "ComponentToWorld" },
-        { "core", "BoneArray", "core", "BoneArray" },
-        { "core", "LocationPointer", "core", "LocationPointer" },
-        { "core", "RotationPointer", "core", "RotationPointer" },
-        { "core", "FOV", "core", "FOV" },
-        { "core", "Seconds", "core", "Seconds" },
-        { "core", "PersistentLevel", "core", "PersistentLevel" },
-        { "core", "Levels", "core", "Levels" },
-        { "core", "Actors", "core", "Actors" },
-        { "player", "LocalPlayers", "player", "LocalPlayers" },
-        { "player", "PlayerController", "player", "PlayerController" },
-        { "player", "LocalPawn", "player", "LocalPawn" },
-        { "player", "PlayerState", "player", "PlayerState" },
-        { "player", "PawnPrivate", "player", "PawnPrivate" },
-        { "player", "Mesh", "player", "Mesh" },
-        { "player", "TeamIndex", "player", "TeamIndex" },
-        { "player", "PlayerName", "player", "PlayerName" },
-        { "player", "bIsDying", "player", "bIsDying" },
-        { "player", "bIsDBNO", "player", "bIsDBNO" },
-        { "player", "bIsABot", "player", "bIsABot" },
-        { "player", "Platform", "player", "Platform" },
-        { "aim", "TargetedFortPawn", "aim", "TargetedFortPawn" },
-        { "aim", "LocationUnderReticle", "aim", "LocationUnderReticle" },
-    };
-
-    int updated = 0;
-    std::vector<std::string> missing;
-    for (const Mapping& m : mappings) {
-        const std::string value = fieldText(remote, m.remoteSection, m.remoteKey);
-        if (value.empty()) {
-            missing.push_back(std::string(m.remoteSection) + "." + m.remoteKey);
-            continue;
-        }
-        local[m.localSection][m.localKey] = value;
-        ++updated;
-    }
-    if (updated == 0) {
-        std::printf("[offsets] remote file had none of the expected keys, nothing written\n");
-        return false;
+        out.message = std::string("remote offsets.json is not valid JSON: ") + e.what();
+        if (verbose) std::printf("[offsets] %s\n", out.message.c_str());
+        app::setOffsetsStatus(out.message);
+        return out;
     }
 
     SYSTEMTIME st{};
     GetLocalTime(&st);
     char stamp[32]{};
     std::snprintf(stamp, sizeof(stamp), "%04d-%02d-%02d %02d:%02d", st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute);
-    local["meta"]["updated"] = stamp;
-    local["meta"]["source"] = "itsunderscores/Fortnite-Offsets";
-    local["meta"]["note"] = "UWORLD is encrypted in current builds; the world comes from GEngine -> GameViewport -> World.";
+    const long long epoch = static_cast<long long>(std::time(nullptr));
 
-    std::ofstream out(configPath);
-    if (!out) {
-        std::printf("[offsets] cannot write %s\n", configPath.c_str());
+    const nf::OffsetsMergeReport report = nf::mergeRemoteOffsets(local, remote, out.remoteBuild, epoch, stamp);
+    if (!report.ok()) {
+        out.message = report.errors.empty() ? "remote dump had no usable keys"
+            : ("remote dump rejected: " + report.errors.front());
+        if (verbose) std::printf("[offsets] %s\n", out.message.c_str());
+        app::setOffsetsStatus(out.message);
+        return out;
+    }
+
+    {
+        std::lock_guard<std::mutex> lock(app::gConfigFileMtx);
+        CopyFileW(widen(configPath).c_str(), widen(configPath + ".bak").c_str(), FALSE);
+        if (!writeTextAtomic(configPath, local.dump(2) + "\n")) {
+            out.message = "cannot write " + configPath;
+            if (verbose) std::printf("[offsets] %s\n", out.message.c_str());
+            app::setOffsetsStatus(out.message);
+            return out;
+        }
+    }
+
+    out.ok = true;
+    out.changed = true;
+    out.message = "offsets updated to " + (out.remoteBuild.empty() ? std::string("remote dump") : out.remoteBuild);
+    if (verbose) {
+        std::printf("[offsets] merged %d keys into %s (previous file kept as offsets.json.bak)\n",
+            report.applied, configPath.c_str());
+        if (!report.missing.empty()) {
+            std::printf("[offsets] keys not in the remote dump (local values kept):");
+            for (const std::string& key : report.missing) std::printf(" %s", key.c_str());
+            std::printf("\n");
+        }
+    }
+    app::setOffsetsStatus(out.message + " - restart to apply");
+    return out;
+}
+
+} // namespace
+
+// Downloads the public offset dump, validates it and merges every
+// engine/player/aim key into the local offsets.json. Bones, settings and meta
+// stay local; the previous file is kept as offsets.json.bak.
+bool updateOffsets(const std::string& configPath)
+{
+    const RefreshOutcome outcome = refreshOffsets(configPath, true, true);
+    if (!outcome.ok) return false;
+
+    // Re-load through Offsets so a merge that still fails validation is never
+    // reported as a success.
+    nf::Offsets check;
+    std::string error;
+    if (!check.load(configPath, error)) {
+        std::printf("[offsets] updated file failed validation: %s\n", error.c_str());
         return false;
     }
-    out << local.dump(2);
-    std::printf("[offsets] updated %d keys in %s\n", updated, configPath.c_str());
-    if (!missing.empty()) {
-        std::printf("[offsets] keys not in the remote dump (local values kept):");
-        for (const std::string& key : missing) std::printf(" %s", key.c_str());
-        std::printf("\n");
-    }
+    std::printf("[offsets] active: %s\n", check.build.empty() ? "unknown build" : check.build.c_str());
     return true;
+}
+
+int checkOffsets(const std::string& configPath)
+{
+    std::string readme, error;
+    if (!fetchFirst(kReadmeUrls, 2, readme, error)) {
+        std::printf("[offsets] check failed: %s\n", error.c_str());
+        return 1;
+    }
+    const std::string remoteBuild = nf::parseBuildFromText(readme);
+    if (remoteBuild.empty()) {
+        std::printf("[offsets] check failed: README has no build line\n");
+        return 1;
+    }
+    nlohmann::json local;
+    {
+        std::ifstream in(configPath);
+        try {
+            in >> local;
+        } catch (const std::exception&) {
+            std::printf("[offsets] check failed: local offsets.json is not readable\n");
+            return 1;
+        }
+    }
+    const std::string localBuild = local.contains("meta") && local["meta"].is_object()
+        ? local["meta"].value("build", std::string()) : std::string();
+    const std::string updated = nf::parseLastUpdatedFromText(readme);
+    std::printf("[offsets] local  %s\n", localBuild.empty() ? "(unknown)" : localBuild.c_str());
+    std::printf("[offsets] remote %s%s%s\n", remoteBuild.c_str(),
+        updated.empty() ? "" : "  (updated ", updated.empty() ? "" : (updated + ")").c_str());
+    if (!nf::buildNeedsUpdate(localBuild, remoteBuild)) {
+        std::printf("[offsets] up to date\n");
+        app::setOffsetsStatus("offsets up to date (" + localBuild + ")");
+        return 0;
+    }
+    std::printf("[offsets] update available - run nightfall --update-offsets\n");
+    app::setOffsetsStatus("offsets update available: " + remoteBuild);
+    return 2;
+}
+
+// Background startup refresh (1.7): checks the remote build once and only
+// writes offsets.json when the game patched since the last dump. Never throws,
+// never blocks the overlay; the result is shown in the menu status strip.
+void autoRefreshOffsets(std::string configPath)
+{
+    if (!gSet.autoUpdateOffsets.load()) return;
+    const RefreshOutcome outcome = refreshOffsets(configPath, false, false);
+    if (!outcome.ok) app::setOffsetsStatus(outcome.message);
 }
 
 bool runUpdateCheck()

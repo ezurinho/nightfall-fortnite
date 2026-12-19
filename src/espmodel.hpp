@@ -87,6 +87,36 @@ inline bool renderVisible(float lastSubmit, float lastRender, float window = 0.0
     return lastRender + window >= lastSubmit;
 }
 
+// 1.7: public 44.x visibility check (VisCheck.h): UWorld.Seconds - mesh
+// LastRenderTime > 0.06 means the mesh was not rendered recently. Missing or
+// zero fields mean "no data" and keep the player visible.
+inline bool renderVisibleAt(double worldSeconds, float lastRenderTime, float window = 0.06f)
+{
+    if (!std::isfinite(worldSeconds) || !std::isfinite(lastRenderTime)) return true;
+    if (worldSeconds <= 0.0 || lastRenderTime <= 0.f) return true;
+    return (worldSeconds - static_cast<double>(lastRenderTime)) <= static_cast<double>(window);
+}
+
+// 1.7: chooses between two candidate LastRenderTime offsets (public dumps
+// disagree between 0x328 and 0x32C on 44.10). A candidate is usable when it is
+// a finite positive value not in the future and not absurdly old relative to
+// the world clock. When both look usable the larger (most recent render) wins.
+inline float pickRenderTime(double worldSeconds, float primary, float alt)
+{
+    const auto usable = [worldSeconds](float v) {
+        if (!std::isfinite(v) || v <= 0.f) return false;
+        if (!std::isfinite(worldSeconds) || worldSeconds <= 0.0) return true;
+        const double diff = worldSeconds - static_cast<double>(v);
+        return diff > -1.0 && diff < 3600.0;
+    };
+    const bool okPrimary = usable(primary);
+    const bool okAlt = usable(alt);
+    if (okPrimary && okAlt) return primary > alt ? primary : alt;
+    if (okPrimary) return primary;
+    if (okAlt) return alt;
+    return 0.f;
+}
+
 // 1.5: counts duplicate key bindings among a list of virtual keys, so the
 // Config tab can warn when two actions share the same key.
 inline int keyConflictCount(const int* keys, int count)

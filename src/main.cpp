@@ -17,6 +17,7 @@ struct Flags {
     bool verify = false;
     bool dump = false;
     bool updateOffsets = false;
+    bool checkOffsets = false;
     bool updateCheck = false;
     bool update = false;
     bool version = false;
@@ -33,6 +34,7 @@ bool parseFlags(int argc, char** argv, Flags& flags)
         if (std::strcmp(argv[i], "--verify") == 0) flags.verify = true;
         else if (std::strcmp(argv[i], "--dump") == 0) flags.dump = true;
         else if (std::strcmp(argv[i], "--update-offsets") == 0) flags.updateOffsets = true;
+        else if (std::strcmp(argv[i], "--check-offsets") == 0) flags.checkOffsets = true;
         else if (std::strcmp(argv[i], "--update-check") == 0) flags.updateCheck = true;
         else if (std::strcmp(argv[i], "--update") == 0) flags.update = true;
         else if (std::strcmp(argv[i], "--version") == 0) flags.version = true;
@@ -79,6 +81,11 @@ int runOverlay(wraith::Process& process, nf::Game& game, const std::string& conf
         static_cast<unsigned long>(process.pid()));
 
     std::thread worker(app::cheatLoop, std::ref(game));
+    // 1.7: background offsets freshness check. Only writes when Fortnite
+    // patched since the last public dump; never blocks the overlay.
+    std::thread offsetsWorker;
+    if (app::gSet.autoUpdateOffsets.load())
+        offsetsWorker = std::thread(app::autoRefreshOffsets, configPath);
 
     bool menuOpen = startWithMenu;
     bool quit = false;
@@ -134,6 +141,7 @@ int runOverlay(wraith::Process& process, nf::Game& game, const std::string& conf
 
     app::gStop = true;
     if (worker.joinable()) worker.join();
+    if (offsetsWorker.joinable()) offsetsWorker.join();
     app::saveSettings(configPath);
     overlay.shutdown();
     std::printf("[exit] clean\n");
@@ -158,6 +166,7 @@ int main(int argc, char** argv)
 
     if (flags.version) { std::printf("nightfall %s\n", app::versionString()); return 0; }
     if (flags.updateOffsets) return app::updateOffsets(configPath) ? 0 : 1;
+    if (flags.checkOffsets) return app::checkOffsets(configPath);
     if (flags.updateCheck) return app::runUpdateCheck() ? 0 : 1;
     if (flags.update) return app::runUpdate() ? 0 : 1;
 
