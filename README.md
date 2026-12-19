@@ -263,6 +263,14 @@ Version **1.9**: `build\nightfall-tests.exe` prints `3869 checks, 0 failures`; `
 
 ## Detection notes
 
+- **EAC emulation is not a path for live Fortnite (2026-12).** Public EAC emulator projects on
+  GitHub are stub-DLL / Linux-proxy / in-process experiments for other titles or private
+  servers; current Fortnite verifies a cryptographic attestation from EAC's kernel stack, and
+  the EAC/EOS signature chain (launcher token, driver SELF_CHECK, agent RSA identity, backend
+  ECDH) cannot be forged client-side. See `spectre-hwid/docs/EAC-RESEARCH.md` for the sources
+  and the EAC trace surface. nightfall stays a read-only external overlay: no injection, no
+  DLL stub, no driver, no emulator.
+
 What this design avoids: no module inside the game, no thread in the game, no renderer hook, no
 writes to game memory, overlay excluded from captures, random window class/title and hidden
 console by default. What it does not avoid: a layered topmost window owned by an unsigned process
