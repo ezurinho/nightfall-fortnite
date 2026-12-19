@@ -787,6 +787,28 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
     ImDrawList* draw = ImGui::GetWindowDrawList();
     const float headerH = 62.f, sidebarW = 188.f, footerH = 34.f;
 
+    // 1.19: animated glass sheen behind the menu content: two soft accent blobs that
+    // drift slowly with ImGui::GetTime() so the surface never looks flat. Drawn first
+    // so every control sits above it; alpha is low (8-12%) and clipped to the window.
+    {
+        const float t = static_cast<float>(ImGui::GetTime());
+        const ImU32 blobA = theme::col(theme::accent(), 0.10f);
+        const ImU32 blobB = theme::col(theme::accentBright(), 0.06f);
+        const float ax = winPos.x + winSize.x * (0.22f + 0.10f * std::sin(t * 0.31f));
+        const float ay = winPos.y + winSize.y * (0.18f + 0.08f * std::cos(t * 0.23f));
+        const float bx = winPos.x + winSize.x * (0.78f + 0.09f * std::cos(t * 0.27f));
+        const float by = winPos.y + winSize.y * (0.72f + 0.07f * std::sin(t * 0.19f));
+        draw->AddRectFilled(winPos, ImVec2(winPos.x + winSize.x, winPos.y + winSize.y),
+            theme::col(theme::windowBackground), 16.f);
+        for (int ring = 0; ring < 6; ++ring) {
+            const float rr = 150.f - ring * 22.f;
+            const float fall = 0.055f * (1.f - ring / 6.f);
+            draw->AddCircleFilled(ImVec2(ax, ay), rr, theme::col(theme::accent(), fall), 32);
+            draw->AddCircleFilled(ImVec2(bx, by), rr * 0.9f, theme::col(theme::accentBright(), fall * 0.45f), 32);
+        }
+        (void)blobA; (void)blobB;
+    }
+
     // ---- header (also the drag surface) ----
     ImGui::SetCursorScreenPos(winPos);
     ImGui::InvisibleButton("##titlebar", ImVec2(winSize.x, headerH));
