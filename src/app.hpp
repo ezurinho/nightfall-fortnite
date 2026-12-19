@@ -87,6 +87,9 @@ struct Settings {
     // key binds, offsets editor, runtime info and search box. Persisted in
     // offsets.json as ui.advanced.
     std::atomic<bool> advancedView{ false };
+    // 1.20: first-run quick setup wizard. Default false so a fresh config opens
+    // the wizard once; persisted in offsets.json as "onboarding_done".
+    std::atomic<bool> onboardingDone{ false };
 };
 
 // 1.7: serializes read-modify-write access to offsets.json between the overlay
