@@ -2,6 +2,7 @@
 #include "sdk.hpp"
 #include "app.hpp"
 #include "humanize.hpp"
+#include "selfupdate.hpp"
 
 #include <cmath>
 #include <cstdio>
@@ -291,6 +292,45 @@ static void testOffsetsAgeAndToggles()
     CHECK(nextToggleState(0) == 1 && nextToggleState(1) == 0);
 }
 
+static void testSelfUpdate()
+{
+    using namespace app;
+    CHECK(std::string(versionString()) == "1.3");
+    CHECK(normalizeVersion("v1.2") == "1.2");
+    CHECK(normalizeVersion("V2.0.1") == "2.0.1");
+    CHECK(normalizeVersion("release-1.2.0") == "1.2.0");
+    CHECK(normalizeVersion("nightly").empty());
+    CHECK(isNewerVersion("1.4", "1.3"));
+    CHECK(isNewerVersion("v1.10", "1.9"));
+    CHECK(!isNewerVersion("1.3", "1.3"));
+    CHECK(!isNewerVersion("1.2", "1.3"));
+    CHECK(!isNewerVersion("1.3.0", "1.3"));
+
+    UpdateInfo info;
+    info.current = versionString();
+    const std::string feed =
+        "{\"tag_name\":\"v1.4\",\"body\":\"Offsets updated.\\nLoot ESP.\","
+        "\"assets\":[{\"name\":\"SHA256SUMS.txt\",\"browser_download_url\":\"https://example.test/SHA256SUMS.txt\"},"
+        "{\"name\":\"offsets.json\",\"browser_download_url\":\"https://example.test/offsets.json\"},"
+        "{\"name\":\"nightfall.exe\",\"browser_download_url\":\"https://example.test/nightfall.exe\"}]}";
+    CHECK(parseLatestRelease(feed, info));
+    CHECK(info.tag == "v1.4" && info.latest == "1.4" && info.exeUrl == "https://example.test/nightfall.exe");
+    CHECK(info.sumsUrl == "https://example.test/SHA256SUMS.txt" && info.offsetsUrl == "https://example.test/offsets.json");
+    CHECK(isNewerVersion(info.latest, info.current));
+    CHECK(info.notes.find("Offsets updated.") != std::string::npos);
+    CHECK(!parseLatestRelease("{\"message\":\"Not Found\"}", info));
+    UpdateInfo empty;
+    CHECK(parseLatestRelease("{\"tag_name\":\"v1.5\",\"assets\":[]}", empty));
+    CHECK(empty.latest == "1.5" && empty.exeUrl.empty());
+
+    const std::string sums =
+        "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd  nightfall.exe\n"
+        "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee *offsets.json\n";
+    CHECK(checksumFor(sums, "nightfall.exe") == "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd");
+    CHECK(checksumFor(sums, "offsets.json") == "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee");
+    CHECK(checksumFor(sums, "missing.exe").empty());
+}
+
 int main()
 {
     testRotation();
@@ -302,6 +342,7 @@ int main()
     testPresets();
 
     testOffsetsAgeAndToggles();
+    testSelfUpdate();
     std::printf("\n%d checks, %d failures\n", gChecks, gFailures);
     return gFailures == 0 ? 0 : 1;
 }

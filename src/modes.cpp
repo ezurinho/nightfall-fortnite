@@ -1,5 +1,6 @@
 #include "app.hpp"
 #include "sdk.hpp"
+#include "selfupdate.hpp"
 
 #include <windows.h>
 #include <urlmon.h>
@@ -20,6 +21,8 @@ void printUsage()
         "  nightfall --verify        print the resolved chain and players, exit\n"
         "  nightfall --dump          same as --verify\n"
         "  nightfall --update-offsets  pull the latest offsets.json and merge it\n"
+        "  nightfall --update-check  ask GitHub for the latest release and compare versions (read-only)\n"
+        "  nightfall --update        download the latest nightfall.exe, verify SHA256 and replace this exe\n"
         "  nightfall --menu          start with the menu open\n"
         "  nightfall --no-console    hide the console window\n"
         "  nightfall --preset NAME   apply a preset (legit, legit+, semi-rage, rage), save, exit\n"
@@ -191,6 +194,45 @@ bool updateOffsets(const std::string& configPath)
         std::printf("\n");
     }
     return true;
+}
+
+bool runUpdateCheck()
+{
+    const UpdateInfo info = checkForUpdate();
+    if (!info.checked) {
+        std::printf("[update] check failed: %s\n", info.error.c_str());
+        return false;
+    }
+    std::printf("[update] current %s, latest release %s\n", info.current.c_str(),
+        info.latest.empty() ? "?" : info.latest.c_str());
+    if (!info.available) {
+        std::printf("[update] already up to date\n");
+        return true;
+    }
+    std::printf("[update] %s is available: %s\n", info.latest.c_str(),
+        info.exeUrl.empty() ? "(no nightfall.exe asset)" : info.exeUrl.c_str());
+    if (!info.notes.empty()) std::printf("[update] notes: %s\n", info.notes.c_str());
+    return true;
+}
+
+bool runUpdate()
+{
+    const UpdateInfo info = checkForUpdate();
+    if (!info.checked) {
+        std::printf("[update] check failed: %s\n", info.error.c_str());
+        return false;
+    }
+    std::printf("[update] current %s, latest release %s\n", info.current.c_str(),
+        info.latest.empty() ? "?" : info.latest.c_str());
+    if (!info.available) {
+        std::printf("[update] already up to date\n");
+        return true;
+    }
+    if (!info.notes.empty()) std::printf("[update] notes: %s\n", info.notes.c_str());
+    std::string message;
+    const bool ok = applyUpdate(info, message);
+    std::printf("[update] %s\n", message.c_str());
+    return ok;
 }
 
 } // namespace app

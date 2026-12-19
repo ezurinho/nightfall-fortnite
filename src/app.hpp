@@ -135,4 +135,9 @@ void printState(const State& state);
 bool updateOffsets(const std::string& configPath);
 void printUsage();
 
+// ---- self update (1.3) -----------------------------------------------------
+
+bool runUpdateCheck();
+bool runUpdate();
+
 } // namespace app

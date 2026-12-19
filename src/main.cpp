@@ -1,5 +1,6 @@
 #include "app.hpp"
 #include "overlay.hpp"
+#include "selfupdate.hpp"
 
 #include <imgui.h>
 #include <nlohmann/json.hpp>
@@ -16,6 +17,8 @@ struct Flags {
     bool verify = false;
     bool dump = false;
     bool updateOffsets = false;
+    bool updateCheck = false;
+    bool update = false;
     bool openMenu = false;
     bool capturable = false;
     bool solid = false;
@@ -29,6 +32,8 @@ bool parseFlags(int argc, char** argv, Flags& flags)
         if (std::strcmp(argv[i], "--verify") == 0) flags.verify = true;
         else if (std::strcmp(argv[i], "--dump") == 0) flags.dump = true;
         else if (std::strcmp(argv[i], "--update-offsets") == 0) flags.updateOffsets = true;
+        else if (std::strcmp(argv[i], "--update-check") == 0) flags.updateCheck = true;
+        else if (std::strcmp(argv[i], "--update") == 0) flags.update = true;
         else if (std::strcmp(argv[i], "--menu") == 0) flags.openMenu = true;
         else if (std::strcmp(argv[i], "--capturable") == 0) flags.capturable = true;
         else if (std::strcmp(argv[i], "--solid") == 0) flags.solid = true;
@@ -150,6 +155,8 @@ int main(int argc, char** argv)
     const std::string configPath = app::exeDir() + "offsets.json";
 
     if (flags.updateOffsets) return app::updateOffsets(configPath) ? 0 : 1;
+    if (flags.updateCheck) return app::runUpdateCheck() ? 0 : 1;
+    if (flags.update) return app::runUpdate() ? 0 : 1;
 
     nf::Offsets offsets;
     std::string error;
