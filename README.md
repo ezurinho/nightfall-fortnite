@@ -12,6 +12,20 @@ Overlay                 D3D11 -> DIB -> UpdateLayeredWindow, WS_EX_LAYERED | WS_
 Offsets                 offsets.json, hot-editable, one-command update from a public dump
 ```
 
+## Zero-decrypt names (1.16)
+
+- Player names are resolved once on the read worker (`readName` / `decryptName` in
+  `src/sdk.hpp`); the ESP renderer only reads `Player::name` and never calls decrypt itself.
+- New **Zero-decrypt names** toggle (Config -> Settings, Simple and Advanced, persisted as
+  `zero_decrypt`, default off): when a player's name is blank (decryption unavailable), the ESP
+  draws a neutral placeholder `player #<index>` (or `player` when the index is unknown) instead
+  of drawing nothing. Existing non-empty names are unchanged; with the toggle off a blank name
+  still draws nothing.
+- Pure helper `nf::namePlaceholder` covered by tests (named passthrough, blank + zeroDecrypt
+  placeholder with index / unknown index, blank without the option stays empty) and
+  `zero_decrypt` round-trips through the profile bundle (`--export-profile` / `--import-profile`).
+- Tests: 3963 checks, 0 failures.
+
 ## Target HUD (1.15)
 
 - New **Target HUD** toggle (Aimbot -> Aimbot, Simple and Advanced, persisted as
@@ -345,7 +359,7 @@ tests.bat          :: projection, name decrypt, JSON hex, offsets loading, human
 
 `cmake -B build -A x64 && cmake --build build --config Release` works too.
 
-Version **1.15**: `build\nightfall-tests.exe` prints `3945 checks, 0 failures`; `--preset` from the command line, the quick toggle keys / offsets age line (1.2), the auto-update helpers (release feed JSON, version compare, checksum line, 1.3), the ESP/radar/aim helpers (radar blip clamp, feet box, visibility filter, pixel accumulator, worker backoff + jitter, 1.4), the visibility heuristic + keybind conflict counter (1.5), the 44.10 offsets load/consensus values, README/hex feed parsing, validated merge (required-key rejection without mutation, `LastRenderTime` alt/demote handling), `renderVisibleAt` / `pickRenderTime` and `FTransform` composition and the undo/redo stack (1.7) are covered there.
+Version **1.16**: `build\nightfall-tests.exe` prints `3963 checks, 0 failures`; `--preset` from the command line, the quick toggle keys / offsets age line (1.2), the auto-update helpers (release feed JSON, version compare, checksum line, 1.3), the ESP/radar/aim helpers (radar blip clamp, feet box, visibility filter, pixel accumulator, worker backoff + jitter, 1.4), the visibility heuristic + keybind conflict counter (1.5), the 44.10 offsets load/consensus values, README/hex feed parsing, validated merge (required-key rejection without mutation, `LastRenderTime` alt/demote handling), `renderVisibleAt` / `pickRenderTime` and `FTransform` composition and the undo/redo stack (1.7) are covered there.
 
 ## Detection notes
 

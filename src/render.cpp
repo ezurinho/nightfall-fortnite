@@ -222,7 +222,8 @@ const char* const kUndoFields[] = {
     "humanize", "aimPrediction", "aimToggle", "triggerRequireAim", "triggerHumanize", "headDot",
     "aimFov", "aimSmooth", "maxDistance", "triggerRadius", "radarSize", "radarRange",
     "humanizeJitter", "triggerDelay", "boxStyle", "humanizeCurve", "aimReactionMs", "aimHitbox",
-    "triggerHoldMs", "autoUpdateOffsets", "spectators", "lootEsp", "minDistance", "teamColors", "rgbAccent", "targetHud"
+    "triggerHoldMs", "autoUpdateOffsets", "spectators", "lootEsp", "minDistance", "teamColors", "rgbAccent", "targetHud",
+    "zeroDecrypt"
 };
 
 std::string snapshotState()
@@ -252,6 +253,7 @@ std::string snapshotState()
     j["minDistance"] = gSet.minDistance.load(); j["teamColors"] = gSet.teamColors.load();
     j["rgbAccent"] = gSet.rgbAccent.load();
     j["targetHud"] = gSet.targetHud.load();
+    j["zeroDecrypt"] = gSet.zeroDecrypt.load();
     return j.dump();
 }
 
@@ -283,6 +285,7 @@ void applySnapshotState(const std::string& state)
     flag("spectators", gSet.spectators); flag("lootEsp", gSet.lootEsp); flag("teamColors", gSet.teamColors);
     flag("rgbAccent", gSet.rgbAccent);
     flag("targetHud", gSet.targetHud);
+    flag("zeroDecrypt", gSet.zeroDecrypt);
     flt("minDistance", gSet.minDistance);
     flt("aimFov", gSet.aimFov); flt("aimSmooth", gSet.aimSmooth); flt("maxDistance", gSet.maxDistance);
     flt("triggerRadius", gSet.triggerRadius); flt("radarSize", gSet.radarSize); flt("radarRange", gSet.radarRange);
@@ -496,7 +499,9 @@ void drawEsp()
         { nf::kBoneCalfR, nf::kBoneFootR },
     };
 
-    for (const auto& p : st.players) {
+    const bool zeroDecrypt = gSet.zeroDecrypt.load();
+    for (size_t pi = 0; pi < st.players.size(); ++pi) {
+        const auto& p = st.players[pi];
         if (!visiblePlayer(p, myTeam) || !p.hasHead || !p.hasRoot) continue;
 
         float hx = 0.f, hy = 0.f, rx = 0.f, ry = 0.f;
@@ -583,10 +588,14 @@ void drawEsp()
             draw->AddLine(ImVec2(cx, display.y), ImVec2(rx, bottom), color, 1.2f);
 
         if (gSet.names.load()) {
-            const ImVec2 textSize = ImGui::CalcTextSize(p.name.c_str());
-            draw->AddText(ImVec2(rx - textSize.x * 0.5f, top - textSize.y - 2.f),
-                IM_COL32(0, 0, 0, 180), p.name.c_str());
-            draw->AddText(ImVec2(rx - textSize.x * 0.5f, top - textSize.y - 3.f), color, p.name.c_str());
+            // 1.16: names are resolved by the read worker; render never decrypts.
+            const std::string label = nf::namePlaceholder(p.name, static_cast<int>(pi), zeroDecrypt);
+            if (!label.empty()) {
+                const ImVec2 textSize = ImGui::CalcTextSize(label.c_str());
+                draw->AddText(ImVec2(rx - textSize.x * 0.5f, top - textSize.y - 2.f),
+                    IM_COL32(0, 0, 0, 180), label.c_str());
+                draw->AddText(ImVec2(rx - textSize.x * 0.5f, top - textSize.y - 3.f), color, label.c_str());
+            }
         }
 
         if (gSet.distance.load()) {
@@ -1214,6 +1223,8 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
             if (!advView) {
                 widgets::Card card("settings", "Settings", "Stored in offsets.json next to the exe");
                 toggle("rgbaccent", "RGB accent cycle", gSet.rgbAccent, "Cycle the accent hue through the menu in real time");
+                toggle("zerodecrypt", "Zero-decrypt names", gSet.zeroDecrypt,
+                    "Draw a neutral 'player #N' label when a name is unresolved (no decrypt in render)");
                 if (widgets::actionButton("Save settings", true, 150.f, 32.f))
                     setStatus(app::saveSettings(configPath) ? "settings saved" : "save failed");
                 noteLine("Switch to Advanced (top bar) to edit key binds, offsets and runtime info.");
@@ -1222,6 +1233,8 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
             if (advView) {
                 widgets::Card card("settings", "Settings", "Stored in offsets.json next to the exe");
                 toggle("rgbaccent", "RGB accent cycle", gSet.rgbAccent, "Cycle the accent hue through the menu in real time");
+                toggle("zerodecrypt", "Zero-decrypt names", gSet.zeroDecrypt,
+                    "Draw a neutral 'player #N' label when a name is unresolved (no decrypt in render)");
                 if (widgets::actionButton("Save settings", true, 150.f, 32.f))
                     setStatus(app::saveSettings(configPath) ? "settings saved" : "save failed");
                 ImGui::SameLine();
