@@ -1,6 +1,7 @@
 #pragma once
 
 #include "memory.hpp"
+#include "espmodel.hpp"
 
 #include <nlohmann/json.hpp>
 
@@ -175,6 +176,8 @@ struct Offsets {
     uintptr_t localPlayers = 0, playerController = 0, localPawn = 0, playerState = 0;
     uintptr_t pawnPrivate = 0, mesh = 0, teamIndex = 0, playerName = 0;
     uintptr_t bIsDying = 0, bIsDBNO = 0, bIsABot = 0, platform = 0;
+    // 1.5: optional visibility heuristic offsets on the mesh (0 = disabled).
+    uintptr_t meshLastSubmit = 0, meshLastRender = 0;
 
     // aim
     uintptr_t targetedFortPawn = 0, locationUnderReticle = 0;
@@ -242,6 +245,8 @@ struct Offsets {
         bIsDBNO = jsonHex(p, "bIsDBNO", bIsDBNO);
         bIsABot = jsonHex(p, "bIsABot", bIsABot);
         platform = jsonHex(p, "Platform", platform);
+        meshLastSubmit = jsonHex(p, "MeshLastSubmit", meshLastSubmit);
+        meshLastRender = jsonHex(p, "MeshLastRender", meshLastRender);
 
         const auto& a = j.contains("aim") ? j["aim"] : nlohmann::json::object();
         targetedFortPawn = jsonHex(a, "TargetedFortPawn", targetedFortPawn);
@@ -316,6 +321,7 @@ struct Player {
     bool self = false;
     bool hasHead = false;
     bool hasRoot = false;
+    bool visible = true; // 1.5: render-time visibility heuristic (true when no offsets)
     Vec3 head{};
     Vec3 root{};
     Vec3 bones[kBoneSlots]{};
@@ -545,6 +551,13 @@ private:
     {
         const uintptr_t meshPtr = pm_.readOr<uintptr_t>(p.pawn + off_.mesh, 0);
         if (!wraith::Process::plausible(meshPtr)) return;
+
+        // 1.5: render-time visibility heuristic when both optional offsets are set.
+        if (off_.meshLastSubmit != 0 && off_.meshLastRender != 0) {
+            const float lastSubmit = pm_.readOr<float>(meshPtr + off_.meshLastSubmit, 0.f);
+            const float lastRender = pm_.readOr<float>(meshPtr + off_.meshLastRender, 0.f);
+            p.visible = renderVisible(lastSubmit, lastRender);
+        }
 
         uintptr_t boneData = 0;
         int32_t boneCount = 0;

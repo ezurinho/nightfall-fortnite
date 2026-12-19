@@ -1,5 +1,6 @@
 #include "app.hpp"
 #include "espmodel.hpp"
+#include "selfupdate.hpp"
 #include "theme.hpp"
 #include "widgets.hpp"
 
@@ -137,7 +138,7 @@ bool visiblePlayer(const nf::Player& p, int myTeam)
 {
     return nf::visiblePlayer(p.self, p.dying, p.bot, p.dbno, p.team, myTeam,
         gSet.teamCheck.load(), gSet.showBots.load(), gSet.showDbno.load(),
-        p.distance, gSet.maxDistance.load());
+        p.distance, gSet.maxDistance.load(), p.visible, gSet.visibleOnly.load());
 }
 
 } // namespace
@@ -178,6 +179,21 @@ void drawHud(const State& state)
         if (font) draw->AddText(font, 21.f, hintAt, color, hint);
         else draw->AddText(hintAt, color, hint);
     }
+
+    // 1.5: hotkey hint strip at the bottom left, built from the live binds.
+    // keyName() reuses a static buffer, so copy each name before concatenating.
+    const std::string kMenu = keyName(gSet.menuKey.load());
+    const std::string kPanic = keyName(gSet.panicKey.load());
+    const std::string kEsp = keyName(gSet.espToggleKey.load());
+    const std::string kAimbot = keyName(gSet.aimBotToggleKey.load());
+    const std::string kAim = keyName(gSet.aimKey.load());
+    const std::string keys = "menu " + kMenu + "   panic " + kPanic + "   esp " + kEsp
+        + "   aim " + kAimbot + "   aim key " + kAim;
+    const ImVec2 keyPos(18.f, ImGui::GetIO().DisplaySize.y - 30.f);
+    draw->AddRectFilled(ImVec2(keyPos.x - 8.f, keyPos.y - 4.f),
+        ImVec2(keyPos.x + ImGui::CalcTextSize(keys.c_str()).x + 8.f, keyPos.y + 20.f),
+        IM_COL32(0, 0, 0, 130), 4.f);
+    draw->AddText(keyPos, IM_COL32(225, 228, 235, 210), keys.c_str());
 }
 
 void drawEsp()
@@ -351,7 +367,6 @@ void drawRadar()
     const float size = gSet.radarSize.load();
     const float range = gSet.radarRange.load() <= 0.f ? 100.f : gSet.radarRange.load();
     const float radius = size * 0.5f;
-    const float scale = radius / range;
     const int myTeam = findLocalTeam(st);
 
     const ImVec2 display = ImGui::GetIO().DisplaySize;
@@ -452,6 +467,9 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
             bool badges = gSet.badges.load();
             if (ImGui::Checkbox("Badges (BOT / KNOCKED)", &badges)) gSet.badges = badges;
             if (ImGui::IsItemHovered()) ImGui::SetTooltip("Small label above the box for bots and knocked players");
+            bool visibleOnly = gSet.visibleOnly.load();
+            if (ImGui::Checkbox("Visible only (heuristic)", &visibleOnly)) gSet.visibleOnly = visibleOnly;
+            if (ImGui::IsItemHovered()) ImGui::SetTooltip("Skip players whose mesh was not rendered recently (needs player.MeshLastSubmit / MeshLastRender in offsets.json)");
             bool team = gSet.teamCheck.load();
             if (ImGui::Checkbox("Team filter", &team)) gSet.teamCheck = team;
             bool bots = gSet.showBots.load();
@@ -584,6 +602,14 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
             rebindRow("Panic key", 3, gSet.panicKey);
             rebindRow("ESP toggle key", 4, gSet.espToggleKey);
             rebindRow("Aimbot toggle key", 5, gSet.aimBotToggleKey);
+            {
+                // 1.5: warn when two actions share the same key (keyConflictCount).
+                const int bound[] = { gSet.menuKey.load(), gSet.aimKey.load(), gSet.triggerKey.load(),
+                    gSet.panicKey.load(), gSet.espToggleKey.load(), gSet.aimBotToggleKey.load() };
+                const int conflicts = nf::keyConflictCount(bound, 6);
+                if (conflicts > 0)
+                    ImGui::TextColored(ImVec4(1.f, 0.72f, 0.32f, 1.f), "key conflict: %d shared binding(s)", conflicts);
+            }
             ImGui::TextDisabled("Panic hides the overlay and stops aim. Press it again to restore.");
             ImGui::TextDisabled("ESP and Aimbot toggle keys flip those switches without the menu.");
             {
@@ -637,6 +663,7 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
             ImGui::Text("aim target 0x%llX", static_cast<unsigned long long>(gAimTarget.load()));
             ImGui::Text("panic: %s", gPanic.load() ? "on" : "off");
             ImGui::Text("fps %.0f", ImGui::GetIO().Framerate);
+            ImGui::Text("nightfall %s", app::versionString());
             ImGui::Text("config %s", configPath.c_str());
             ImGui::Separator();
             if (ImGui::Button("Quit", ImVec2(120.f, 0.f))) quit = true;

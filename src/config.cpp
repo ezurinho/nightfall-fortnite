@@ -104,6 +104,7 @@ void loadSettings(const nlohmann::json& j)
     gSet.box = jsonBool(s, "box", gSet.box.load());
     gSet.boxStyle = clampInt(jsonInt(s, "box_style", gSet.boxStyle.load()), 0, 2);
     gSet.badges = jsonBool(s, "badges", gSet.badges.load());
+    gSet.visibleOnly = jsonBool(s, "visible_only", gSet.visibleOnly.load());
     gSet.snaplines = jsonBool(s, "snaplines", gSet.snaplines.load());
     gSet.names = jsonBool(s, "names", gSet.names.load());
     gSet.distance = jsonBool(s, "distance", gSet.distance.load());
@@ -162,6 +163,7 @@ bool saveSettings(const std::string& path)
         { "box", gSet.box.load() },
         { "box_style", gSet.boxStyle.load() },
         { "badges", gSet.badges.load() },
+        { "visible_only", gSet.visibleOnly.load() },
         { "snaplines", gSet.snaplines.load() },
         { "names", gSet.names.load() },
         { "distance", gSet.distance.load() },

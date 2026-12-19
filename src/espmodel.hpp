@@ -76,11 +76,39 @@ inline ScreenBox computeBox(float headX, float headY, float rootX, float rootY,
     return box;
 }
 
+// 1.5: render-time visibility heuristic (public 44.x external method). A mesh
+// updates LastRenderOnScreen when it was rendered recently; lastRender + 0.06
+// >= lastSubmit means the actor was submitted and rendered on screen. Purely a
+// heuristic, not a raycast; the offsets are optional and off when 0.
+inline bool renderVisible(float lastSubmit, float lastRender, float window = 0.06f)
+{
+    if (!std::isfinite(lastSubmit) || !std::isfinite(lastRender)) return true;
+    if (lastSubmit <= 0.f && lastRender <= 0.f) return true;
+    return lastRender + window >= lastSubmit;
+}
+
+// 1.5: counts duplicate key bindings among a list of virtual keys, so the
+// Config tab can warn when two actions share the same key.
+inline int keyConflictCount(const int* keys, int count)
+{
+    if (!keys || count <= 1) return 0;
+    int conflicts = 0;
+    for (int i = 0; i < count; ++i) {
+        if (keys[i] <= 0) continue;
+        for (int j = i + 1; j < count; ++j) {
+            if (keys[j] == keys[i]) { ++conflicts; break; }
+        }
+    }
+    return conflicts;
+}
+
 // 1.4: whether a player should be drawn, given the filter settings.
 inline bool visiblePlayer(bool self, bool dying, bool bot, bool dbno, int team, int myTeam,
-    bool teamCheck, bool showBots, bool showDbno, double distance, float maxDistance)
+    bool teamCheck, bool showBots, bool showDbno, double distance, float maxDistance,
+    bool visible = true, bool visibleOnly = false)
 {
     if (self || dying) return false;
+    if (visibleOnly && !visible) return false;
     if (!showBots && bot) return false;
     if (!showDbno && dbno) return false;
     if (teamCheck && myTeam >= 0 && team == myTeam) return false;

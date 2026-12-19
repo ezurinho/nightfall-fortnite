@@ -10,6 +10,7 @@
 #include <fstream>
 #include <string>
 #include <vector>
+#include <limits>
 
 using namespace nf;
 
@@ -296,7 +297,7 @@ static void testOffsetsAgeAndToggles()
 static void testSelfUpdate()
 {
     using namespace app;
-    CHECK(std::string(versionString()) == "1.4");
+    CHECK(std::string(versionString()) == "1.5");
     CHECK(normalizeVersion("v1.2") == "1.2");
     CHECK(normalizeVersion("V2.0.1") == "2.0.1");
     CHECK(normalizeVersion("release-1.2.0") == "1.2.0");
@@ -380,6 +381,25 @@ static void testEspModelAndHumanize14()
         CHECK(visiblePlayer(false, false, false, false, 0, 0, false, false, true, 10.0, 400.f));
         CHECK(!visiblePlayer(false, false, false, false, 1, 0, true, false, true, 500.0, 400.f));
         CHECK(visiblePlayer(false, false, false, false, 1, 0, true, false, true, 500.0, 0.f));
+        CHECK(!visiblePlayer(false, false, false, false, 1, 0, true, false, true, 10.0, 400.f, false, true));
+        CHECK(visiblePlayer(false, false, false, false, 1, 0, true, false, true, 10.0, 400.f, false, false));
+    }
+    // 1.5: visibility heuristic and keybind conflicts.
+    {
+        CHECK(renderVisible(1.00f, 1.00f));
+        CHECK(renderVisible(1.06f, 1.00f));      // boundary: +0.06 counts as visible
+        CHECK(!renderVisible(1.061f, 1.00f));
+        CHECK(renderVisible(0.f, 0.f));          // zeroed fields = no data, draw it
+        CHECK(renderVisible(std::nanf(""), 1.f));
+        CHECK(renderVisible(1.f, std::numeric_limits<float>::infinity()));
+        const int keys[] = { 45, 2, 6, 35, 45, 46 };
+        CHECK(keyConflictCount(keys, 6) == 1);
+        const int unique[] = { 45, 2, 6, 35 };
+        CHECK(keyConflictCount(unique, 4) == 0);
+        const int dupes[] = { 1, 1, 1 };
+        CHECK(keyConflictCount(dupes, 3) == 2);
+        CHECK(keyConflictCount(nullptr, 4) == 0);
+        CHECK(keyConflictCount(keys, 1) == 0);
     }
     // 1.4: fractional pixel accumulator keeps the remainder.
     {

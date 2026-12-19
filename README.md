@@ -38,6 +38,16 @@ Offsets                 offsets.json, hot-editable, one-command update from a pu
 - **Offsets age line (1.2)** — the Config tab shows `offsets <build> · updated N days ago` (or `updated today` / `age unknown`) read from the loaded offsets.json mtime and build string, so it is obvious when Fortnite patched and `--update-offsets` should be run.
 - **Offsets updater** — `nightfall --update-offsets` downloads the current public
   `itsunderscores/Fortnite-Offsets` dump and merges the engine / player / aim keys.
+- **Visible only heuristic (1.5)** — optional render-time visibility check (public 44.x method:
+  `lastRender + 0.06 >= lastSubmit` on the mesh, `renderVisible` in `src/espmodel.hpp`). Off until
+  `player.MeshLastSubmit` / `player.MeshLastRender` are set in `offsets.json` (both default `0x0` in
+  this build, since the values were not confirmed against a live client); the **Visible only
+  (heuristic)** checkbox in Visuals then filters ESP and aim. It is a heuristic, not a raycast.
+- **Keybind conflict warning (1.5)** — the Config tab counts shared key bindings across the six
+  actions (`keyConflictCount`) and shows `key conflict: N shared binding(s)` in amber.
+- **HUD hint strip (1.5)** — a bottom-left strip in the overlay shows the live binds for menu,
+  panic, ESP toggle, aimbot toggle and aim key; the Info tab prints `nightfall <version>`.
+- **Version flag (1.5)** — `nightfall --version` prints the built-in version and exits.
 - **Aim/trigger hardening (1.4)** — aim and trigger only act while the Fortnite window is in the
   foreground (window focus never leaks clicks or mouse movement into another app), slow aim steps
   keep their fractional pixel remainder between ticks (`PixelAccumulator`), and the worker loop
@@ -173,6 +183,7 @@ the public dump's routine: every UTF-16 unit except the last has a repeating `(i
 | *(none)* | overlay + menu, `INSERT` toggles mouse capture, `END` panic |
 | `--verify` / `--dump` | print chain, camera, players once |
 | `--update-offsets` | download public dump, merge keys into `offsets.json` |
+| `--version` | print the version and exit (1.5) |
 | `--update-check` | ask GitHub for the latest release and compare versions (read-only, 1.3) |
 | `--update` | download, verify SHA-256 and replace `nightfall.exe` (+ release `offsets.json`, 1.3) |
 | `--menu` | start with the menu open |
@@ -189,7 +200,7 @@ tests.bat          :: projection, name decrypt, JSON hex, offsets loading, human
 
 `cmake -B build -A x64 && cmake --build build --config Release` works too.
 
-Version **1.4**: `build\nightfall-tests.exe` prints `3722 checks, 0 failures`; `--preset` from the command line, the quick toggle keys / offsets age line (1.2), the auto-update helpers (release feed JSON, version compare, checksum line, 1.3) and the ESP/radar/aim helpers (radar blip clamp, feet box, visibility filter, pixel accumulator, worker backoff + jitter, 1.4) are covered there.
+Version **1.5**: `build\nightfall-tests.exe` prints `3735 checks, 0 failures`; `--preset` from the command line, the quick toggle keys / offsets age line (1.2), the auto-update helpers (release feed JSON, version compare, checksum line, 1.3), the ESP/radar/aim helpers (radar blip clamp, feet box, visibility filter, pixel accumulator, worker backoff + jitter, 1.4) and the visibility heuristic + keybind conflict counter (1.5) are covered there.
 
 ## Detection notes
 

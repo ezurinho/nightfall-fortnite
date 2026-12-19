@@ -4,7 +4,7 @@
     "module": "FortniteClient-Win64-Shipping.exe",
     "build": "Fortnite+Release-44.00-CL-61384392",
     "source": "itsunderscores/Fortnite-Offsets (2026-12-09), keys remapped; run --update-offsets after every patch",
-    "note": "UWORLD is encrypted in this build, so the world comes from GEngine -> GameViewport -> World. Every number below is read at runtime; nothing is compiled in."
+    "note": "UWORLD is encrypted in this build, so the world comes from GEngine -> GameViewport -> World. Every number below is read at runtime; nothing is compiled in. Optional visibility heuristic: set player.MeshLastSubmit (public 44.x: 0x2E8) and player.MeshLastRender (public 44.x: 0x2F0) to enable Visible only; 0x0 keeps it off. Optional camera layout: set core.RotationLayout to \"spread\" with core.RotationB (0x20) and core.RotationC (0x1D0) for the public 44.x layout."
   },
 
   "core": {
@@ -38,7 +38,9 @@
     "bIsDying": "0x738",
     "bIsDBNO": "0x8A8",
     "bIsABot": "0x282",
-    "Platform": "0x408"
+    "Platform": "0x408",
+    "MeshLastSubmit": "0x0",
+    "MeshLastRender": "0x0"
   },
 
   "aim": {
