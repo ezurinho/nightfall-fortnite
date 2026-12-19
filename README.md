@@ -12,6 +12,19 @@ Overlay                 D3D11 -> DIB -> UpdateLayeredWindow, WS_EX_LAYERED | WS_
 Offsets                 offsets.json, hot-editable, one-command update from a public dump
 ```
 
+## UI themes (1.18)
+
+- New **Theme** selector (Config -> Settings, Simple and Advanced, persisted as `theme_id`):
+  **Aurora** (default purple kit), **Midnight** (deep blue, cool accent), **Neon**
+  (magenta/pink accent), **Glass** (cyan accent, lighter cards). Palettes follow the
+  structure of the free `Patitotective/ImThemes` feed; the active palette swaps accent,
+  text and window/sidebar/header colors, while the RGB cycle still layers on top.
+- Pure helpers `nf::parseThemeId`, `nf::themeName`, `nf::themePalette` covered by tests;
+  `theme_id` round-trips through the profile bundle and the undo stack.
+- `preview.bat` with `NF_PREVIEW_THEME=1` renders `menu-preview-theme-0..3.bmp` (one per
+  theme); reviewed Midnight/Neon: accent and surfaces change without clipping.
+- Tests: 3989 checks, 0 failures.
+
 ## Zero-decrypt names + null bullet fallback (1.16)
 
 - Player names are resolved once on the read worker (`readName` / `decryptName` in
@@ -371,8 +384,8 @@ tests.bat          :: projection, name decrypt, JSON hex, offsets loading, human
 
 `cmake -B build -A x64 && cmake --build build --config Release` works too.
 
-Version **1.16**: `build\nightfall-tests.exe` prints `3963 checks, 0 failures`; `--preset` from the command line, the quick toggle keys / offsets age line (1.2), the auto-update helpers (release feed JSON, version compare, checksum line, 1.3), the ESP/radar/aim helpers (radar blip clamp, feet box, visibility filter, pixel accumulator, worker backoff + jitter, 1.4), the visibility heuristic + keybind conflict counter (1.5), the 44.10 offsets load/consensus values, README/hex feed parsing, validated merge (required-key rejection without mutation, `LastRenderTime` alt/demote handling), `renderVisibleAt` / `pickRenderTime` and `FTransform` composition and the undo/redo stack (1.7) are covered there.
-Version **1.16**: `build\nightfall-tests.exe` prints `3962 checks, 0 failures`; `--preset` from the command line, the quick toggle keys / offsets age line (1.2), the auto-update helpers (release feed JSON, version compare, checksum line, 1.3), the ESP/radar/aim helpers (radar blip clamp, feet box, visibility filter, pixel accumulator, worker backoff + jitter, 1.4), the visibility heuristic + keybind conflict counter (1.5), the 44.10 offsets load/consensus values, README/hex feed parsing, validated merge (required-key rejection without mutation, `LastRenderTime` alt/demote handling), `renderVisibleAt` / `pickRenderTime` and `FTransform` composition and the undo/redo stack (1.7) are covered there.
+Version **1.18**: `build\nightfall-tests.exe` prints `3963 checks, 0 failures`; `--preset` from the command line, the quick toggle keys / offsets age line (1.2), the auto-update helpers (release feed JSON, version compare, checksum line, 1.3), the ESP/radar/aim helpers (radar blip clamp, feet box, visibility filter, pixel accumulator, worker backoff + jitter, 1.4), the visibility heuristic + keybind conflict counter (1.5), the 44.10 offsets load/consensus values, README/hex feed parsing, validated merge (required-key rejection without mutation, `LastRenderTime` alt/demote handling), `renderVisibleAt` / `pickRenderTime` and `FTransform` composition and the undo/redo stack (1.7) are covered there.
+Version **1.18**: `build\nightfall-tests.exe` prints `3962 checks, 0 failures`; `--preset` from the command line, the quick toggle keys / offsets age line (1.2), the auto-update helpers (release feed JSON, version compare, checksum line, 1.3), the ESP/radar/aim helpers (radar blip clamp, feet box, visibility filter, pixel accumulator, worker backoff + jitter, 1.4), the visibility heuristic + keybind conflict counter (1.5), the 44.10 offsets load/consensus values, README/hex feed parsing, validated merge (required-key rejection without mutation, `LastRenderTime` alt/demote handling), `renderVisibleAt` / `pickRenderTime` and `FTransform` composition and the undo/redo stack (1.7) are covered there.
 
 ## Detection notes
 

@@ -344,6 +344,41 @@ inline NullFallbackDecision nullFallback(bool targetLocked, bool fallbackAllowed
     return { false, 0.f };
 }
 
+// 1.18: color themes (named palettes; 0 = Aurora default purple kit, 1 = Midnight,
+// 2 = Neon, 3 = Glass). Pure helpers so the ids and hex strings are unit tested.
+inline int parseThemeId(const std::string& text)
+{
+    if (text == "midnight" || text == "1") return 1;
+    if (text == "neon" || text == "2") return 2;
+    if (text == "glass" || text == "3") return 3;
+    return 0;
+}
+inline const char* themeName(int id)
+{
+    switch (id) {
+    case 1: return "Midnight";
+    case 2: return "Neon";
+    case 3: return "Glass";
+    default: return "Aurora";
+    }
+}
+struct ThemePalette {
+    float windowBg[3];
+    float surface[3];
+    float accent[3];
+    float accentBright[3];
+    float text[3];
+};
+inline ThemePalette themePalette(int id)
+{
+    switch (id) {
+    case 1: return { { 0.035f, 0.043f, 0.078f }, { 0.063f, 0.078f, 0.133f }, { 0.29f, 0.42f, 0.87f }, { 0.55f, 0.67f, 0.98f }, { 0.88f, 0.90f, 0.96f } };
+    case 2: return { { 0.043f, 0.024f, 0.063f }, { 0.086f, 0.051f, 0.114f }, { 1.00f, 0.27f, 0.72f }, { 1.00f, 0.55f, 0.85f }, { 0.96f, 0.92f, 0.98f } };
+    case 3: return { { 0.078f, 0.086f, 0.106f }, { 0.133f, 0.145f, 0.176f }, { 0.45f, 0.85f, 0.90f }, { 0.70f, 0.94f, 0.96f }, { 0.92f, 0.95f, 0.98f } };
+    default: return { { 0.071f, 0.071f, 0.078f }, { 0.110f, 0.114f, 0.133f }, { 0.679f, 0.561f, 0.914f }, { 0.792f, 0.710f, 0.980f }, { 0.871f, 0.871f, 0.886f } };
+    }
+}
+
 // 1.14: HSV-ish hue wheel -> RGB 0..255 for the RGB accent cycle. phase wraps
 // every 1.0 (0 = red, 0.33 = green, 0.66 = blue). Pure, covered by tests.
 inline void hueRgb(float phase, int& r, int& g, int& b, float saturation = 0.70f, float value = 0.96f)

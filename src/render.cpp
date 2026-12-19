@@ -225,7 +225,7 @@ const char* const kUndoFields[] = {
     "triggerHoldMs", "autoUpdateOffsets", "spectators", "lootEsp", "minDistance", "teamColors", "rgbAccent", "targetHud",
     "zeroDecrypt"
     "nullAimFallback"
-};
+, "themeId"};
 
 std::string snapshotState()
 {
@@ -256,6 +256,7 @@ std::string snapshotState()
     j["targetHud"] = gSet.targetHud.load();
     j["zeroDecrypt"] = gSet.zeroDecrypt.load();
     j["nullAimFallback"] = gSet.nullAimFallback.load();
+    j["themeId"] = gSet.themeId.load();
     return j.dump();
 }
 
@@ -289,6 +290,7 @@ void applySnapshotState(const std::string& state)
     flag("targetHud", gSet.targetHud);
     flag("zeroDecrypt", gSet.zeroDecrypt);
     flag("nullAimFallback", gSet.nullAimFallback);
+    num("themeId", gSet.themeId);
     flt("minDistance", gSet.minDistance);
     flt("aimFov", gSet.aimFov); flt("aimSmooth", gSet.aimSmooth); flt("maxDistance", gSet.maxDistance);
     flt("triggerRadius", gSet.triggerRadius); flt("radarSize", gSet.radarSize); flt("radarRange", gSet.radarRange);
@@ -747,6 +749,7 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
     }
     // 1.14: RGB accent cycle. The accent helpers read ImGui::GetTime(); when the
     // option is off they return the fixed purple kit accent.
+    theme::applyTheme(gSet.themeId.load());
     theme::rgbCycle = gSet.rgbAccent.load();
     theme::syncAccentStyle();
     pollKeyCapture();
@@ -1225,6 +1228,12 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
             }
             if (!advView) {
                 widgets::Card card("settings", "Settings", "Stored in offsets.json next to the exe");
+                {
+                    static const char* kThemes[] = { "Aurora", "Midnight", "Neon", "Glass" };
+                    int themeIdx = gSet.themeId.load();
+                    if (themeIdx < 0 || themeIdx > 3) themeIdx = 0;
+                    if (widgets::comboRow("themeid", "Theme", &themeIdx, kThemes, 4)) gSet.themeId = themeIdx;
+                }
                 toggle("rgbaccent", "RGB accent cycle", gSet.rgbAccent, "Cycle the accent hue through the menu in real time");
                 toggle("zerodecrypt", "Zero-decrypt names", gSet.zeroDecrypt,
                     "Draw a neutral 'player #N' label when a name is unresolved (no decrypt in render)");
@@ -1237,6 +1246,12 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
             }
             if (advView) {
                 widgets::Card card("settings", "Settings", "Stored in offsets.json next to the exe");
+                {
+                    static const char* kThemes[] = { "Aurora", "Midnight", "Neon", "Glass" };
+                    int themeIdx = gSet.themeId.load();
+                    if (themeIdx < 0 || themeIdx > 3) themeIdx = 0;
+                    if (widgets::comboRow("themeid", "Theme", &themeIdx, kThemes, 4)) gSet.themeId = themeIdx;
+                }
                 toggle("rgbaccent", "RGB accent cycle", gSet.rgbAccent, "Cycle the accent hue through the menu in real time");
                 toggle("zerodecrypt", "Zero-decrypt names", gSet.zeroDecrypt,
                     "Draw a neutral 'player #N' label when a name is unresolved (no decrypt in render)");

@@ -485,7 +485,7 @@ static void testOffsetsFeed()
 static void testSelfUpdate()
 {
     using namespace app;
-    CHECK(std::string(versionString()) == "1.16");
+    CHECK(std::string(versionString()) == "1.18");
     // 1.10: Simple / Advanced view defaults to Simple and round-trips through config.
     CHECK(app::gSet.advancedView.load() == false);
     // 1.16: null bullet fallback helper + null_aim_fallback persistence.
@@ -508,6 +508,35 @@ static void testSelfUpdate()
         CHECK(app::importProfileJsonText(bundle, error));
         CHECK(app::gSet.nullAimFallback.load() == false);
         app::gSet.nullAimFallback = true;
+    }
+    // 1.18: theme registry pure helpers + theme_id persistence.
+    {
+        CHECK(nf::parseThemeId("aurora") == 0);
+        CHECK(nf::parseThemeId("midnight") == 1);
+        CHECK(nf::parseThemeId("neon") == 2);
+        CHECK(nf::parseThemeId("glass") == 3);
+        CHECK(nf::parseThemeId("3") == 3);
+        CHECK(nf::parseThemeId("unknown") == 0);
+        CHECK(std::string(nf::themeName(0)) == "Aurora");
+        CHECK(std::string(nf::themeName(1)) == "Midnight");
+        CHECK(std::string(nf::themeName(2)) == "Neon");
+        CHECK(std::string(nf::themeName(3)) == "Glass");
+        const nf::ThemePalette aurora = nf::themePalette(0);
+        const nf::ThemePalette midnight = nf::themePalette(1);
+        const nf::ThemePalette neon = nf::themePalette(2);
+        const nf::ThemePalette glass = nf::themePalette(3);
+        CHECK(aurora.accent[2] > aurora.accent[0]);     // purple: blue > red
+        CHECK(midnight.accent[2] > midnight.accent[0]); // blue accent
+        CHECK(neon.accent[0] > neon.accent[1]);         // magenta: red > green
+        CHECK(glass.accent[1] > glass.accent[0]);       // cyan: green > red
+        CHECK(aurora.windowBg[0] != midnight.windowBg[0]);
+        app::gSet.themeId = 2;
+        const std::string bundle = app::exportProfileJson();
+        app::gSet.themeId = 0;
+        std::string error;
+        CHECK(app::importProfileJsonText(bundle, error));
+        CHECK(app::gSet.themeId.load() == 2);
+        app::gSet.themeId = 0;
     }
     // 1.15: locked target HUD badge + target_hud persistence.
     {
@@ -632,7 +661,7 @@ static void testSelfUpdate()
         bool parsed = true;
         try { profile = nlohmann::json::parse(profileText); } catch (...) { parsed = false; }
         CHECK(parsed);
-        CHECK(profile.contains("version") && profile["version"] == "1.16");
+        CHECK(profile.contains("version") && profile["version"] == "1.18");
         CHECK(profile.contains("preset"));
         CHECK(profile.contains("settings") && profile["settings"].is_object());
         CHECK(profile["settings"].contains("aim_fov"));
