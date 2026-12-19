@@ -271,6 +271,20 @@ Version **1.9**: `build\nightfall-tests.exe` prints `3869 checks, 0 failures`; `
   and the EAC trace surface. nightfall stays a read-only external overlay: no injection, no
   DLL stub, no driver, no emulator.
 
+**Detection hygiene already in the build** (what an external overlay can honestly do):
+
+- Minimal process access: `OpenProcess` with `PROCESS_QUERY_LIMITED_INFORMATION |
+  PROCESS_VM_READ | SYNCHRONIZE` only; a writable handle is requested only when a
+  write feature is explicitly used. No debug privilege, no `PROCESS_VM_WRITE` while idle.
+- Per-run randomized overlay window class and title (no fixed "nightfall" window name
+  in the window census), `WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE`, and
+  `SetWindowDisplayAffinity(WDA_EXCLUDEFROMCAPTURE)` so the overlay stays out of screen
+  captures (`--capturable` turns it off for diagnostics).
+- Read-only memory access, no `WriteProcessMemory` on the live game path, no
+  `CreateRemoteThread`, no DLL injection, no hook, no driver.
+- No EAC emulator/stub: it does not work on live Fortnite and touches the signed EAC
+  stack, which is a much stronger signal than user-mode reads.
+
 What this design avoids: no module inside the game, no thread in the game, no renderer hook, no
 writes to game memory, overlay excluded from captures, random window class/title and hidden
 console by default. What it does not avoid: a layered topmost window owned by an unsigned process
