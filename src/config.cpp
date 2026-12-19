@@ -156,6 +156,7 @@ void loadSettings(const nlohmann::json& j)
     gSet.radarSize = jsonFloat(s, "radar_size", gSet.radarSize.load());
     gSet.radarRange = jsonFloat(s, "radar_range", gSet.radarRange.load());
     gSet.fovCircle = jsonBool(s, "fov_circle", gSet.fovCircle.load());
+    gSet.fovArrows = jsonBool(s, "fov_arrows", gSet.fovArrows.load());
     gSet.hud = jsonBool(s, "hud", gSet.hud.load());
 
     gSet.humanize = jsonBool(s, "humanize", gSet.humanize.load());
@@ -218,6 +219,7 @@ bool saveSettings(const std::string& path)
         { "radar_size", gSet.radarSize.load() },
         { "radar_range", gSet.radarRange.load() },
         { "fov_circle", gSet.fovCircle.load() },
+        { "fov_arrows", gSet.fovArrows.load() },
         { "hud", gSet.hud.load() },
         { "humanize", gSet.humanize.load() },
         { "humanize_jitter", gSet.humanizeJitter.load() },
@@ -395,7 +397,7 @@ namespace {
 
 struct PresetValues {
     bool esp, box, skeleton, names, distance, snaplines, teamCheck, showBots, showDbno;
-    bool aimbot, fovCircle, triggerbot, radar, radarCone, smartRadar, hud;
+    bool aimbot, fovCircle, fovArrows, triggerbot, radar, radarCone, smartRadar, hud;
     float aimFov, aimSmooth, triggerRadius, maxDistance, radarRange;
     int triggerDelay;
     bool humanize, aimPrediction, triggerHumanize, aimToggle, triggerRequireAim, headDot;
@@ -417,6 +419,7 @@ PresetValues presetValues(int preset)
     v.humanize = true;
     v.radarCone = true;
     v.smartRadar = true;
+    v.fovArrows = true;
 
     switch (preset) {
     case 0:
@@ -471,7 +474,8 @@ int detectPreset()
             || gSet.distance.load() != v.distance || gSet.snaplines.load() != v.snaplines
             || gSet.teamCheck.load() != v.teamCheck || gSet.showBots.load() != v.showBots
             || gSet.showDbno.load() != v.showDbno || gSet.aimbot.load() != v.aimbot
-            || gSet.fovCircle.load() != v.fovCircle || gSet.triggerbot.load() != v.triggerbot
+            || gSet.fovCircle.load() != v.fovCircle || gSet.fovArrows.load() != v.fovArrows
+            || gSet.triggerbot.load() != v.triggerbot
             || gSet.radar.load() != v.radar || gSet.radarCone.load() != v.radarCone
             || gSet.smartRadar.load() != v.smartRadar
             || gSet.hud.load() != v.hud)

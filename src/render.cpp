@@ -207,7 +207,7 @@ ImVec4 offsetStatusColor()
 const char* const kUndoFields[] = {
     "menuKey", "aimKey", "triggerKey", "panicKey", "espToggleKey", "aimBotToggleKey",
     "esp", "box", "snaplines", "names", "distance", "skeleton", "teamCheck", "showBots", "showDbno",
-    "aimbot", "triggerbot", "badges", "visibleOnly", "radar", "radarCone", "smartRadar", "fovCircle", "hud",
+    "aimbot", "triggerbot", "badges", "visibleOnly", "radar", "radarCone", "smartRadar", "fovCircle", "fovArrows", "hud",
     "humanize", "aimPrediction", "aimToggle", "triggerRequireAim", "triggerHumanize", "headDot",
     "aimFov", "aimSmooth", "maxDistance", "triggerRadius", "radarSize", "radarRange",
     "humanizeJitter", "triggerDelay", "boxStyle", "humanizeCurve", "aimReactionMs", "aimHitbox",
@@ -226,7 +226,7 @@ std::string snapshotState()
     j["aimbot"] = gSet.aimbot.load(); j["triggerbot"] = gSet.triggerbot.load(); j["badges"] = gSet.badges.load();
     j["visibleOnly"] = gSet.visibleOnly.load(); j["radar"] = gSet.radar.load(); j["radarCone"] = gSet.radarCone.load();
     j["smartRadar"] = gSet.smartRadar.load();
-    j["fovCircle"] = gSet.fovCircle.load(); j["hud"] = gSet.hud.load();
+    j["fovCircle"] = gSet.fovCircle.load(); j["fovArrows"] = gSet.fovArrows.load(); j["hud"] = gSet.hud.load();
     j["humanize"] = gSet.humanize.load(); j["aimPrediction"] = gSet.aimPrediction.load();
     j["aimToggle"] = gSet.aimToggle.load(); j["triggerRequireAim"] = gSet.triggerRequireAim.load();
     j["triggerHumanize"] = gSet.triggerHumanize.load(); j["headDot"] = gSet.headDot.load();
@@ -260,6 +260,7 @@ void applySnapshotState(const std::string& state)
     flag("showBots", gSet.showBots); flag("showDbno", gSet.showDbno); flag("aimbot", gSet.aimbot);
     flag("triggerbot", gSet.triggerbot); flag("badges", gSet.badges); flag("visibleOnly", gSet.visibleOnly);
     flag("radar", gSet.radar); flag("radarCone", gSet.radarCone); flag("smartRadar", gSet.smartRadar); flag("fovCircle", gSet.fovCircle);
+    flag("fovArrows", gSet.fovArrows);
     flag("hud", gSet.hud); flag("humanize", gSet.humanize); flag("aimPrediction", gSet.aimPrediction);
     flag("aimToggle", gSet.aimToggle); flag("triggerRequireAim", gSet.triggerRequireAim);
     flag("triggerHumanize", gSet.triggerHumanize); flag("headDot", gSet.headDot);
@@ -291,10 +292,31 @@ void drawHud(const State& state)
     for (const auto& p : state.players)
         if (!p.self && !p.dying) ++alive;
 
-    char text[224]{};
-    std::snprintf(text, sizeof(text), "nightfall  world %s  players %zu  camera %s  %.0f fps",
-        state.world ? "ok" : "none", alive, state.camera.valid ? "ok" : "none",
-        ImGui::GetIO().Framerate);
+    // 1.9: nearest enemy distance for the HUD chip.
+    double nearest = -1.0;
+    {
+        const int myTeam = findLocalTeam(state);
+        double dists[256]{};
+        int n = 0;
+        for (const auto& p : state.players) {
+            if (n >= 256) break;
+            if (p.self || p.dying) continue;
+            if (gSet.teamCheck.load() && myTeam >= 0 && p.team == myTeam) continue;
+            if (!gSet.showBots.load() && p.bot) continue;
+            if (!gSet.showDbno.load() && p.dbno) continue;
+            dists[n++] = p.distance;
+        }
+        nearest = nf::nearestDistance(dists, n);
+    }
+    char text[256]{};
+    if (nearest >= 0.0)
+        std::snprintf(text, sizeof(text), "nightfall  world %s  players %zu  nearest %.0f m  camera %s  %.0f fps",
+            state.world ? "ok" : "none", alive, nearest, state.camera.valid ? "ok" : "none",
+            ImGui::GetIO().Framerate);
+    else
+        std::snprintf(text, sizeof(text), "nightfall  world %s  players %zu  camera %s  %.0f fps",
+            state.world ? "ok" : "none", alive, state.camera.valid ? "ok" : "none",
+            ImGui::GetIO().Framerate);
 
     const bool inMatch = state.world != 0 && state.listOk && !state.players.empty();
     const ImU32 color = !state.world ? IM_COL32(255, 190, 80, 235)
@@ -355,6 +377,36 @@ void drawEsp()
     if (gSet.aimbot.load() && gSet.fovCircle.load()) {
         draw->AddCircle(ImVec2(cx, cy), gSet.aimFov.load(), IM_COL32(255, 200, 60, 55), 64, 1.4f);
         draw->AddCircleFilled(ImVec2(cx, cy), 2.f, IM_COL32(255, 200, 60, 180));
+    }
+    // 1.9: FOV arrows: for each player not on screen, a small triangle on the
+    // FOV circle pointing at their bearing (classic external-cheat indicator).
+    if (gSet.fovArrows.load() && gSet.aimbot.load() && st.camera.valid) {
+        const float rad = static_cast<float>(st.camera.angles.y) * 3.14159265f / 180.f;
+        const nf::Vec3 forward{ std::sin(rad), std::cos(rad), 0.0 };
+        const nf::Vec3 right{ std::cos(rad), -std::sin(rad), 0.0 };
+        const float ringRadius = gSet.aimFov.load() > 40.f ? gSet.aimFov.load() : 140.f;
+        for (const auto& p : st.players) {
+            if (!visiblePlayer(p, myTeam) || !p.hasHead || !p.hasRoot) continue;
+            float hx2 = 0.f, hy2 = 0.f;
+            const bool onScreen = nf::worldToScreen(st.camera, p.head, width, height, hx2, hy2)
+                && hx2 > 0.f && hy2 > 0.f && hx2 < width && hy2 < height;
+            if (onScreen) continue;
+            const nf::Vec3 delta = p.head - st.camera.location;
+            const float lateral = static_cast<float>(delta.x * right.x + delta.y * right.y) / 100.f;
+            const float fwd = static_cast<float>(delta.x * forward.x + delta.y * forward.y) / 100.f;
+            const nf::FovArrow arrow = nf::fovArrow(lateral, fwd, cx, cy, ringRadius);
+            if (!arrow.visible) continue;
+            const float a = arrow.angle;
+            const float tipX = arrow.x + std::cos(a) * 7.f;
+            const float tipY = arrow.y + std::sin(a) * 7.f;
+            const float bx = arrow.x - std::cos(a) * 3.f;
+            const float by = arrow.y - std::sin(a) * 3.f;
+            const float px = -std::sin(a) * 4.f, py = std::cos(a) * 4.f;
+            const ImU32 col = teamColor(p.team);
+            draw->AddTriangleFilled(ImVec2(tipX, tipY), ImVec2(bx + px, by + py), ImVec2(bx - px, by - py), col);
+            draw->AddTriangle(ImVec2(tipX, tipY), ImVec2(bx + px, by + py), ImVec2(bx - px, by - py),
+                IM_COL32(0, 0, 0, 110), 1.0f);
+        }
     }
 
     // Skeleton joints in BoneSlot order: head, neck, spine, pelvis, arms, legs.
@@ -859,6 +911,8 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
                 toggle("aimtoggle", "Aim toggle (latch)", gSet.aimToggle,
                     "Press the aim key once to latch aim on, again to release");
                 toggle("fovcircle", "FOV circle", gSet.fovCircle, "Draw the aim radius around the crosshair");
+            toggle("fovarrows", "FOV arrows", gSet.fovArrows,
+                "Arrows on the FOV circle pointing at off-screen players");
                 float fov = gSet.aimFov.load();
                 if (widgets::sliderRow("fov", "FOV px", &fov, 10.f, 600.f, "%.0f px")) gSet.aimFov = fov;
                 float smooth = gSet.aimSmooth.load();

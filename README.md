@@ -51,6 +51,11 @@ Offsets                 offsets.json, hot-editable, one-command update from a pu
 - **HUD hint strip (1.5)** — a bottom-left strip in the overlay shows the live binds for menu,
   panic, ESP toggle, aimbot toggle and aim key; the Info tab prints `nightfall <version>`.
 - **Version flag (1.5)** — `nightfall --version` prints the built-in version and exits.
+- **FOV arrows + nearest chip (1.9)** — `fov_arrows` (Aimbot tab, on by default) draws a small
+  direction triangle on the FOV circle for every enemy that is off screen or behind the camera,
+  pointing at their bearing (`fovArrow` in `src/espmodel.hpp`, pure + tested). The overlay HUD
+  now also shows the nearest enemy distance (`nearestDistance`): `nightfall  world ok  players 7
+  nearest 42 m  camera ok  60 fps`.
 - **Smart radar + page fade (1.8)** — the Radar page gains **Smart radar** (`smart_radar` in
   `offsets.json`, toggle on the Radar tab): a blip is classified as on-screen, far (rim, via the
   circular clamp) or **off-camera** (`smartRadarView`: |screen x| < 0.9, screen y < 0.9) and off-camera
@@ -254,7 +259,7 @@ tests.bat          :: projection, name decrypt, JSON hex, offsets loading, human
 
 `cmake -B build -A x64 && cmake --build build --config Release` works too.
 
-Version **1.8**: `build\nightfall-tests.exe` prints `3852 checks, 0 failures`; `--preset` from the command line, the quick toggle keys / offsets age line (1.2), the auto-update helpers (release feed JSON, version compare, checksum line, 1.3), the ESP/radar/aim helpers (radar blip clamp, feet box, visibility filter, pixel accumulator, worker backoff + jitter, 1.4), the visibility heuristic + keybind conflict counter (1.5), the 44.10 offsets load/consensus values, README/hex feed parsing, validated merge (required-key rejection without mutation, `LastRenderTime` alt/demote handling), `renderVisibleAt` / `pickRenderTime` and `FTransform` composition and the undo/redo stack (1.7) are covered there.
+Version **1.9**: `build\nightfall-tests.exe` prints `3869 checks, 0 failures`; `--preset` from the command line, the quick toggle keys / offsets age line (1.2), the auto-update helpers (release feed JSON, version compare, checksum line, 1.3), the ESP/radar/aim helpers (radar blip clamp, feet box, visibility filter, pixel accumulator, worker backoff + jitter, 1.4), the visibility heuristic + keybind conflict counter (1.5), the 44.10 offsets load/consensus values, README/hex feed parsing, validated merge (required-key rejection without mutation, `LastRenderTime` alt/demote handling), `renderVisibleAt` / `pickRenderTime` and `FTransform` composition and the undo/redo stack (1.7) are covered there.
 
 ## Detection notes
 

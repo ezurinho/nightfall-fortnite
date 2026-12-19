@@ -485,7 +485,7 @@ static void testOffsetsFeed()
 static void testSelfUpdate()
 {
     using namespace app;
-    CHECK(std::string(versionString()) == "1.8");
+    CHECK(std::string(versionString()) == "1.9");
     CHECK(normalizeVersion("v1.2") == "1.2");
     CHECK(normalizeVersion("V2.0.1") == "2.0.1");
     CHECK(normalizeVersion("release-1.2.0") == "1.2.0");
@@ -524,6 +524,36 @@ static void testSelfUpdate()
 static void testEspModelAndHumanize18()
 {
     using namespace nf;
+    // 1.9: FOV arrow + nearest distance helpers.
+    {
+        const FovArrow right = fovArrow(10.f, 0.f, 500.f, 400.f, 100.f);
+        CHECK(right.visible);
+        CHECK_NEAR(right.x, 600.f, 1e-2f);
+        CHECK_NEAR(right.y, 400.f, 1e-2f);
+        CHECK_NEAR(right.angle, 0.f, 1e-3f);
+        const FovArrow fwd = fovArrow(0.f, 10.f, 500.f, 400.f, 100.f);
+        CHECK(fwd.visible);
+        CHECK_NEAR(fwd.x, 500.f, 1e-2f);
+        CHECK_NEAR(fwd.y, 300.f, 1e-2f);
+        CHECK_NEAR(fwd.angle, -1.5707964f, 1e-3f);
+        const FovArrow back = fovArrow(0.f, -10.f, 500.f, 400.f, 100.f);
+        CHECK(back.visible && std::fabs(back.y - 500.f) < 1e-2f);
+        const FovArrow zero = fovArrow(0.f, 0.f, 500.f, 400.f, 100.f);
+        CHECK(!zero.visible);
+        const FovArrow badRadius = fovArrow(1.f, 1.f, 0.f, 0.f, 0.f);
+        CHECK(!badRadius.visible);
+        const FovArrow nan = fovArrow(std::nanf(""), 1.f, 0.f, 0.f, 10.f);
+        CHECK(!nan.visible);
+        const double d1[] = { 120.0, 45.5, 300.0 };
+        CHECK_NEAR(nearestDistance(d1, 3), 45.5, 1e-6);
+        const double d2[] = { -1.0, 80.0 };
+        CHECK_NEAR(nearestDistance(d2, 2), 80.0, 1e-6);
+        CHECK(nearestDistance(nullptr, 3) < 0.0);
+        CHECK(nearestDistance(d1, 0) < 0.0);
+        const double d3[] = { -1.0, -2.0 };
+        CHECK(nearestDistance(d3, 2) < 0.0);
+    }
+
     // 1.8: smart radar view / class / bearing / fade helpers.
     {
         CHECK(smartRadarView(0.0f, 0.0f).inView);
