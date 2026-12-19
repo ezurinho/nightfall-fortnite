@@ -134,8 +134,8 @@ int main(int argc, char** argv)
     std::vector<uint8_t> pixels(static_cast<size_t>(canvasW) * canvasH * 4u);
 
     for (int page = 0; page < 5; ++page) {
-        app::gMenuPageOverride = page;
         for (int frame = 0; frame < 3; ++frame) {
+            app::gMenuPageOverride = page; // 1.22: re-apply every frame (drawMenu resets it)
             ImGui_ImplDX11_NewFrame();
             ImGuiIO& io = ImGui::GetIO();
             io.DisplaySize = ImVec2(static_cast<float>(canvasW), static_cast<float>(canvasH));
@@ -177,8 +177,8 @@ int main(int argc, char** argv)
     // 1.10: Advanced view previews (all advanced-only rows visible).
     for (int page = 0; page < 5; ++page) {
         app::gSet.advancedView = true;
-        app::gMenuPageOverride = page;
         for (int frame = 0; frame < 3; ++frame) {
+            app::gMenuPageOverride = page; // 1.22: re-apply every frame
             ImGui_ImplDX11_NewFrame();
             ImGuiIO& io = ImGui::GetIO();
             io.DisplaySize = ImVec2(static_cast<float>(canvasW), static_cast<float>(canvasH));

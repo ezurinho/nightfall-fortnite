@@ -17,6 +17,7 @@ std::atomic<bool> gMenuOpen{ false };
 std::atomic<bool> gPanic{ false };
 std::atomic<unsigned long> gGamePid{ 0 };
 std::atomic<uintptr_t> gAimTarget{ 0 };
+std::atomic<int> gMenuScale{ 100 }; // 1.21
 std::atomic<int> gMenuPageOverride{ -1 };
 
 Settings gSet;
@@ -190,6 +191,7 @@ void loadSettings(const nlohmann::json& j)
     gSet.themeId = static_cast<int>(jsonFloat(s, "theme_id", static_cast<float>(gSet.themeId.load())));
     gSet.radarPulse = jsonBool(s, "radar_pulse", gSet.radarPulse.load());
     gSet.onboardingDone = jsonBool(s, "onboarding_done", gSet.onboardingDone.load());
+    app::gMenuScale = static_cast<int>(jsonFloat(s, "menu_scale", static_cast<float>(app::gMenuScale.load())));
     if (s.contains("name_filter") && s["name_filter"].is_string()) {
         const std::string f = s["name_filter"].get<std::string>();
         const size_t n = f.size() < 31 ? f.size() : 31;
@@ -214,6 +216,31 @@ static std::string nameFilterString()
         out.push_back(c);
     }
     return out;
+}
+
+// 1.21: reset every setting to its compiled default (used by "Reset to defaults").
+// std::atomic members are not copy-assignable, so each field is assigned directly.
+void resetSettingsDefaults()
+{
+    gSet.menuKey = VK_INSERT; gSet.aimKey = VK_RBUTTON; gSet.triggerKey = VK_XBUTTON2;
+    gSet.esp = true; gSet.box = true; gSet.snaplines = false; gSet.names = true; gSet.distance = true;
+    gSet.skeleton = true; gSet.teamCheck = true; gSet.showBots = false; gSet.showDbno = true;
+    gSet.aimbot = false; gSet.triggerbot = false;
+    gSet.aimFov = 140.f; gSet.aimSmooth = 8.f; gSet.maxDistance = 400.f; gSet.triggerRadius = 4.f;
+    gSet.triggerDelay = 120; gSet.boxStyle = 0; gSet.badges = true; gSet.visibleOnly = false;
+    gSet.radar = true; gSet.radarCone = true; gSet.smartRadar = true;
+    gSet.radarSize = 170.f; gSet.radarRange = 150.f; gSet.fovCircle = true; gSet.fovArrows = true;
+    gSet.hud = true; gSet.humanize = true; gSet.humanizeJitter = 0.45f; gSet.humanizeCurve = 1;
+    gSet.aimReactionMs = 110; gSet.aimHitbox = 0; gSet.aimPrediction = true; gSet.aimSticky = 120.f;
+    gSet.triggerHumanize = true; gSet.triggerHoldMs = 45; gSet.panicKey = VK_END; gSet.aimToggle = false;
+    gSet.triggerRequireAim = false; gSet.headDot = false; gSet.espToggleKey = VK_INSERT;
+    gSet.aimBotToggleKey = VK_DELETE;
+    gSet.autoUpdateOffsets = true; gSet.spectators = true; gSet.lootEsp = false; gSet.minDistance = 0.f;
+    gSet.teamColors = true; gSet.rgbAccent = false; gSet.targetHud = true; gSet.zeroDecrypt = false;
+    gSet.themeId = 0; gSet.nullAimFallback = true; gSet.radarPulse = true; gSet.advancedView = false;
+    gSet.onboardingDone = false;
+    app::gMenuScale = 100;
+    for (int i = 0; i < 32; ++i) gSet.nameFilter[i].store(0);
 }
 
 bool saveSettings(const std::string& path)
@@ -286,6 +313,7 @@ bool saveSettings(const std::string& path)
         { "theme_id", gSet.themeId.load() },
         { "radar_pulse", gSet.radarPulse.load() },
         { "onboarding_done", gSet.onboardingDone.load() },
+        { "menu_scale", app::gMenuScale.load() },
         { "name_filter", std::string(gSet.nameFilter[0].load() == 0 ? "" : nameFilterString()) }
     };
 
@@ -370,6 +398,7 @@ std::string exportProfileJson()
         { "theme_id", gSet.themeId.load() },
         { "radar_pulse", gSet.radarPulse.load() },
         { "onboarding_done", gSet.onboardingDone.load() },
+        { "menu_scale", app::gMenuScale.load() },
         { "name_filter", std::string(gSet.nameFilter[0].load() == 0 ? "" : nameFilterString()) }
     };
     return j.dump(2) + "\n";

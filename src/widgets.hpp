@@ -209,6 +209,9 @@ public:
                 used += 4.f;
             }
             y_ = start_.y + used;
+            // 1.22: flow layout - move the ImGui cursor below the header so stacked
+            // cards inside the 680 px menu window do not overlap each other.
+            ImGui::SetCursorScreenPos(ImVec2(start_.x + 18.f, y_));
         } else {
             y_ = start_.y + 8.f;
         }
@@ -229,9 +232,14 @@ public:
         draw_->AddRectFilled(ImVec2(min.x + 1.f, min.y + 12.f), ImVec2(min.x + 3.f, max.y - 12.f),
             theme::col(theme::accent(), 0.55f), 1.f);
         splitter_.Merge(draw_);
-        ImGui::SetCursorScreenPos(ImVec2(start_.x, max.y + 10.f));
-        ImGui::Dummy(ImVec2(1.f, 0.f));
-        ImGui::SetCursorScreenPos(ImVec2(start_.x, max.y + 10.f));
+        // 1.22: let the ImGui layout advance past the card (item max position
+        // drives the next widget's auto-layout position; SetCursorScreenPos alone
+        // is not enough because IsSetPos skips CursorMaxPos).
+        const float nextY = max.y + 10.f;
+        ImGui::SetCursorScreenPos(ImVec2(start_.x, nextY));
+        ImGui::SetItemAllowOverlap();
+        ImGui::Dummy(ImVec2(std::max(1.f, width_), 1.f));
+        ImGui::SetCursorScreenPos(ImVec2(start_.x, nextY));
     }
 
 private:
