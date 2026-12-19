@@ -49,6 +49,7 @@ struct Settings {
     std::atomic<float> radarSize{ 170.f };
     std::atomic<float> radarRange{ 150.f };
     std::atomic<bool> fovCircle{ true };
+    std::atomic<bool> fovArrows{ true }; // 1.9: directional arrows on the FOV circle for off-screen players
     std::atomic<bool> hud{ true };
     // humanization / legit
     std::atomic<bool> humanize{ true };          // humanized aim curve + jitter + reaction

@@ -206,4 +206,44 @@ inline float espFadeAlpha(float current, float dt, bool appeared)
     return pageFadeAlpha(current, dt, false);
 }
 
+// 1.9: FOV arrow helper (classic external-cheat feature). For a player outside
+// the screen the arrow sits on a circle around the crosshair, pointing at the
+// player's bearing. Takes camera-relative delta (forward/right in metres) and
+// the screen centre; returns the arrow anchor and angle in radians.
+struct FovArrow {
+    bool visible = false;   // true when the target is outside the circle
+    float x = 0.f, y = 0.f; // anchor on the circle
+    float angle = 0.f;      // atan2(dy, dx) radians
+};
+
+inline FovArrow fovArrow(float lateralM, float forwardM, float centerX, float centerY, float radius)
+{
+    FovArrow out;
+    if (!std::isfinite(lateralM) || !std::isfinite(forwardM) || radius <= 0.f) return out;
+    if (lateralM == 0.f && forwardM == 0.f) return out;
+    // Screen y grows downward: forward maps to -y.
+    const float dx = lateralM;
+    const float dy = -forwardM;
+    const float len = std::sqrt(dx * dx + dy * dy);
+    if (len < 1e-6f) return out;
+    out.visible = true;
+    out.x = centerX + (dx / len) * radius;
+    out.y = centerY + (dy / len) * radius;
+    out.angle = std::atan2(dy, dx);
+    return out;
+}
+
+// 1.9: nearest enemy distance for the HUD chip. Returns -1 when none.
+inline double nearestDistance(const double* distances, int count)
+{
+    if (!distances || count <= 0) return -1.0;
+    double best = -1.0;
+    for (int i = 0; i < count; ++i) {
+        const double d = distances[i];
+        if (!(d >= 0.0)) continue;
+        if (best < 0.0 || d < best) best = d;
+    }
+    return best;
+}
+
 } // namespace nf
