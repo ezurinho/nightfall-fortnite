@@ -133,6 +133,7 @@ int runOverlay(wraith::Process& process, nf::Game& game, const std::string& conf
 
         app::drawHud(state);
         app::drawEsp();
+        app::drawLoot();
         app::drawRadar();
         app::drawMenu(game, configPath, menuOpen, quit);
 

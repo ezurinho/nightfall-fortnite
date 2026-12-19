@@ -485,9 +485,36 @@ static void testOffsetsFeed()
 static void testSelfUpdate()
 {
     using namespace app;
-    CHECK(std::string(versionString()) == "1.10");
+    CHECK(std::string(versionString()) == "1.11");
     // 1.10: Simple / Advanced view defaults to Simple and round-trips through config.
     CHECK(app::gSet.advancedView.load() == false);
+    // 1.11: distance/name filters, rarity colors, short loot name, team colors, spectator badge.
+    CHECK(nf::passesDistanceFilter(50.0, 0.f));
+    CHECK(nf::passesDistanceFilter(50.0, 40.f));
+    CHECK(!nf::passesDistanceFilter(30.0, 40.f));
+    CHECK(!nf::passesDistanceFilter(40.0, 40.001f));
+    CHECK(nf::passesNameFilter("Player123", ""));
+    CHECK(nf::passesNameFilter("Player123", "player"));
+    CHECK(nf::passesNameFilter("Player123", "ER12"));
+    CHECK(!nf::passesNameFilter("Player123", "zzz"));
+    CHECK(nf::passesNameFilter("", nullptr));
+    {
+        int r = 0, g = 0, b = 0;
+        nf::rarityColor(0, r, g, b); CHECK(r == 160 && g == 165 && b == 175);
+        nf::rarityColor(4, r, g, b); CHECK(r == 255 && g == 190 && b == 60);
+        nf::rarityColor(9, r, g, b); CHECK(r == 255 && g == 110 && b == 90);
+        nf::rarityColor(-3, r, g, b); CHECK(r == 160);
+        CHECK(nf::lootShortName("BP_AthenaPickup_Shotgun") == "AthenaPickup_Shotgun");
+        CHECK(nf::lootShortName("BP_Shotgun_Athena_Child") == "Shotgun_Athena_Child");
+        CHECK(nf::lootShortName("VeryLongNameOfAnUnusualWeaponItem") == "VeryLongNameOfAnUnusua");
+        nf::teamColorRgb(1, 1, true, r, g, b); CHECK(r == 90 && g == 200 && b == 235);
+        nf::teamColorRgb(2, 1, true, r, g, b); CHECK(r == 245 && g == 95 && b == 95);
+        nf::teamColorRgb(2, 1, false, r, g, b); CHECK(r == 235 && g == 235 && b == 240);
+        nf::teamColorRgb(2, -1, true, r, g, b); CHECK(r == 235);
+        CHECK(nf::spectatorBadge(0).empty());
+        CHECK(nf::spectatorBadge(-1).empty());
+        CHECK(nf::spectatorBadge(2) == "SPECTATORS 2");
+    }
     CHECK(normalizeVersion("v1.2") == "1.2");
     CHECK(normalizeVersion("V2.0.1") == "2.0.1");
     CHECK(normalizeVersion("release-1.2.0") == "1.2.0");

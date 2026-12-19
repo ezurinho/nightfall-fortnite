@@ -178,6 +178,34 @@ void loadSettings(const nlohmann::json& j)
     gSet.espToggleKey = clampInt(jsonInt(s, "esp_toggle_key", gSet.espToggleKey.load()), 1, 255);
     gSet.aimBotToggleKey = clampInt(jsonInt(s, "aim_toggle_key", gSet.aimBotToggleKey.load()), 1, 255);
     gSet.autoUpdateOffsets = jsonBool(s, "auto_update_offsets", gSet.autoUpdateOffsets.load());
+    gSet.spectators = jsonBool(s, "spectators", gSet.spectators.load());
+    gSet.lootEsp = jsonBool(s, "loot_esp", gSet.lootEsp.load());
+    gSet.minDistance = clampFloat(jsonFloat(s, "min_distance", gSet.minDistance.load()), 0.f, 1000.f);
+    gSet.teamColors = jsonBool(s, "team_colors", gSet.teamColors.load());
+    if (s.contains("name_filter") && s["name_filter"].is_string()) {
+        const std::string f = s["name_filter"].get<std::string>();
+        const size_t n = f.size() < 31 ? f.size() : 31;
+        for (size_t i = 0; i < n; ++i) gSet.nameFilter[i].store(f[i]);
+        gSet.nameFilter[n].store('\0');
+    }
+}
+
+void setNameFilter(const std::string& text)
+{
+    const size_t n = text.size() < 31 ? text.size() : 31;
+    for (size_t i = 0; i < n; ++i) gSet.nameFilter[i].store(text[i]);
+    gSet.nameFilter[n].store('\0');
+}
+
+static std::string nameFilterString()
+{
+    std::string out;
+    for (int i = 0; i < 31; ++i) {
+        const char c = gSet.nameFilter[i].load();
+        if (c == 0) break;
+        out.push_back(c);
+    }
+    return out;
 }
 
 bool saveSettings(const std::string& path)
@@ -239,7 +267,12 @@ bool saveSettings(const std::string& path)
         { "head_dot", gSet.headDot.load() },
         { "esp_toggle_key", gSet.espToggleKey.load() },
         { "aim_toggle_key", gSet.aimBotToggleKey.load() },
-        { "auto_update_offsets", gSet.autoUpdateOffsets.load() }
+        { "auto_update_offsets", gSet.autoUpdateOffsets.load() },
+        { "spectators", gSet.spectators.load() },
+        { "loot_esp", gSet.lootEsp.load() },
+        { "min_distance", gSet.minDistance.load() },
+        { "team_colors", gSet.teamColors.load() },
+        { "name_filter", std::string(gSet.nameFilter[0].load() == 0 ? "" : nameFilterString()) }
     };
 
     j["ui"] = { { "advanced", gSet.advancedView.load() } };

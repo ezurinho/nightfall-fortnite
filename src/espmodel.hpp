@@ -246,4 +246,62 @@ inline double nearestDistance(const double* distances, int count)
     return best;
 }
 
+
+
+// 1.11: distance + name filters (pure, shared by ESP and aim filtering).
+inline bool passesDistanceFilter(double distance, float minDistance)
+{
+    return minDistance <= 0.f || distance >= static_cast<double>(minDistance);
+}
+
+inline bool passesNameFilter(const std::string& name, const char* filter)
+{
+    if (!filter || filter[0] == '\0') return true;
+    std::string hay = name, needle = filter;
+    for (char& c : hay) if (c >= 'A' && c <= 'Z') c = static_cast<char>(c - 'A' + 'a');
+    for (char& c : needle) if (c >= 'A' && c <= 'Z') c = static_cast<char>(c - 'A' + 'a');
+    return hay.find(needle) != std::string::npos;
+}
+
+// 1.11: loot rarity (0 grey .. 5 mythic) -> RGB color. Unknown tiers fall back to grey.
+inline void rarityColor(int rarity, int& r, int& g, int& b)
+{
+    static const int kColors[6][3] = {
+        { 160, 165, 175 }, // common
+        { 90, 200, 110 },  // uncommon
+        { 80, 150, 255 },  // rare
+        { 180, 100, 255 }, // epic
+        { 255, 190, 60 },  // legendary
+        { 255, 110, 90 },  // mythic
+    };
+    const int i = rarity < 0 ? 0 : (rarity > 5 ? 5 : rarity);
+    r = kColors[i][0];
+    g = kColors[i][1];
+    b = kColors[i][2];
+}
+
+// 1.11: short label for the loot item name (strips the BlueprintGeneratedClass prefix).
+inline std::string lootShortName(const std::string& raw, size_t maxLen = 22)
+{
+    std::string out = raw;
+    if (out.rfind("BP_", 0) == 0) out.erase(0, 3);
+    if (out.size() > maxLen) out = out.substr(0, maxLen);
+    return out;
+}
+
+// 1.11: team color: same team (or unknown) = cyan, enemies = red-ish, else neutral.
+inline void teamColorRgb(int team, int myTeam, bool enabled, int& r, int& g, int& b)
+{
+    if (!enabled || myTeam < 0 || team < 0) { r = 235; g = 235; b = 240; return; }
+    if (team == myTeam) { r = 90; g = 200; b = 235; return; }
+    r = 245; g = 95; b = 95;
+}
+
+// 1.11: spectator count badge text.
+inline std::string spectatorBadge(int count)
+{
+    if (count <= 0) return {};
+    return "SPECTATORS " + std::to_string(count);
+}
+
 } // namespace nf

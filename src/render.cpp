@@ -42,8 +42,17 @@ bool snapshotReady()
     return gSnapshot.ready;
 }
 
+std::atomic<int> localTeamCache{ -1 }; // 1.11: cached myTeam for teamColor()
+
 ImU32 teamColor(int team)
 {
+    // 1.11: with teamColors on, same team = cyan and enemies = red (the classic
+    // external read). Off restores the per-team palette.
+    if (gSet.teamColors.load()) {
+        int r = 0, g = 0, b = 0;
+        nf::teamColorRgb(team, localTeamCache.load(), true, r, g, b);
+        return IM_COL32(r, g, b, 235);
+    }
     switch (team & 7) {
     case 0: return IM_COL32(255, 92, 92, 235);
     case 1: return IM_COL32(92, 170, 255, 235);
@@ -137,6 +146,8 @@ int findLocalTeam(const State& st)
 
 bool visiblePlayer(const nf::Player& p, int myTeam)
 {
+    if (!nf::passesDistanceFilter(p.distance, gSet.minDistance.load())) return false;
+    if (!nf::passesNameFilter(p.name, nameFilterPtr())) return false;
     return nf::visiblePlayer(p.self, p.dying, p.bot, p.dbno, p.team, myTeam,
         gSet.teamCheck.load(), gSet.showBots.load(), gSet.showDbno.load(),
         p.distance, gSet.maxDistance.load(), p.visible, gSet.visibleOnly.load());
@@ -237,6 +248,8 @@ std::string snapshotState()
     j["boxStyle"] = gSet.boxStyle.load(); j["humanizeCurve"] = gSet.humanizeCurve.load();
     j["aimReactionMs"] = gSet.aimReactionMs.load(); j["aimHitbox"] = gSet.aimHitbox.load();
     j["triggerHoldMs"] = gSet.triggerHoldMs.load(); j["autoUpdateOffsets"] = gSet.autoUpdateOffsets.load();
+    j["spectators"] = gSet.spectators.load(); j["lootEsp"] = gSet.lootEsp.load();
+    j["minDistance"] = gSet.minDistance.load(); j["teamColors"] = gSet.teamColors.load();
     return j.dump();
 }
 
@@ -265,6 +278,8 @@ void applySnapshotState(const std::string& state)
     flag("aimToggle", gSet.aimToggle); flag("triggerRequireAim", gSet.triggerRequireAim);
     flag("triggerHumanize", gSet.triggerHumanize); flag("headDot", gSet.headDot);
     flag("autoUpdateOffsets", gSet.autoUpdateOffsets);
+    flag("spectators", gSet.spectators); flag("lootEsp", gSet.lootEsp); flag("teamColors", gSet.teamColors);
+    flt("minDistance", gSet.minDistance);
     flt("aimFov", gSet.aimFov); flt("aimSmooth", gSet.aimSmooth); flt("maxDistance", gSet.maxDistance);
     flt("triggerRadius", gSet.triggerRadius); flt("radarSize", gSet.radarSize); flt("radarRange", gSet.radarRange);
     flt("humanizeJitter", gSet.humanizeJitter);
@@ -340,6 +355,24 @@ void drawHud(const State& state)
         const ImVec2 hintAt(at.x, at.y + size.y + 2.f);
         if (font) draw->AddText(font, 21.f, hintAt, color, hint);
         else draw->AddText(hintAt, color, hint);
+    }
+
+    // 1.11: spectator count badge (top-left, below the status line).
+    if (gSet.spectators.load()) {
+        int spectatorCount = -1;
+        for (const auto& p : state.players) {
+            if (p.self) { spectatorCount = p.spectators; break; }
+        }
+        const std::string badge = nf::spectatorBadge(spectatorCount);
+        if (!badge.empty()) {
+            const ImVec2 at2(at.x, at.y + size.y + 26.f);
+            const ImVec2 bs = ImGui::CalcTextSize(badge.c_str());
+            draw->AddRectFilled(ImVec2(at2.x - 6.f, at2.y - 3.f),
+                ImVec2(at2.x + bs.x + 10.f, at2.y + bs.y + 3.f), IM_COL32(120, 20, 20, 170), 4.f);
+            draw->AddRect(ImVec2(at2.x - 6.f, at2.y - 3.f),
+                ImVec2(at2.x + bs.x + 10.f, at2.y + bs.y + 3.f), IM_COL32(255, 120, 110, 200), 4.f, 0, 1.f);
+            draw->AddText(at2, IM_COL32(255, 225, 220, 235), badge.c_str());
+        }
     }
 
     // 1.5: hotkey hint strip at the bottom left, built from the live binds.
@@ -536,6 +569,37 @@ void drawEsp()
         if (locked) {
             draw->AddCircle(ImVec2(hx, hy), 5.f, IM_COL32(255, 205, 70, 220), 12, 1.6f);
         }
+    }
+}
+
+// 1.11: world loot ESP: draw non-player loot actors (names + rarity color) when
+// the loot toggle is on and the world walk produced items.
+void drawLoot()
+{
+    if (!gSet.esp.load() || !gSet.lootEsp.load() || gPanic.load() || !snapshotReady()) return;
+    const State st = copyState();
+    if (st.loot.empty() || !st.camera.valid) return;
+    const ImVec2 display = ImGui::GetIO().DisplaySize;
+    const int width = static_cast<int>(display.x);
+    const int height = static_cast<int>(display.y);
+    if (width < 2 || height < 2) return;
+    ImDrawList* draw = ImGui::GetBackgroundDrawList();
+    const double maxDist = gSet.maxDistance.load();
+    for (const auto& item : st.loot) {
+        if (maxDist > 0.f && item.distance > maxDist) continue;
+        if (!nf::passesDistanceFilter(item.distance, gSet.minDistance.load())) continue;
+        float sx = 0.f, sy = 0.f;
+        if (!nf::worldToScreen(st.camera, item.location, width, height, sx, sy)) continue;
+        if (sx < -40.f || sy < -40.f || sx > display.x + 40.f || sy > display.y + 40.f) continue;
+        int r = 0, g = 0, b = 0;
+        nf::rarityColor(item.rarity, r, g, b);
+        const ImU32 col = IM_COL32(r, g, b, 230);
+        const std::string label = nf::lootShortName(item.name);
+        const ImVec2 ts = ImGui::CalcTextSize(label.c_str());
+        draw->AddCircleFilled(ImVec2(sx, sy), 3.f, col);
+        draw->AddCircle(ImVec2(sx, sy), 5.f, IM_COL32(0, 0, 0, 130), 12, 1.f);
+        draw->AddText(ImVec2(sx + 9.f, sy - ts.y * 0.5f + 1.f), IM_COL32(0, 0, 0, 170), label.c_str());
+        draw->AddText(ImVec2(sx + 8.f, sy - ts.y * 0.5f), col, label.c_str());
     }
 }
 
@@ -749,6 +813,15 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
     placeChip(fpsText, theme::mutedText, false);
     placeChip(offShort.c_str(), offColor, true);
     placeChip(matchLabel.c_str(), matchColor, true);
+    if (gSet.spectators.load()) {
+        int spectatorCount = -1;
+        {
+            std::lock_guard<std::mutex> lock(gSnapshot.mtx);
+            for (const auto& p : gSnapshot.state.players) if (p.self) { spectatorCount = p.spectators; break; }
+        }
+        const std::string sp = nf::spectatorBadge(spectatorCount);
+        if (!sp.empty()) placeChip(sp.c_str(), theme::danger, true);
+    }
 
     // ---- sidebar ----
     const float contentY = winPos.y + headerH;
@@ -904,6 +977,8 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
                 toggle("snaplines", "Snaplines", gSet.snaplines, "Line from the bottom of the screen");
                 toggle("headdot", "Head dot", gSet.headDot, "Small dot on each visible player's head");
                 toggle("badges", "Badges (BOT / KNOCKED)", gSet.badges, "Small label above the box for bots and knocked players");
+                toggle("teamcolors", "Team colors", gSet.teamColors, "Same team cyan, enemies red instead of a per-team palette");
+                toggle("loot", "Loot ESP", gSet.lootEsp, "Names and rarity colors for world loot actors");
             }
             {
                 widgets::Card card("filters", "Visibility & filters", "Who is drawn and at what range");
@@ -917,6 +992,27 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
                 float maxDistance = gSet.maxDistance.load();
                 if (widgets::sliderRow("maxdist", "Max distance", &maxDistance, 0.f, 1000.f, "%.0f m", "0 means no limit"))
                     gSet.maxDistance = maxDistance;
+                float minDistance = gSet.minDistance.load();
+                if (widgets::sliderRow("mindist", "Min distance", &minDistance, 0.f, 300.f, "%.0f m",
+                        "Skip players closer than this (0 = no limit)"))
+                    gSet.minDistance = minDistance;
+                if (advOnly()) {
+                    static char nameBuf[32]{};
+                    static bool nameInit = false;
+                    if (!nameInit) {
+                        for (int i = 0; i < 31; ++i) { const char c = gSet.nameFilter[i].load(); if (!c) break; nameBuf[i] = c; }
+                        nameInit = true;
+                    }
+                    const ImVec2 rowPos = ImGui::GetCursorScreenPos();
+                    ImDrawList* rdraw = ImGui::GetWindowDrawList();
+                    widgets::text(rdraw, theme::regularFont, 17.f, ImVec2(rowPos.x + 10.f, rowPos.y + 5.f),
+                        theme::textColor, "Name filter");
+                    ImGui::SetCursorScreenPos(ImVec2(rowPos.x + widgets::rowWidth() - 170.f, rowPos.y + 2.f));
+                    if (widgets::searchBox("##namefilter", nameBuf, sizeof(nameBuf), 164.f))
+                        app::setNameFilter(nameBuf);
+                    ImGui::SetCursorScreenPos(ImVec2(rowPos.x, rowPos.y + 32.f));
+                    noteLine("Only players whose name contains this text are drawn and aimed at.");
+                }
             }
         }
 
@@ -1133,6 +1229,12 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
                 infoRow("Game state", stateHex);
                 infoRow("Players", players);
                 infoRow("Camera", cameraOk ? "ok" : "none");
+                {
+                    int spectatorCount = -1;
+                    std::lock_guard<std::mutex> lock(gSnapshot.mtx);
+                    for (const auto& p : gSnapshot.state.players) if (p.self) { spectatorCount = p.spectators; break; }
+                    infoRow("Spectators", spectatorCount < 0 ? "n/a" : std::to_string(spectatorCount));
+                }
                 infoRow("Aim target", targetHex);
                 infoRow("Panic", gPanic.load() ? "on" : "off");
                 infoRow("Frame rate", fps);
