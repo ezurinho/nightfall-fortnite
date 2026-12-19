@@ -1,4 +1,5 @@
 #include "app.hpp"
+#include <cctype>
 
 #include <windows.h>
 
@@ -417,6 +418,31 @@ int detectPreset()
         return preset;
     }
     return -1;
+}
+
+int presetByName(const std::string& name)
+{
+    std::string key;
+    for (char c : name) {
+        if (c == '-' || c == '_' || c == ' ') continue;
+        key += static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    }
+    if (key == "legit") return 0;
+    if (key == "legit+") return 1;
+    if (key == "semirage") return 2;
+    if (key == "rage") return 3;
+    return -1;
+}
+
+const char* presetName(int preset)
+{
+    switch (preset) {
+    case 0: return "Legit";
+    case 1: return "Legit+";
+    case 2: return "Semi-rage";
+    case 3: return "Rage";
+    default: return "Custom";
+    }
 }
 
 } // namespace app

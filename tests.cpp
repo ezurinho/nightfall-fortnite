@@ -1,5 +1,6 @@
 // Pure-helper tests: no game, no overlay, no process needed.
 #include "sdk.hpp"
+#include "app.hpp"
 #include "humanize.hpp"
 
 #include <cmath>
@@ -256,6 +257,28 @@ static void testHumanize()
     }
 }
 
+static void testPresets()
+{
+    // --preset name lookup: names are case-insensitive and ignore - _ and space.
+    CHECK(app::presetByName("legit") == 0);
+    CHECK(app::presetByName("Legit") == 0);
+    CHECK(app::presetByName("LEGIT+") == 1);
+    CHECK(app::presetByName("legitplus") == -1);
+    CHECK(app::presetByName("legit+") == 1);
+    CHECK(app::presetByName("semi-rage") == 2);
+    CHECK(app::presetByName("semi_rage") == 2);
+    CHECK(app::presetByName("Semi Rage") == 2);
+    CHECK(app::presetByName("semirage") == 2);
+    CHECK(app::presetByName("rage") == 3);
+    CHECK(app::presetByName("nope") == -1);
+    CHECK(app::presetByName("") == -1);
+    CHECK(std::string(app::presetName(0)) == "Legit");
+    CHECK(std::string(app::presetName(1)) == "Legit+");
+    CHECK(std::string(app::presetName(2)) == "Semi-rage");
+    CHECK(std::string(app::presetName(3)) == "Rage");
+    CHECK(std::string(app::presetName(9)) == "Custom");
+}
+
 int main()
 {
     testRotation();
@@ -264,6 +287,7 @@ int main()
     testJsonHex();
     testOffsets("offsets.json");
     testHumanize();
+    testPresets();
 
     std::printf("\n%d checks, %d failures\n", gChecks, gFailures);
     return gFailures == 0 ? 0 : 1;

@@ -96,6 +96,10 @@ void loadSettings(const nlohmann::json& j);
 bool saveSettings(const std::string& path);
 void applyPreset(int preset);
 int detectPreset();
+// Names accepted by --preset; -1 when the name is unknown. Case-insensitive,
+// dashes and underscores are ignored ("semi-rage", "semi_rage", "semi rage").
+int presetByName(const std::string& name);
+const char* presetName(int preset);
 
 // ---- gameplay --------------------------------------------------------------
 

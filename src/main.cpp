@@ -20,6 +20,7 @@ struct Flags {
     bool capturable = false;
     bool solid = false;
     bool noConsole = false;
+    std::string preset; // --preset NAME: apply, save to offsets.json and exit
 };
 
 bool parseFlags(int argc, char** argv, Flags& flags)
@@ -32,6 +33,10 @@ bool parseFlags(int argc, char** argv, Flags& flags)
         else if (std::strcmp(argv[i], "--capturable") == 0) flags.capturable = true;
         else if (std::strcmp(argv[i], "--solid") == 0) flags.solid = true;
         else if (std::strcmp(argv[i], "--no-console") == 0) flags.noConsole = true;
+        else if (std::strcmp(argv[i], "--preset") == 0) {
+            if (i + 1 >= argc) { std::printf("[flags] --preset needs a name (legit, legit+, semi-rage, rage)\n"); return false; }
+            flags.preset = argv[++i];
+        }
         else if (std::strcmp(argv[i], "--help") == 0 || std::strcmp(argv[i], "-h") == 0) { app::printUsage(); std::exit(0); }
         else {
             std::printf("[flags] unknown argument: %s\n", argv[i]);
@@ -147,6 +152,21 @@ int main(int argc, char** argv)
     nlohmann::json config;
     if (!loadConfig(configPath, config)) return 1;
     app::loadSettings(config);
+    if (!flags.preset.empty()) {
+        const int preset = app::presetByName(flags.preset);
+        if (preset < 0) {
+            std::printf("[preset] unknown preset: %s (legit, legit+, semi-rage, rage)\n", flags.preset.c_str());
+            return 1;
+        }
+        app::applyPreset(preset);
+        if (!app::saveSettings(configPath)) {
+            std::printf("[preset] could not write %s\n", configPath.c_str());
+            return 1;
+        }
+        std::printf("[preset] %s applied and saved to offsets.json (detected: %s)\n",
+            app::presetName(preset), app::presetName(app::detectPreset()));
+        return 0;
+    }
 
     wraith::Process process;
     if (!process.attach(app::widen(offsets.module).c_str())) {
