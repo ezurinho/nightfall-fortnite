@@ -12,6 +12,23 @@ Overlay                 D3D11 -> DIB -> UpdateLayeredWindow, WS_EX_LAYERED | WS_
 Offsets                 offsets.json, hot-editable, one-command update from a public dump
 ```
 
+## Simple / Advanced view (1.10)
+
+The menu header now has a visible **Simple / Advanced** pill (next to the logo):
+
+- **Simple** is the default: Visuals (ESP + team filter + max distance), Aimbot
+  (master switch, FOV circle/arrows, FOV, smoothing, hitbox), Radar (radar + size/range),
+  Config (Save settings) and Info (version/offsets + Quit). No key binds, no offsets
+  editor, no runtime hex dump, no search box.
+- **Advanced** shows everything: visible-only heuristic, bots/knocked toggles, the Match
+  card, aim latch, prediction, sticky, humanization card, triggerbot card, view cone,
+  smart radar, the key bind + offsets + settings cards with Reset keys, the runtime card
+  with raw addresses, and the Ctrl+F search box.
+- The choice is saved in `offsets.json` (`ui.advanced`) and restored on the next launch.
+- Both views are rendered by `preview.bat` (`build\menu-preview-0..4.bmp` for Simple,
+  `build\menu-preview-adv-0..4.bmp` for Advanced).
+- Tests: 3870 checks, 0 failures.
+
 ## Features
 
 - **ESP** — boxes, skeleton (16 bones, 15 links), names (decrypted from `PlayerState`), distance,
@@ -259,7 +276,7 @@ tests.bat          :: projection, name decrypt, JSON hex, offsets loading, human
 
 `cmake -B build -A x64 && cmake --build build --config Release` works too.
 
-Version **1.9**: `build\nightfall-tests.exe` prints `3869 checks, 0 failures`; `--preset` from the command line, the quick toggle keys / offsets age line (1.2), the auto-update helpers (release feed JSON, version compare, checksum line, 1.3), the ESP/radar/aim helpers (radar blip clamp, feet box, visibility filter, pixel accumulator, worker backoff + jitter, 1.4), the visibility heuristic + keybind conflict counter (1.5), the 44.10 offsets load/consensus values, README/hex feed parsing, validated merge (required-key rejection without mutation, `LastRenderTime` alt/demote handling), `renderVisibleAt` / `pickRenderTime` and `FTransform` composition and the undo/redo stack (1.7) are covered there.
+Version **1.10**: `build\nightfall-tests.exe` prints `3870 checks, 0 failures`; `--preset` from the command line, the quick toggle keys / offsets age line (1.2), the auto-update helpers (release feed JSON, version compare, checksum line, 1.3), the ESP/radar/aim helpers (radar blip clamp, feet box, visibility filter, pixel accumulator, worker backoff + jitter, 1.4), the visibility heuristic + keybind conflict counter (1.5), the 44.10 offsets load/consensus values, README/hex feed parsing, validated merge (required-key rejection without mutation, `LastRenderTime` alt/demote handling), `renderVisibleAt` / `pickRenderTime` and `FTransform` composition and the undo/redo stack (1.7) are covered there.
 
 ## Detection notes
 

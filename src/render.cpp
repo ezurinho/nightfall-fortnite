@@ -705,6 +705,34 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
     else if (playerCount == 0) { matchLabel = "waiting for match"; matchColor = theme::mutedText; }
     else { matchLabel = std::to_string(playerCount) + (playerCount == 1 ? " player" : " players"); matchColor = theme::success; }
 
+    // 1.10: Simple / Advanced toggle (visible pill, remembered in offsets.json).
+    {
+        static float modeHover = 0.f;
+        const bool adv = gSet.advancedView.load();
+        const char* label = adv ? "Advanced" : "Simple";
+        const float pw = 78.f + 22.f;
+        const ImVec2 pmin(winPos.x + 232.f, winPos.y + 18.f);
+        const ImVec2 pmax(pmin.x + pw, pmin.y + 26.f);
+        ImGui::SetCursorScreenPos(pmin);
+        ImGui::InvisibleButton("##viewmode", ImVec2(pw, 26.f));
+        const bool hovered = ImGui::IsItemHovered();
+        if (ImGui::IsItemClicked()) {
+            gSet.advancedView = !adv;
+            if (!gSet.advancedView.load()) {
+                filterBuf[0] = '\0';
+                widgets::setFilter("");
+            }
+            setStatus(gSet.advancedView.load() ? "view: advanced" : "view: simple (saved)");
+        }
+        modeHover = widgets::animate(ImGui::GetID("##viewmode"), hovered ? 1.f : 0.f, 16.f);
+        draw->AddRectFilled(pmin, pmax, theme::col(theme::controlHover, 0.55f + 0.35f * modeHover), 13.f);
+        draw->AddRect(pmin, pmax, theme::col(theme::accentLine, 0.7f + 0.3f * modeHover), 13.f);
+        draw->AddCircleFilled(ImVec2(pmin.x + 13.f, pmin.y + 13.f), 3.5f,
+            theme::col(adv ? theme::accentBright : theme::accent), 12);
+        widgets::text(draw, theme::smallFont, 14.f, ImVec2(pmin.x + 24.f, pmin.y + 5.f),
+            theme::textColor, label);
+    }
+
     const std::string offShort = app::offsetsStatusShort();
     const ImVec4 offColor = offsetStatusColor();
     char fpsText[32]{};
@@ -816,6 +844,7 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
     ImGui::SetCursorScreenPos(ImVec2(winPos.x + sidebarW, contentY));
     ImGui::BeginChild("##content", ImVec2(winSize.x - sidebarW, bodyBottom - contentY), false, ImGuiWindowFlags_None);
     {
+        const bool advView = gSet.advancedView.load();
         ImDrawList* cdraw = ImGui::GetWindowDrawList();
         static const char* kPageTitles[] = { "Visuals", "Aimbot", "Radar", "Config", "Info" };
         static const char* kPageSubs[] = {
@@ -829,18 +858,18 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
         const float contentW = ImGui::GetContentRegionAvail().x;
         widgets::text(cdraw, theme::mediumFont, 21.f, ImVec2(headPos.x, headPos.y), theme::textColor, kPageTitles[page]);
         widgets::text(cdraw, theme::smallFont, 14.f, ImVec2(headPos.x, headPos.y + 27.f), theme::mutedText, kPageSubs[page]);
-        // Ctrl+F focuses the search box, Esc clears it (1.7).
-        ImGui::SetCursorScreenPos(ImVec2(headPos.x + contentW - 208.f, headPos.y + 3.f));
-        const bool focusSearch = keyDown(VK_CONTROL) && (GetAsyncKeyState('F') & 1) != 0;
-        if (focusSearch) ImGui::SetKeyboardFocusHere();
-        const bool edited = widgets::searchBox("##search", filterBuf, sizeof(filterBuf), 208.f);
-        if (ImGui::IsItemFocused() && keyDown(VK_ESCAPE)) {
-            filterBuf[0] = '\0';
-            widgets::setFilter("");
-            ImGui::SetKeyboardFocusHere(-1);
-        }
-        if (edited) widgets::setFilter(filterBuf);
-        {
+        // Ctrl+F focuses the search box, Esc clears it (1.7). Advanced view only.
+        if (advView) {
+            ImGui::SetCursorScreenPos(ImVec2(headPos.x + contentW - 208.f, headPos.y + 3.f));
+            const bool focusSearch = keyDown(VK_CONTROL) && (GetAsyncKeyState('F') & 1) != 0;
+            if (focusSearch) ImGui::SetKeyboardFocusHere();
+            const bool edited = widgets::searchBox("##search", filterBuf, sizeof(filterBuf), 208.f);
+            if (ImGui::IsItemFocused() && keyDown(VK_ESCAPE)) {
+                filterBuf[0] = '\0';
+                widgets::setFilter("");
+                ImGui::SetKeyboardFocusHere(-1);
+            }
+            if (edited) widgets::setFilter(filterBuf);
             const unsigned int hits = widgets::matchCount();
             if (widgets::filterActive() && hits > 0) {
                 char caption[48]{};
@@ -852,6 +881,9 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
         }
         ImGui::SetCursorScreenPos(ImVec2(headPos.x, headPos.y + 58.f));
 
+        const bool adv = gSet.advancedView.load();
+        // 1.10: Simple view hides the advanced-only rows. Advanced shows all.
+        const auto advOnly = [adv]() { return adv; };
         const auto toggle = [](const char* key, const char* label, std::atomic<bool>& target, const char* desc = nullptr) {
             bool value = target.load();
             if (widgets::toggleRow(key, label, &value, desc)) target = value;
@@ -875,11 +907,13 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
             }
             {
                 widgets::Card card("filters", "Visibility & filters", "Who is drawn and at what range");
-                toggle("visibleOnly", "Visible only (heuristic)", gSet.visibleOnly,
-                    "Skip players whose mesh was not rendered recently (Seconds vs LastRenderTime)");
                 toggle("team", "Team filter", gSet.teamCheck, "Hide players on your own team");
-                toggle("bots", "Show bots", gSet.showBots);
-                toggle("dbno", "Show knocked", gSet.showDbno);
+                if (advOnly()) {
+                    toggle("visibleOnly", "Visible only (heuristic)", gSet.visibleOnly,
+                        "Skip players whose mesh was not rendered recently (Seconds vs LastRenderTime)");
+                    toggle("bots", "Show bots", gSet.showBots);
+                    toggle("dbno", "Show knocked", gSet.showDbno);
+                }
                 float maxDistance = gSet.maxDistance.load();
                 if (widgets::sliderRow("maxdist", "Max distance", &maxDistance, 0.f, 1000.f, "%.0f m", "0 means no limit"))
                     gSet.maxDistance = maxDistance;
@@ -887,7 +921,7 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
         }
 
         if (page == 1) {
-            {
+            if (advOnly()) {
                 widgets::Card card("live", "Match", "Live snapshot from the read-only worker");
                 char worldHex[32]{}, pawnHex[32]{}, fps[24]{};
                 uintptr_t snapWorld = 0, snapPawn = 0;
@@ -908,8 +942,10 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
                     gSet.aimbot = aim;
                     if (!aim) gAimTarget = 0;
                 }
-                toggle("aimtoggle", "Aim toggle (latch)", gSet.aimToggle,
-                    "Press the aim key once to latch aim on, again to release");
+                if (advOnly()) {
+                    toggle("aimtoggle", "Aim toggle (latch)", gSet.aimToggle,
+                        "Press the aim key once to latch aim on, again to release");
+                }
                 toggle("fovcircle", "FOV circle", gSet.fovCircle, "Draw the aim radius around the crosshair");
             toggle("fovarrows", "FOV arrows", gSet.fovArrows,
                 "Arrows on the FOV circle pointing at off-screen players");
@@ -921,13 +957,15 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
                 int hitbox = gSet.aimHitbox.load();
                 if (hitbox < 0 || hitbox > 2) hitbox = 0;
                 if (widgets::comboRow("hitbox", "Hitbox", &hitbox, kHitboxes, 3)) gSet.aimHitbox = hitbox;
-                toggle("prediction", "Prediction", gSet.aimPrediction, "Lead targets that are moving");
-                float sticky = gSet.aimSticky.load();
-                if (widgets::sliderRow("sticky", "Sticky px", &sticky, 0.f, 400.f, "%.0f px",
-                        "Bonus distance to stay on the current target"))
-                    gSet.aimSticky = sticky;
+                if (advOnly()) {
+                    toggle("prediction", "Prediction", gSet.aimPrediction, "Lead targets that are moving");
+                    float sticky = gSet.aimSticky.load();
+                    if (widgets::sliderRow("sticky", "Sticky px", &sticky, 0.f, 400.f, "%.0f px",
+                            "Bonus distance to stay on the current target"))
+                        gSet.aimSticky = sticky;
+                }
             }
-            {
+            if (advOnly()) {
                 widgets::Card card("humanize", "Humanization", "Natural aim curve, jitter and reaction delay");
                 toggle("humanize", "Humanize aim", gSet.humanize, "Eased mouse curve + jitter + reaction delay");
                 float jitter = gSet.humanizeJitter.load();
@@ -944,7 +982,7 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
                         "Delay before aim starts on a new target"))
                     gSet.aimReactionMs = reaction;
             }
-            {
+            if (advOnly()) {
                 widgets::Card card("trigger", "Triggerbot", "Fires while a target is inside the trigger radius");
                 toggle("triggerbot", "Triggerbot", gSet.triggerbot, "Hold the trigger key while a target is in range");
                 toggle("trigAim", "Trigger only while aiming", gSet.triggerRequireAim,
@@ -969,9 +1007,11 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
         if (page == 2) {
             widgets::Card card("radar", "Radar", "Top-down blips rotated by your camera yaw");
             toggle("radar", "Radar", gSet.radar, "Show the radar in the bottom-left corner");
-            toggle("cone", "View cone", gSet.radarCone, "Shade the area your camera is looking at");
-            toggle("smart", "Smart radar", gSet.smartRadar,
-                "Dim blips for players outside the camera view so far/off-screen reads differently");
+            if (advOnly()) {
+                toggle("cone", "View cone", gSet.radarCone, "Shade the area your camera is looking at");
+                toggle("smart", "Smart radar", gSet.smartRadar,
+                    "Dim blips for players outside the camera view so far/off-screen reads differently");
+            }
             float size = gSet.radarSize.load();
             if (widgets::sliderRow("rsize", "Size", &size, 80.f, 360.f, "%.0f px")) gSet.radarSize = size;
             float range = gSet.radarRange.load();
@@ -980,7 +1020,7 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
         }
 
         if (page == 3) {
-            {
+            if (advView) {
                 widgets::Card card("keys", "Key binds", "Click a pill, then press the new key (Esc cancels)");
                 keybindRow("menu", "Menu key", 0, gSet.menuKey);
                 keybindRow("aim", "Aim key", 1, gSet.aimKey);
@@ -995,7 +1035,7 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
                     noteLine(("key conflict: " + std::to_string(conflicts) + " shared binding(s)").c_str(), theme::warning);
                 noteLine("Panic hides the overlay and stops aim. Toggle keys flip ESP / aimbot without the menu.");
             }
-            {
+            if (advView) {
                 widgets::Card card("offsets", "Offsets", "Public dump merged from itsunderscores/Fortnite-Offsets");
                 WIN32_FILE_ATTRIBUTE_DATA info{};
                 const std::string offsetsPath = configPath.empty() ? std::string("offsets.json") : configPath;
@@ -1035,7 +1075,14 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
                 if (widgets::actionButton("Update offsets now", false, 190.f, 32.f))
                     setStatus(app::updateOffsets(configPath) ? "offsets updated - restart to apply" : "offset update failed");
             }
-            {
+            if (!advView) {
+                widgets::Card card("settings", "Settings", "Stored in offsets.json next to the exe");
+                if (widgets::actionButton("Save settings", true, 150.f, 32.f))
+                    setStatus(app::saveSettings(configPath) ? "settings saved" : "save failed");
+                noteLine("Switch to Advanced (top bar) to edit key binds, offsets and runtime info.");
+                noteLine(configPath.c_str());
+            }
+            if (advView) {
                 widgets::Card card("settings", "Settings", "Stored in offsets.json next to the exe");
                 if (widgets::actionButton("Save settings", true, 150.f, 32.f))
                     setStatus(app::saveSettings(configPath) ? "settings saved" : "save failed");
@@ -1053,7 +1100,15 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
             }
         }
 
-        if (page == 4) {
+        if (page == 4 && !advView) {
+            const std::string aboutSub = std::string("nightfall ") + app::versionString() + " - read-only external overlay";
+            widgets::Card card("about", "About", aboutSub.c_str());
+            infoRow("Version", app::versionString());
+            infoRow("Offsets", app::offsetsStatusText());
+            infoRow("View", "Simple (toggle Advanced in the top bar)");
+            if (widgets::actionButton("Quit nightfall", false, 160.f, 32.f)) quit = true;
+        }
+        if (page == 4 && advView) {
             std::string players;
             bool cameraOk = false;
             {
@@ -1083,7 +1138,8 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
                 infoRow("Frame rate", fps);
             }
             {
-                widgets::Card card("about", "About", "nightfall 1.7 - read-only external overlay");
+                const std::string aboutSub = std::string("nightfall ") + app::versionString() + " - read-only external overlay";
+                widgets::Card card("about", "About", aboutSub.c_str());
                 infoRow("Version", app::versionString());
                 infoRow("Offsets", app::offsetsStatusText());
                 infoRow("Config", configPath);

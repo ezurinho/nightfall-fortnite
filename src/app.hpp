@@ -70,6 +70,11 @@ struct Settings {
     // 1.7: check the public offsets dump in the background at startup and pull
     // it automatically when Fortnite patched (never writes when already current).
     std::atomic<bool> autoUpdateOffsets{ true };
+    // 1.10: Simple / Advanced menu. Simple (default) keeps the essential
+    // visuals, aim, radar and preset controls; Advanced shows the full set,
+    // key binds, offsets editor, runtime info and search box. Persisted in
+    // offsets.json as ui.advanced.
+    std::atomic<bool> advancedView{ false };
 };
 
 // 1.7: serializes read-modify-write access to offsets.json between the overlay
