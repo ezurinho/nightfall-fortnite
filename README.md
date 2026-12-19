@@ -38,6 +38,9 @@ Offsets                 offsets.json, hot-editable, one-command update from a pu
 - **Offsets age line (1.2)** — the Config tab shows `offsets <build> · updated N days ago` (or `updated today` / `age unknown`) read from the loaded offsets.json mtime and build string, so it is obvious when Fortnite patched and `--update-offsets` should be run.
 - **Offsets updater** — `nightfall --update-offsets` downloads the current public
   `itsunderscores/Fortnite-Offsets` dump and merges the engine / player / aim keys.
+- **Config tab caching + reset keys (1.6)** — the offsets age line no longer re-opens and parses
+  `offsets.json` every frame (cached by mtime, refreshed at most once a second), and a **Reset keys**
+  button restores the default binds (INSERT menu/ESP, MOUSE2 aim, MOUSE5 trigger, END panic, DELETE aimbot).
 - **Visible only heuristic (1.5)** — optional render-time visibility check (public 44.x method:
   `lastRender + 0.06 >= lastSubmit` on the mesh, `renderVisible` in `src/espmodel.hpp`). Off until
   `player.MeshLastSubmit` / `player.MeshLastRender` are set in `offsets.json` (both default `0x0` in
@@ -200,7 +203,7 @@ tests.bat          :: projection, name decrypt, JSON hex, offsets loading, human
 
 `cmake -B build -A x64 && cmake --build build --config Release` works too.
 
-Version **1.5**: `build\nightfall-tests.exe` prints `3735 checks, 0 failures`; `--preset` from the command line, the quick toggle keys / offsets age line (1.2), the auto-update helpers (release feed JSON, version compare, checksum line, 1.3), the ESP/radar/aim helpers (radar blip clamp, feet box, visibility filter, pixel accumulator, worker backoff + jitter, 1.4) and the visibility heuristic + keybind conflict counter (1.5) are covered there.
+Version **1.6**: `build\nightfall-tests.exe` prints `3735 checks, 0 failures`; `--preset` from the command line, the quick toggle keys / offsets age line (1.2), the auto-update helpers (release feed JSON, version compare, checksum line, 1.3), the ESP/radar/aim helpers (radar blip clamp, feet box, visibility filter, pixel accumulator, worker backoff + jitter, 1.4) and the visibility heuristic + keybind conflict counter (1.5) are covered there.
 
 ## Detection notes
 
