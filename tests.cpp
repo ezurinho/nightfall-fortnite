@@ -279,6 +279,18 @@ static void testPresets()
     CHECK(std::string(app::presetName(9)) == "Custom");
 }
 
+
+static void testOffsetsAgeAndToggles()
+{
+    using namespace app;
+    CHECK(offsetsAgeText(0, 1000, "Build 1") == "offsets Build 1 \u00b7 age unknown");
+    CHECK(offsetsAgeText(1000, 1000, "") == "offsets unknown build \u00b7 updated today");
+    CHECK(offsetsAgeText(1000, 1000 + 3 * 86400, "B") == "offsets B \u00b7 updated 3 days ago");
+    CHECK(offsetsAgeText(1000, 1000 + 86400, "B") == "offsets B \u00b7 updated 1 day ago");
+    CHECK(offsetsAgeText(5000, 1000, "B") == "offsets B \u00b7 updated today");
+    CHECK(nextToggleState(0) == 1 && nextToggleState(1) == 0);
+}
+
 int main()
 {
     testRotation();
@@ -289,6 +301,7 @@ int main()
     testHumanize();
     testPresets();
 
+    testOffsetsAgeAndToggles();
     std::printf("\n%d checks, %d failures\n", gChecks, gFailures);
     return gFailures == 0 ? 0 : 1;
 }

@@ -6,6 +6,8 @@
 #include <windows.h>
 
 #include <cmath>
+#include <ctime>
+#include <fstream>
 #include <cstdio>
 
 namespace app {
@@ -98,6 +100,8 @@ void pollKeyCapture()
                 else if (state.slot == 1) gSet.aimKey = vk;
                 else if (state.slot == 2) gSet.triggerKey = vk;
                 else if (state.slot == 3) gSet.panicKey = vk;
+                else if (state.slot == 4) gSet.espToggleKey = vk;
+                else if (state.slot == 5) gSet.aimBotToggleKey = vk;
             }
             state.slot = -1;
         }
@@ -518,7 +522,38 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
             rebindRow("Aim key", 1, gSet.aimKey);
             rebindRow("Trigger key", 2, gSet.triggerKey);
             rebindRow("Panic key", 3, gSet.panicKey);
+            rebindRow("ESP toggle key", 4, gSet.espToggleKey);
+            rebindRow("Aimbot toggle key", 5, gSet.aimBotToggleKey);
             ImGui::TextDisabled("Panic hides the overlay and stops aim. Press it again to restore.");
+            ImGui::TextDisabled("ESP and Aimbot toggle keys flip those switches without the menu.");
+            {
+                WIN32_FILE_ATTRIBUTE_DATA info{};
+                const std::string offsetsPath = configPath.empty() ? std::string("offsets.json") : configPath;
+                const std::wstring widePath = widen(offsetsPath);
+                long long mtime = 0;
+                if (GetFileAttributesExW(widePath.c_str(), GetFileExInfoStandard, &info)) {
+                    const ULARGE_INTEGER created{}, unused{};
+                    (void)created; (void)unused;
+                    const ULARGE_INTEGER stamp{ { info.ftLastWriteTime.dwLowDateTime, info.ftLastWriteTime.dwHighDateTime } };
+                    mtime = static_cast<long long>((stamp.QuadPart - 116444736000000000ULL) / 10000000ULL);
+                }
+                std::string build = "fortnite";
+                std::ifstream offsetsFile(offsetsPath);
+                if (offsetsFile) {
+                    std::string line;
+                    while (std::getline(offsetsFile, line)) {
+                        const size_t key = line.find("\"build\"");
+                        if (key == std::string::npos) continue;
+                        const size_t first = line.find('"', key + 7);
+                        const size_t second = first == std::string::npos ? std::string::npos : line.find('"', first + 1);
+                        if (first != std::string::npos && second != std::string::npos)
+                            build = line.substr(first + 1, second - first - 1);
+                        break;
+                    }
+                }
+                const long long now = static_cast<long long>(std::time(nullptr));
+                ImGui::TextDisabled("%s", app::offsetsAgeText(mtime, now, build).c_str());
+            }
             ImGui::Separator();
             if (ImGui::Button("Save settings", ImVec2(150.f, 0.f)))
                 status = app::saveSettings(configPath) ? "settings saved" : "save failed";
