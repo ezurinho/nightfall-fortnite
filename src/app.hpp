@@ -131,6 +131,8 @@ bool keyDown(int vk);
 
 void loadSettings(const nlohmann::json& j);
 bool saveSettings(const std::string& path);
+// 1.12: portable settings bundle (JSON): version, preset name, every setting.
+std::string exportProfileJson();
 void setNameFilter(const std::string& text); // 1.11
 void applyPreset(int preset);
 int detectPreset();
@@ -169,6 +171,7 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
 // ---- modes -----------------------------------------------------------------
 
 void printState(const State& state);
+std::string stateJson(const State& state, const std::string& offsetsBuild);
 bool updateOffsets(const std::string& configPath);
 int checkOffsets(const std::string& configPath); // 0 current, 2 update available, 1 failed
 void autoRefreshOffsets(std::string configPath); // background startup check, safe to run in a thread

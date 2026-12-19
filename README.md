@@ -12,6 +12,19 @@ Overlay                 D3D11 -> DIB -> UpdateLayeredWindow, WS_EX_LAYERED | WS_
 Offsets                 offsets.json, hot-editable, one-command update from a public dump
 ```
 
+## Portable profiles, state JSON, verified updates (1.12)
+
+- `nightfall --export-profile FILE`: writes a portable JSON bundle (`version`,
+  `preset`, full `settings` object) for sharing or backup.
+- `nightfall --info`: same read/capture pipeline as `--verify`, printed as JSON
+  (`version`, `offsets_build`, `list_ok`, `players[]` with name/team/distance/flags/spectators,
+  `loot`, `camera_ok`) - no pointers, safe for scripts.
+- `nightfall --verify-update`: runs the update path (check + download + SHA256 verify)
+  and writes nothing. The GitHub asset parser now skips nested `uploader` objects, so
+  `--update-check` / `--update` / `--verify-update` actually see `nightfall.exe`,
+  `offsets.json` and `SHA256SUMS.txt` (same fix as spectre 1.15).
+- Tests: 3922 checks, 0 failures.
+
 ## Loot ESP, spectators, filters (1.11)
 
 - **Loot ESP** (`loot_esp`, Visuals -> Loot ESP, off by default): walks the world
@@ -29,7 +42,7 @@ Offsets                 offsets.json, hot-editable, one-command update from a pu
   instead of the per-team palette.
 - All helpers are pure (`passesDistanceFilter`, `passesNameFilter`, `rarityColor`,
   `lootShortName`, `teamColorRgb`, `spectatorBadge` in `src/espmodel.hpp`) and covered by
-  tests: 3893 checks, 0 failures.
+  tests: 3922 checks, 0 failures.
 
 ## Simple / Advanced view (1.10)
 
@@ -295,7 +308,7 @@ tests.bat          :: projection, name decrypt, JSON hex, offsets loading, human
 
 `cmake -B build -A x64 && cmake --build build --config Release` works too.
 
-Version **1.11**: `build\nightfall-tests.exe` prints `3893 checks, 0 failures`; `--preset` from the command line, the quick toggle keys / offsets age line (1.2), the auto-update helpers (release feed JSON, version compare, checksum line, 1.3), the ESP/radar/aim helpers (radar blip clamp, feet box, visibility filter, pixel accumulator, worker backoff + jitter, 1.4), the visibility heuristic + keybind conflict counter (1.5), the 44.10 offsets load/consensus values, README/hex feed parsing, validated merge (required-key rejection without mutation, `LastRenderTime` alt/demote handling), `renderVisibleAt` / `pickRenderTime` and `FTransform` composition and the undo/redo stack (1.7) are covered there.
+Version **1.12**: `build\nightfall-tests.exe` prints `3922 checks, 0 failures`; `--preset` from the command line, the quick toggle keys / offsets age line (1.2), the auto-update helpers (release feed JSON, version compare, checksum line, 1.3), the ESP/radar/aim helpers (radar blip clamp, feet box, visibility filter, pixel accumulator, worker backoff + jitter, 1.4), the visibility heuristic + keybind conflict counter (1.5), the 44.10 offsets load/consensus values, README/hex feed parsing, validated merge (required-key rejection without mutation, `LastRenderTime` alt/demote handling), `renderVisibleAt` / `pickRenderTime` and `FTransform` composition and the undo/redo stack (1.7) are covered there.
 
 ## Detection notes
 

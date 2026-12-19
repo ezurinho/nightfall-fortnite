@@ -31,6 +31,8 @@ std::string checksumFor(const std::string& sumsText, const std::string& assetNam
 
 UpdateInfo checkForUpdate();
 bool applyUpdate(const UpdateInfo& info, std::string& message);
+// 1.12: dry run of the update path: check + download + SHA256 verify, writes nothing.
+bool verifyUpdate(const UpdateInfo& info, std::string& message);
 
 // 1.7: shared HTTPS text fetch (WinHTTP) used by the offsets freshness pipeline
 // as well as the updater. Returns false with a short error on any failure.

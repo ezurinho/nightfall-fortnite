@@ -1,4 +1,5 @@
 #include "app.hpp"
+#include "selfupdate.hpp"
 #include <cctype>
 
 #include <windows.h>
@@ -295,6 +296,65 @@ bool saveSettings(const std::string& path)
         MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) != 0;
 }
 
+
+std::string stateJson(const State& state, const std::string& offsetsBuild)
+{
+    nlohmann::json j;
+    j["version"] = versionString();
+    j["offsets_build"] = offsetsBuild;
+    j["list_ok"] = state.listOk;
+    j["players"] = nlohmann::json::array();
+    for (const auto& p : state.players) {
+        nlohmann::json pj;
+        pj["name"] = p.name;
+        pj["team"] = p.team;
+        pj["distance"] = p.distance;
+        pj["self"] = p.self;
+        pj["bot"] = p.bot;
+        pj["dbno"] = p.dbno;
+        pj["visible"] = p.visible;
+        pj["spectators"] = p.spectators;
+        j["players"].push_back(pj);
+    }
+    j["loot"] = state.loot.size();
+    j["camera_ok"] = state.camera.valid;
+    return j.dump(2) + "\n";
+}
+
+std::string exportProfileJson()
+{
+    nlohmann::json j;
+    j["version"] = versionString();
+    j["preset"] = presetName(detectPreset());
+    j["settings"] = {
+        { "menu_key", gSet.menuKey.load() }, { "aim_key", gSet.aimKey.load() }, { "trigger_key", gSet.triggerKey.load() },
+        { "esp_enabled", gSet.esp.load() }, { "box", gSet.box.load() }, { "box_style", gSet.boxStyle.load() },
+        { "badges", gSet.badges.load() }, { "visible_only", gSet.visibleOnly.load() },
+        { "snaplines", gSet.snaplines.load() }, { "names", gSet.names.load() },
+        { "distance", gSet.distance.load() }, { "skeleton", gSet.skeleton.load() },
+        { "team_check", gSet.teamCheck.load() }, { "show_bots", gSet.showBots.load() },
+        { "show_dbno", gSet.showDbno.load() }, { "aimbot", gSet.aimbot.load() },
+        { "triggerbot", gSet.triggerbot.load() }, { "aim_fov", gSet.aimFov.load() },
+        { "aim_smooth", gSet.aimSmooth.load() }, { "max_distance", gSet.maxDistance.load() },
+        { "trigger_radius", gSet.triggerRadius.load() }, { "trigger_delay_ms", gSet.triggerDelay.load() },
+        { "radar", gSet.radar.load() }, { "radar_cone", gSet.radarCone.load() },
+        { "smart_radar", gSet.smartRadar.load() }, { "radar_size", gSet.radarSize.load() },
+        { "radar_range", gSet.radarRange.load() }, { "fov_circle", gSet.fovCircle.load() },
+        { "fov_arrows", gSet.fovArrows.load() }, { "hud", gSet.hud.load() },
+        { "humanize", gSet.humanize.load() }, { "humanize_jitter", gSet.humanizeJitter.load() },
+        { "humanize_curve", gSet.humanizeCurve.load() }, { "aim_reaction_ms", gSet.aimReactionMs.load() },
+        { "aim_hitbox", gSet.aimHitbox.load() }, { "aim_prediction", gSet.aimPrediction.load() },
+        { "aim_sticky", gSet.aimSticky.load() }, { "trigger_humanize", gSet.triggerHumanize.load() },
+        { "trigger_hold_ms", gSet.triggerHoldMs.load() }, { "panic_key", gSet.panicKey.load() },
+        { "aim_toggle", gSet.aimToggle.load() }, { "trigger_require_aim", gSet.triggerRequireAim.load() },
+        { "head_dot", gSet.headDot.load() }, { "esp_toggle_key", gSet.espToggleKey.load() },
+        { "aim_toggle_key", gSet.aimBotToggleKey.load() }, { "auto_update_offsets", gSet.autoUpdateOffsets.load() },
+        { "spectators", gSet.spectators.load() }, { "loot_esp", gSet.lootEsp.load() },
+        { "min_distance", gSet.minDistance.load() }, { "team_colors", gSet.teamColors.load() },
+        { "name_filter", std::string(gSet.nameFilter[0].load() == 0 ? "" : nameFilterString()) }
+    };
+    return j.dump(2) + "\n";
+}
 
 std::string offsetsAgeText(long long mtimeSeconds, long long nowSeconds, const std::string& build)
 {

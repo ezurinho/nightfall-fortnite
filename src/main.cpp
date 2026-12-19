@@ -25,6 +25,9 @@ struct Flags {
     bool capturable = false;
     bool solid = false;
     bool noConsole = false;
+    bool info = false;
+    bool verifyUpdate = false;
+    std::string exportProfile;
     std::string preset; // --preset NAME: apply, save to offsets.json and exit
 };
 
@@ -42,6 +45,12 @@ bool parseFlags(int argc, char** argv, Flags& flags)
         else if (std::strcmp(argv[i], "--capturable") == 0) flags.capturable = true;
         else if (std::strcmp(argv[i], "--solid") == 0) flags.solid = true;
         else if (std::strcmp(argv[i], "--no-console") == 0) flags.noConsole = true;
+        else if (std::strcmp(argv[i], "--info") == 0) flags.info = true;
+        else if (std::strcmp(argv[i], "--verify-update") == 0) flags.verifyUpdate = true;
+        else if (std::strcmp(argv[i], "--export-profile") == 0) {
+            if (i + 1 >= argc) { std::printf("[flags] --export-profile needs a file path\n"); return false; }
+            flags.exportProfile = argv[++i];
+        }
         else if (std::strcmp(argv[i], "--preset") == 0) {
             if (i + 1 >= argc) { std::printf("[flags] --preset needs a name (legit, legit+, semi-rage, rage)\n"); return false; }
             flags.preset = argv[++i];
@@ -170,6 +179,35 @@ int main(int argc, char** argv)
     if (flags.checkOffsets) return app::checkOffsets(configPath);
     if (flags.updateCheck) return app::runUpdateCheck() ? 0 : 1;
     if (flags.update) return app::runUpdate() ? 0 : 1;
+    if (flags.verifyUpdate) {
+        const app::UpdateInfo info = app::checkForUpdate();
+        std::string message;
+        const bool ok = app::verifyUpdate(info, message);
+        std::printf("[verify-update] %s\n", message.c_str());
+        return ok ? 0 : 1;
+    }
+    if (!flags.exportProfile.empty()) {
+        const nlohmann::json config = nlohmann::json::object();
+        (void)config;
+        nlohmann::json cfg;
+        if (loadConfig(configPath, cfg)) app::loadSettings(cfg);
+        HANDLE file = CreateFileW(app::widen(flags.exportProfile).c_str(), GENERIC_WRITE, 0, nullptr,
+            CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+        if (file == INVALID_HANDLE_VALUE) {
+            std::printf("[profile] cannot write %s\n", flags.exportProfile.c_str());
+            return 1;
+        }
+        const std::string text = app::exportProfileJson();
+        DWORD written = 0;
+        const BOOL wrote = WriteFile(file, text.data(), static_cast<DWORD>(text.size()), &written, nullptr);
+        CloseHandle(file);
+        if (!wrote || written != text.size()) {
+            std::printf("[profile] write failed\n");
+            return 1;
+        }
+        std::printf("[profile] exported to %s\n", flags.exportProfile.c_str());
+        return 0;
+    }
 
     nf::Offsets offsets;
     std::string error;
@@ -218,11 +256,12 @@ int main(int argc, char** argv)
         static_cast<unsigned long long>(game.world()),
         static_cast<unsigned long long>(game.localPawn()));
 
-    if (flags.verify || flags.dump) {
+    if (flags.verify || flags.dump || flags.info) {
         app::gScreenWidth = 1920;
         app::gScreenHeight = 1080;
         const app::State state = app::readState(game);
-        app::printState(state);
+        if (flags.info) std::printf("%s", app::stateJson(state, offsets.build).c_str());
+        else app::printState(state);
         return state.listOk && !state.players.empty() ? 0 : 3;
     }
 
