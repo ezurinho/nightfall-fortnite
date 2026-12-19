@@ -69,6 +69,7 @@ int main(int argc, char** argv)
         try { in >> cfg; } catch (const std::exception&) {}
     }
     app::loadSettings(cfg);
+    app::gSet.onboardingDone = true; // 1.20: wizard is opt-in for previews (NF_PREVIEW_WIZARD)
     app::setOffsetsStatus("offsets up to date (" + offsets.build + ")");
     app::gMenuPageOverride = -1;
 
@@ -352,6 +353,50 @@ int main(int argc, char** argv)
             std::printf("[preview] %s %s\n", path.c_str(), writeBmp(path, pixels, canvasW, canvasH) ? "ok" : "failed");
         }
         app::gSet.themeId = savedTheme;
+    }
+
+    // 1.20: optional setup wizard frame (NF_PREVIEW_WIZARD=1): Visuals page with
+    // the first-run wizard overlay on top (onboardingDone=false).
+    if (std::getenv("NF_PREVIEW_WIZARD")) {
+        app::gSet.onboardingDone = false;
+        app::gMenuPageOverride = 0;
+        for (int frame = 0; frame < 3; ++frame) {
+            ImGui_ImplDX11_NewFrame();
+            ImGuiIO& io = ImGui::GetIO();
+            io.DisplaySize = ImVec2(static_cast<float>(canvasW), static_cast<float>(canvasH));
+            io.DeltaTime = 1.f / 60.f;
+            io.MousePos = ImVec2(-FLT_MAX, -FLT_MAX);
+            ImGui::NewFrame();
+            ImGui::SetNextWindowPos(ImVec2(150.f, 40.f), ImGuiCond_Always);
+            ImGui::SetNextWindowSize(ImVec2(780.f, 680.f), ImGuiCond_Always);
+            bool quit = false;
+            app::drawMenu(game, "offsets.json", true, quit);
+            ImGui::Render();
+            context->OMSetRenderTargets(1, &rtv, nullptr);
+            const float clear[4] = { 0.062f, 0.068f, 0.078f, 1.f };
+            context->ClearRenderTargetView(rtv, clear);
+            D3D11_VIEWPORT vp{};
+            vp.Width = static_cast<float>(canvasW);
+            vp.Height = static_cast<float>(canvasH);
+            vp.MaxDepth = 1.f;
+            context->RSSetViewports(1, &vp);
+            ImGui_ImplDX11_RenderDrawData(ImGui::GetDrawData());
+        }
+        context->CopyResource(staging, target);
+        D3D11_MAPPED_SUBRESOURCE mapped{};
+        if (SUCCEEDED(context->Map(staging, 0, D3D11_MAP_READ, 0, &mapped))) {
+            const size_t rowBytes = static_cast<size_t>(canvasW) * 4u;
+            for (int y = 0; y < canvasH; ++y) {
+                std::memcpy(pixels.data() + static_cast<size_t>(y) * rowBytes,
+                    static_cast<const uint8_t*>(mapped.pData) + static_cast<size_t>(y) * mapped.RowPitch,
+                    rowBytes);
+            }
+            context->Unmap(staging, 0);
+        }
+        const std::string path = prefix + "-wizard.bmp";
+        std::printf("[preview] %s %s\n", path.c_str(), writeBmp(path, pixels, canvasW, canvasH) ? "ok" : "failed");
+        app::gSet.onboardingDone = true;
+        app::gMenuPageOverride = -1;
     }
 
     ImGui_ImplDX11_Shutdown();

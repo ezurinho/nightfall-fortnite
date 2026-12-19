@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <string>
 
 namespace nf {
 
@@ -430,6 +431,28 @@ inline bool radarPulseActive(float t, int periodMs = 1200)
     double phase = std::fmod(static_cast<double>(t) * 1000.0, period);
     if (phase < 0.0) phase += period;
     return phase < period * 0.35;
+}
+
+// 1.20: first-run setup wizard step navigation (pure, covered by tests).
+// Moves the current step by delta and clamps to [0, count - 1]; count <= 0 -> 0.
+inline int wizardNextStep(int step, int delta, int count)
+{
+    if (count <= 0) return 0;
+    int next = step + delta;
+    if (next < 0) next = 0;
+    if (next > count - 1) next = count - 1;
+    return next;
+}
+
+// 1.20: title shown above each wizard step (0..2). Out-of-range returns empty.
+inline std::string wizardStepTitle(int step)
+{
+    switch (step) {
+    case 0: return "Pick a playstyle";
+    case 1: return "Choose what to see";
+    case 2: return "Offsets & safety";
+    default: return "";
+    }
 }
 
 } // namespace nf

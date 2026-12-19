@@ -485,7 +485,7 @@ static void testOffsetsFeed()
 static void testSelfUpdate()
 {
     using namespace app;
-    CHECK(std::string(versionString()) == "1.19");
+    CHECK(std::string(versionString()) == "1.22");
     // 1.10: Simple / Advanced view defaults to Simple and round-trips through config.
     CHECK(app::gSet.advancedView.load() == false);
     // 1.16: null bullet fallback helper + null_aim_fallback persistence.
@@ -508,6 +508,46 @@ static void testSelfUpdate()
         CHECK(app::importProfileJsonText(bundle, error));
         CHECK(app::gSet.nullAimFallback.load() == false);
         app::gSet.nullAimFallback = true;
+    }
+    // 1.20: first-run setup wizard helpers, onboarding_done persistence and undo capture.
+    {
+        CHECK(app::gSet.onboardingDone.load() == false);
+        CHECK(nf::wizardNextStep(0, 1, 3) == 1);
+        CHECK(nf::wizardNextStep(1, 1, 3) == 2);
+        CHECK(nf::wizardNextStep(2, 1, 3) == 2); // upper clamp
+        CHECK(nf::wizardNextStep(0, -1, 3) == 0); // lower clamp
+        CHECK(nf::wizardNextStep(2, -1, 3) == 1);
+        CHECK(nf::wizardNextStep(1, 5, 3) == 2);
+        CHECK(nf::wizardNextStep(1, -5, 3) == 0);
+        CHECK(nf::wizardNextStep(2, 1, 0) == 0); // empty range
+        CHECK(std::string(nf::wizardStepTitle(0)) == "Pick a playstyle");
+        CHECK(std::string(nf::wizardStepTitle(1)) == "Choose what to see");
+        CHECK(std::string(nf::wizardStepTitle(2)) == "Offsets & safety");
+        CHECK(nf::wizardStepTitle(-1).empty());
+        CHECK(nf::wizardStepTitle(3).empty());
+        app::gSet.onboardingDone = true;
+        const std::string bundle = app::exportProfileJson();
+        app::gSet.onboardingDone = false;
+        std::string error;
+        CHECK(app::importProfileJsonText(bundle, error));
+        CHECK(app::gSet.onboardingDone.load() == true);
+        const nlohmann::json prof = nlohmann::json::parse(bundle);
+        CHECK(prof["settings"].contains("onboarding_done"));
+        CHECK(prof["settings"]["onboarding_done"] == true);
+        // Undo capture: flipping the flag changes the settings snapshot, so the
+        // undo stack records the change and steps back to the previous state.
+        app::gSet.onboardingDone = false;
+        const std::string before = app::exportProfileJson();
+        app::gSet.onboardingDone = true;
+        const std::string after = app::exportProfileJson();
+        CHECK(before != after);
+        undo::Stack onboardUndo;
+        onboardUndo.reset(before);
+        onboardUndo.commit(after);
+        CHECK(onboardUndo.undoStates.size() == 1);
+        std::string cur = after;
+        CHECK(onboardUndo.step(cur, false) && cur == before);
+        app::gSet.onboardingDone = false;
     }
     // 1.18: theme registry pure helpers + theme_id persistence.
     {
@@ -675,7 +715,7 @@ static void testSelfUpdate()
         bool parsed = true;
         try { profile = nlohmann::json::parse(profileText); } catch (...) { parsed = false; }
         CHECK(parsed);
-        CHECK(profile.contains("version") && profile["version"] == "1.19");
+        CHECK(profile.contains("version") && profile["version"] == "1.22");
         CHECK(profile.contains("preset"));
         CHECK(profile.contains("settings") && profile["settings"].is_object());
         CHECK(profile["settings"].contains("aim_fov"));
@@ -685,6 +725,7 @@ static void testSelfUpdate()
         CHECK(profile["settings"].contains("zero_decrypt"));
         CHECK(profile["settings"].contains("null_aim_fallback"));
         CHECK(profile["settings"].contains("radar_pulse"));
+        CHECK(profile["settings"].contains("onboarding_done"));
         app::State emptyState;
         const std::string infoJson = app::stateJson(emptyState, "Fortnite+Release-44.10");
         nlohmann::json infoJ;

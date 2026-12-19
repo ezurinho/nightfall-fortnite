@@ -223,7 +223,7 @@ const char* const kUndoFields[] = {
     "aimFov", "aimSmooth", "maxDistance", "triggerRadius", "radarSize", "radarRange",
     "humanizeJitter", "triggerDelay", "boxStyle", "humanizeCurve", "aimReactionMs", "aimHitbox",
     "triggerHoldMs", "autoUpdateOffsets", "spectators", "lootEsp", "minDistance", "teamColors", "rgbAccent", "targetHud",
-    "zeroDecrypt", "nullAimFallback", "themeId", "radarPulse"
+    "zeroDecrypt", "nullAimFallback", "themeId", "radarPulse", "onboardingDone"
 };
 
 std::string snapshotState()
@@ -257,6 +257,7 @@ std::string snapshotState()
     j["nullAimFallback"] = gSet.nullAimFallback.load();
     j["themeId"] = gSet.themeId.load();
     j["radarPulse"] = gSet.radarPulse.load();
+    j["onboardingDone"] = gSet.onboardingDone.load();
     return j.dump();
 }
 
@@ -292,6 +293,7 @@ void applySnapshotState(const std::string& state)
     flag("nullAimFallback", gSet.nullAimFallback);
     num("themeId", gSet.themeId);
     flag("radarPulse", gSet.radarPulse);
+    flag("onboardingDone", gSet.onboardingDone);
     flt("minDistance", gSet.minDistance);
     flt("aimFov", gSet.aimFov); flt("aimSmooth", gSet.aimSmooth); flt("maxDistance", gSet.maxDistance);
     flt("triggerRadius", gSet.triggerRadius); flt("radarSize", gSet.radarSize); flt("radarRange", gSet.radarRange);
@@ -797,6 +799,8 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
     const int forced = gMenuPageOverride.load();
     if (forced >= 0 && forced < 5) page = forced;
     static int lastPage = -1;
+    static int wizardStep = 0;
+    static bool wizardWasActive = false;
     static float pillY = -1.f;
     static float pageAlpha = 1.f;
     const bool pageChanged = page != lastPage;
@@ -1328,6 +1332,10 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
             infoRow("Offsets", app::offsetsStatusText());
             infoRow("View", "Simple (toggle Advanced in the top bar)");
             if (widgets::actionButton("Quit nightfall", false, 160.f, 32.f)) quit = true;
+            if (widgets::actionButton("Replay setup", false, 150.f, 32.f)) {
+                gSet.onboardingDone = false;
+                setStatus("setup wizard reopened");
+            }
             const app::UpdateCheckView up = app::updateCheckView();
             if (!up.checked) {
                 noteLine("Checking for updates...");
@@ -1386,6 +1394,10 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
                 infoRow("Offsets", app::offsetsStatusText());
                 infoRow("Config", configPath);
                 if (widgets::actionButton("Quit nightfall", false, 160.f, 32.f)) quit = true;
+                if (widgets::actionButton("Replay setup", false, 150.f, 32.f)) {
+                    gSet.onboardingDone = false;
+                    setStatus("setup wizard reopened");
+                }
             }
             {
                 const app::UpdateCheckView up = app::updateCheckView();
@@ -1476,6 +1488,189 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
     }
 
     ImGui::End();
+
+    // 1.20: first-run quick setup wizard overlay. Drawn in its own window after
+    // the menu so it sits on top and captures the mouse, but positioned and
+    // sized to the nightfall window bounds with a dim rect over the page and an
+    // InvisibleButton covering the whole overlay to block clicks underneath.
+    const bool wizardActive = !gSet.onboardingDone.load() && !widgets::filterActive();
+    if (!wizardActive) {
+        wizardWasActive = false;
+    } else {
+        if (!wizardWasActive) { wizardStep = 0; wizardWasActive = true; }
+        wizardStep = nf::wizardNextStep(wizardStep, 0, 3);
+        ImGui::SetNextWindowPos(winPos, ImGuiCond_Always);
+        ImGui::SetNextWindowSize(winSize, ImGuiCond_Always);
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.f, 0.f));
+        ImGui::Begin("##wizardOverlay", nullptr, ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize
+            | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse
+            | ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoBackground);
+        ImDrawList* odraw = ImGui::GetWindowDrawList();
+        odraw->AddRectFilled(winPos, ImVec2(winPos.x + winSize.x, winPos.y + winSize.y),
+            IM_COL32(4, 5, 8, 155), 16.f);
+        ImGui::SetCursorScreenPos(winPos);
+        ImGui::InvisibleButton("##wizardBlock", winSize);
+
+        const float cardW = 500.f, cardH = 436.f;
+        const ImVec2 cardPos(winPos.x + (winSize.x - cardW) * 0.5f, winPos.y + (winSize.y - cardH) * 0.5f);
+        const ImVec2 cardMax(cardPos.x + cardW, cardPos.y + cardH);
+        odraw->AddRectFilled(ImVec2(cardPos.x + 5.f, cardPos.y + 9.f), ImVec2(cardMax.x + 5.f, cardMax.y + 9.f),
+            IM_COL32(0, 0, 0, 90), 18.f);
+        odraw->AddRectFilled(cardPos, cardMax, theme::col(theme::windowBackground), 16.f);
+        odraw->AddRectFilled(cardPos, cardMax, theme::col(theme::cardBackground), 16.f);
+        odraw->AddRect(cardPos, cardMax, theme::col(theme::accentLine()), 16.f, 0, 1.2f);
+
+        ImGui::SetCursorScreenPos(cardPos);
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(24.f, 20.f));
+        ImGui::BeginChild("##wizardCard", ImVec2(cardW, cardH), false,
+            ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
+        ImDrawList* wdraw = ImGui::GetWindowDrawList();
+        const float leftX = cardPos.x + 24.f;
+        const float innerW = cardW - 48.f;
+        const float topY = cardPos.y + 20.f;
+
+        widgets::text(wdraw, theme::smallFont, 14.f, ImVec2(leftX, topY), theme::accent(), "QUICK SETUP");
+        {
+            // 3-dot progress indicator: active step is an accent pill, done
+            // steps are solid accent dots, upcoming steps are faint dots.
+            const float dotY = topY + 9.f;
+            const float stepW = 18.f, gap = 8.f;
+            float dx = cardPos.x + cardW - 24.f - (3.f * stepW + 2.f * gap);
+            for (int i = 0; i < 3; ++i) {
+                const bool current = i == wizardStep;
+                const bool done = i < wizardStep;
+                const ImVec4 dc = current ? theme::accentBright() : (done ? theme::accent() : theme::mutedText);
+                const float da = current ? 1.f : (done ? 0.85f : 0.35f);
+                if (current)
+                    wdraw->AddRectFilled(ImVec2(dx, dotY - 4.f), ImVec2(dx + stepW, dotY + 4.f),
+                        theme::col(dc, da), 4.f);
+                else
+                    wdraw->AddCircleFilled(ImVec2(dx + 6.f, dotY), 4.f, theme::col(dc, da), 12);
+                dx += stepW + gap;
+            }
+        }
+        const int safeStep = wizardStep < 0 || wizardStep > 2 ? 0 : wizardStep;
+        const std::string title = nf::wizardStepTitle(safeStep);
+        widgets::text(wdraw, theme::mediumFont, 21.f, ImVec2(leftX, topY + 24.f), theme::textColor, title.c_str());
+        static const char* kWizardSubs[] = {
+            "Start from a preset - tune everything later in Config.",
+            "The essentials in one place. Each can be changed on its page.",
+            "Offsets and the one safety switch worth knowing about."
+        };
+        widgets::text(wdraw, theme::smallFont, 14.f, ImVec2(leftX, topY + 54.f), theme::mutedText,
+            kWizardSubs[safeStep]);
+        wdraw->AddLine(ImVec2(leftX, topY + 80.f), ImVec2(leftX + innerW, topY + 80.f),
+            theme::col(theme::strokeColor));
+
+        const float bodyY = topY + 94.f;
+        const auto toggleW = [](const char* key, const char* label, std::atomic<bool>& target, const char* desc) {
+            bool value = target.load();
+            if (widgets::toggleRow(key, label, &value, desc)) target = value;
+        };
+
+        if (safeStep == 0) {
+            static const char* kPresets[] = { "Legit", "Legit+", "Semi-rage", "Rage" };
+            static const char* kPresetDescs[] = {
+                "Subtle aim only - no visuals, small FOV, heavy smoothing.",
+                "Light ESP (boxes + radar), humanized aim, triggerbot off.",
+                "Full ESP, wide FOV, fast aim and triggerbot enabled.",
+                "Max FOV, instant aim, triggerbot on, humanization off."
+            };
+            const int active = detectPreset();
+            const float bw = (innerW - 10.f) * 0.5f;
+            for (int i = 0; i < 4; ++i) {
+                const float bx = leftX + (i % 2) * (bw + 10.f);
+                const float by = bodyY + (i / 2) * 52.f;
+                ImGui::SetCursorScreenPos(ImVec2(bx, by));
+                ImGui::PushID(200 + i);
+                if (widgets::pillButton("##wizpreset", kPresets[i], active == i, false, bw, 42.f)) {
+                    applyPreset(i);
+                    setStatus(std::string("preset: ") + kPresets[i] + " (saved)");
+                }
+                ImGui::PopID();
+            }
+            const int show = active >= 0 && active < 4 ? active : 0;
+            widgets::text(wdraw, theme::smallFont, 14.f, ImVec2(leftX, bodyY + 116.f), theme::accent(), "PLAYSTYLE");
+            widgets::text(wdraw, theme::regularFont, 17.f, ImVec2(leftX, bodyY + 136.f), theme::textColor,
+                kPresets[show]);
+            widgets::text(wdraw, theme::smallFont, 14.f, ImVec2(leftX, bodyY + 164.f), theme::mutedText,
+                kPresetDescs[show]);
+            widgets::text(wdraw, theme::smallFont, 14.f, ImVec2(leftX, bodyY + 196.f), theme::mutedText,
+                "Not sure? Pick Legit+ and adjust later. Nothing is locked in.");
+        } else if (safeStep == 1) {
+            ImGui::PushID("wizard");
+            ImGui::SetCursorScreenPos(ImVec2(leftX, bodyY));
+            toggleW("esp", "ESP overlay", gSet.esp, "Master switch for boxes, skeleton, names and markers");
+            toggleW("box", "Boxes", gSet.box, "Foot-based box around each visible player");
+            toggleW("names", "Names", gSet.names, "Player names above the head");
+            toggleW("skeleton", "Skeleton", gSet.skeleton, "Bone lines for the tracked bones");
+            toggleW("radar", "Radar", gSet.radar, "Top-down blip radar in the bottom-left corner");
+            toggleW("teamcheck", "Team filter", gSet.teamCheck, "Hide players on your own team");
+            ImGui::PopID();
+        } else {
+            static const char* kOffsetLines[] = {
+                "Offsets are synced from the public offsets feed",
+                "(itsunderscores/Fortnite-Offsets) and validated before",
+                "they are written. Auto-update checks once at launch",
+                "and only pulls a new build when Fortnite patched."
+            };
+            for (int i = 0; i < 4; ++i)
+                widgets::text(wdraw, theme::smallFont, 14.f, ImVec2(leftX, bodyY + i * 20.f),
+                    theme::textColor, kOffsetLines[i]);
+            ImGui::PushID("wizard");
+            ImGui::SetCursorScreenPos(ImVec2(leftX, bodyY + 94.f));
+            toggleW("autoupd", "Auto-update offsets at startup", gSet.autoUpdateOffsets,
+                "Check the public dump once at launch and pull it only when the build changed");
+            ImGui::PopID();
+            const float btnY = bodyY + 164.f;
+            auto finishWizard = [&](const char* statusText) {
+                gSet.onboardingDone = true;
+                app::saveSettings(configPath);
+                setStatus(statusText);
+            };
+            ImGui::SetCursorScreenPos(ImVec2(leftX, btnY));
+            if (widgets::actionButton("Open Config", false, 148.f, 34.f)) {
+                finishWizard("setup complete - config opened");
+                page = 3;
+                lastPage = -1; // snap the sidebar pill to Config
+            }
+            ImGui::SetCursorScreenPos(ImVec2(leftX + 158.f, btnY));
+            if (widgets::actionButton("Finish", true, 120.f, 34.f))
+                finishWizard("setup complete");
+        }
+
+        const float footerLineY = cardPos.y + cardH - 58.f;
+        wdraw->AddLine(ImVec2(leftX, footerLineY), ImVec2(leftX + innerW, footerLineY),
+            theme::col(theme::strokeColor));
+        const float navY = footerLineY + 14.f;
+        if (safeStep > 0) {
+            ImGui::SetCursorScreenPos(ImVec2(leftX, navY));
+            if (widgets::actionButton("Back", false, 96.f, 32.f))
+                wizardStep = nf::wizardNextStep(wizardStep, -1, 3);
+        }
+        if (safeStep < 2) {
+            ImGui::SetCursorScreenPos(ImVec2(leftX + innerW - 104.f, navY));
+            if (widgets::actionButton("Next", true, 104.f, 32.f))
+                wizardStep = nf::wizardNextStep(wizardStep, 1, 3);
+        } else {
+            const char* hint = "Esc finishes setup";
+            const float hw = widgets::textSize(theme::smallFont, 14.f, hint).x;
+            widgets::text(wdraw, theme::smallFont, 14.f, ImVec2(leftX + innerW - hw, navY + 8.f),
+                theme::mutedText, hint);
+        }
+
+        // Esc also finishes the wizard (and saves the flag).
+        if (ImGui::IsKeyPressed(ImGuiKey_Escape, false)) {
+            gSet.onboardingDone = true;
+            app::saveSettings(configPath);
+            setStatus("setup complete");
+        }
+
+        ImGui::EndChild();
+        ImGui::PopStyleVar(); // child padding
+        ImGui::End();
+        ImGui::PopStyleVar(); // overlay padding
+    }
 }
 
 } // namespace app
