@@ -15,9 +15,9 @@ if not exist build mkdir build
 copy /y offsets.json build\offsets.json >nul
 cl /nologo /std:c++20 /EHsc /W4 /permissive- /utf-8 /O2 /MD ^
   /I src /I third_party/json ^
-  tests.cpp ^
+  tests.cpp src\config.cpp ^
   /Fe:build\nightfall-tests.exe /Fo:build\ ^
-  /link user32.lib
+  /link user32.lib shell32.lib
 if errorlevel 1 popd & exit /b 1
 build\nightfall-tests.exe
 set "RC=%ERRORLEVEL%"

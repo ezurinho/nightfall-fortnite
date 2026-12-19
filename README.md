@@ -27,6 +27,11 @@ Offsets                 offsets.json, hot-editable, one-command update from a pu
   dot marker on the head bone, and triggerbot only while aim is active (`aim_toggle`, `head_dot`,
   `trigger_require_aim` in `offsets.json`, Aimbot tab).
 - **Presets** — Legit, Legit+, Semi-rage, Rage, saved straight into `offsets.json`.
+- **Preset from the command line (1.1)** — `nightfall --preset semi-rage` applies the preset,
+  saves it to `offsets.json` and exits with `[preset] Semi-rage applied and saved to offsets.json`
+  (no Fortnite process needed). Names are case-insensitive and ignore `-`, `_` and spaces
+  (`legit`, `legit+`, `semi-rage`/`semi_rage`/`semirage`, `rage`); an unknown name prints the
+  valid list and exits 1. This makes switching presets scriptable and testable without the game.
 - **Panic key** — `END` by default: hides the overlay and stops aim and trigger immediately;
   press it again to restore. Rebindable in the Config tab.
 - **Offsets updater** — `nightfall --update-offsets` downloads the current public

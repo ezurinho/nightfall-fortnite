@@ -22,6 +22,7 @@ void printUsage()
         "  nightfall --update-offsets  pull the latest offsets.json and merge it\n"
         "  nightfall --menu          start with the menu open\n"
         "  nightfall --no-console    hide the console window\n"
+        "  nightfall --preset NAME   apply a preset (legit, legit+, semi-rage, rage), save, exit\n"
         "  nightfall --capturable    keep the overlay in capture (diagnostics)\n"
         "  nightfall --solid         fill the overlay (diagnostics)\n"
         "\n"
