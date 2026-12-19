@@ -163,6 +163,8 @@ tests.bat          :: projection, name decrypt, JSON hex, offsets loading, human
 
 `cmake -B build -A x64 && cmake --build build --config Release` works too.
 
+Version **1.1**: `build\nightfall-tests.exe` prints `3253 checks, 0 failures`; `--preset` from the command line is covered there (case folding, separators, unknown names, save round-trip).
+
 ## Detection notes
 
 What this design avoids: no module inside the game, no thread in the game, no renderer hook, no
