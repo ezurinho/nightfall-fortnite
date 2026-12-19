@@ -304,6 +304,18 @@ inline std::string spectatorBadge(int count)
     return "SPECTATORS " + std::to_string(count);
 }
 
+// 1.16: ESP name label. Names are resolved on the read worker (zero decrypt on
+// the render thread); when a name is blank (decryption unavailable), zeroDecrypt
+// draws a neutral placeholder instead of nothing: "player #<index>", or "player"
+// when the index is unknown (< 0). Without zeroDecrypt a blank name stays blank.
+inline std::string namePlaceholder(const std::string& name, int index, bool zeroDecrypt)
+{
+    if (!name.empty()) return name;
+    if (!zeroDecrypt) return name;
+    if (index < 0) return "player";
+    return "player #" + std::to_string(index);
+}
+
 // 1.15: locked target badge for the HUD. Empty when nothing is locked.
 inline std::string targetBadge(const std::string& name, double distance, bool locked)
 {

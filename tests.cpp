@@ -485,7 +485,7 @@ static void testOffsetsFeed()
 static void testSelfUpdate()
 {
     using namespace app;
-    CHECK(std::string(versionString()) == "1.15");
+    CHECK(std::string(versionString()) == "1.16");
     // 1.10: Simple / Advanced view defaults to Simple and round-trips through config.
     CHECK(app::gSet.advancedView.load() == false);
     // 1.15: locked target HUD badge + target_hud persistence.
@@ -504,6 +504,23 @@ static void testSelfUpdate()
         CHECK(app::importProfileJsonText(bundle, error));
         CHECK(app::gSet.targetHud.load() == false);
         app::gSet.targetHud = true;
+    }
+    // 1.16: zero-decrypt names placeholder + zero_decrypt persistence.
+    {
+        CHECK(nf::namePlaceholder("Bob", 3, true) == "Bob");
+        CHECK(nf::namePlaceholder("Bob", 3, false) == "Bob");
+        CHECK(nf::namePlaceholder("", 4, true) == "player #4");
+        CHECK(nf::namePlaceholder("", 0, true) == "player #0");
+        CHECK(nf::namePlaceholder("", -1, true) == "player");
+        CHECK(nf::namePlaceholder("", 4, false).empty());
+        CHECK(app::gSet.zeroDecrypt.load() == false);
+        app::gSet.zeroDecrypt = true;
+        const std::string bundle = app::exportProfileJson();
+        app::gSet.zeroDecrypt = false;
+        std::string error;
+        CHECK(app::importProfileJsonText(bundle, error));
+        CHECK(app::gSet.zeroDecrypt.load() == true);
+        app::gSet.zeroDecrypt = false;
     }
     // 1.14: RGB accent hue wheel + rgb_accent persistence through profile bundle.
     {
@@ -594,13 +611,14 @@ static void testSelfUpdate()
         bool parsed = true;
         try { profile = nlohmann::json::parse(profileText); } catch (...) { parsed = false; }
         CHECK(parsed);
-        CHECK(profile.contains("version") && profile["version"] == "1.15");
+        CHECK(profile.contains("version") && profile["version"] == "1.16");
         CHECK(profile.contains("preset"));
         CHECK(profile.contains("settings") && profile["settings"].is_object());
         CHECK(profile["settings"].contains("aim_fov"));
         CHECK(profile["settings"].contains("loot_esp"));
         CHECK(profile["settings"].contains("team_colors"));
         CHECK(profile["settings"].contains("min_distance"));
+        CHECK(profile["settings"].contains("zero_decrypt"));
         app::State emptyState;
         const std::string infoJson = app::stateJson(emptyState, "Fortnite+Release-44.10");
         nlohmann::json infoJ;
