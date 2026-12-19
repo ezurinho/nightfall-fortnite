@@ -140,6 +140,8 @@ bool keyDown(int vk);
 
 void loadSettings(const nlohmann::json& j);
 bool saveSettings(const std::string& path);
+void resetSettingsDefaults(); // 1.21: back to compiled defaults
+extern std::atomic<int> gMenuScale; // 1.21: menu scale percent (80..140)
 // 1.12: portable settings bundle (JSON): version, preset name, every setting.
 std::string exportProfileJson();
 // 1.13: import a bundle written by exportProfileJson (or just a {"settings":...}

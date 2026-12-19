@@ -455,4 +455,62 @@ inline std::string wizardStepTitle(int step)
     }
 }
 
+// 1.20: menu keyboard shortcuts. Ctrl+1..5 selects a page (1-based digit -> 0-based
+// page index) when that page exists in the current menu (currentCount pages); any
+// other digit or a missing page returns -1 ("no switch").
+inline int pageForShortcut(int digit, int currentCount)
+{
+    if (digit < 1 || digit > 5) return -1;
+    if (currentCount <= 0 || digit > currentCount) return -1;
+    return digit - 1;
+}
+
+// 1.20: footer status message fade (0..1) by age in seconds: fully opaque up to
+// 2.0 s, then a linear fade to 0 at 3.0 s. Past 3 s the message is gone and the
+// footer falls back to its default text. NaN / negative ages read as 1.
+inline float statusFadeAlpha(double ageSeconds)
+{
+    if (!(ageSeconds >= 0.0)) return 1.f;
+    if (ageSeconds <= 2.0) return 1.f;
+    if (ageSeconds >= 3.0) return 0.f;
+    return static_cast<float>((3.0 - ageSeconds) / 1.0);
+}
+
+// 1.20: sidebar page button hover tooltip: page name + a one-line description
+// that matches the page subtitle. Out-of-range pages fall back to Info.
+inline const char* pageTooltip(int page)
+{
+    switch (page) {
+    case 0: return "Visuals - ESP drawing, filters and player visibility";
+    case 1: return "Aimbot - aim, trigger and humanization controls";
+    case 2: return "Radar - 2D radar blips, view cone and range";
+    case 3: return "Config - key binds, offsets freshness and settings";
+    default: return "Info - runtime state and build information";
+    }
+}
+
+// 1.21: reset-to-defaults, key bind presets and menu scale step. Pure helpers.
+inline int menuScaleStep(int current, int delta, int minScale = 80, int maxScale = 140)
+{
+    int next = current + delta;
+    if (next < minScale) next = minScale;
+    if (next > maxScale) next = maxScale;
+    return next;
+}
+struct KeyBindPreset {
+    const char* name;
+    int menuKey, aimKey, triggerKey, panicKey, espToggleKey, aimBotToggleKey;
+};
+inline bool keyBindPreset(int index, KeyBindPreset& out)
+{
+    static const KeyBindPreset presets[2] = {
+        { "Insert set", 0x2D, 0x02, 0x05, 0x23, 0x2E, 0x24 },
+        { "F-keys set", 0x77, 0x73, 0x78, 0x7A, 0x76, 0x75 },
+    };
+    if (index < 0 || index > 1) return false;
+    out = presets[index];
+    return true;
+}
+inline int keyBindPresetCount() { return 2; }
+
 } // namespace nf

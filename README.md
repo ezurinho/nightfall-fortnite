@@ -12,37 +12,39 @@ Overlay                 D3D11 -> DIB -> UpdateLayeredWindow, WS_EX_LAYERED | WS_
 Offsets                 offsets.json, hot-editable, one-command update from a public dump
 ```
 
-## Setup wizard + page tour (1.20)
+## Setup wizard, UX polish, presets, scale (1.20-1.22)
 
-- New setting `onboarding_done` (`Settings::onboardingDone`, default **false**, so a fresh
-  config opens the wizard once): persisted in `offsets.json` (`settings.onboarding_done`),
-  included in the `--export-profile` bundle, captured by the undo stack (Ctrl+Z), and loaded
-  by `loadSettings` / `importProfileJsonText`.
-- **First-run wizard**: when the menu is open and `!onboardingDone` and no search filter is
-  active, a centered card is drawn over the nightfall window with a dim overlay rect and an
-  `InvisibleButton` blanket so the page underneath is dimmed and does not take clicks. Three
-  steps with a 3-dot progress indicator (active step is an accent pill), Back / Next buttons
-  and Esc to finish:
-  1. **Pick a playstyle** - Legit / Legit+ / Semi-rage / Rage preset buttons calling the
-     existing `applyPreset()` (active preset highlighted by `detectPreset()`), with the
-     one-line description of the selected preset.
-  2. **Choose what to see** - ESP overlay, Boxes, Names, Skeleton, Radar and Team filter in
-     one place using the existing `widgets::toggleRow`.
-  3. **Offsets & safety** - short note that offsets are synced from the public
-     itsunderscores/Fortnite-Offsets feed and validated, the `Auto-update offsets at startup`
-     toggle, and **Open Config** (finishes, saves, jumps to the Config page) / **Finish**
-     (sets `onboardingDone = true`, saves via `app::saveSettings(configPath)`, closes).
-- **Replay setup** button on the Info page (Simple and Advanced) sets `onboardingDone`
-  back to false so the wizard opens again.
-- Pure helpers `nf::wizardNextStep(step, delta, count)` (clamps to `[0, count-1]`, `count <= 0`
-  returns 0) and `nf::wizardStepTitle(step)` (the 3 titles, empty out of range) are covered by
-  tests; `onboarding_done` round-trips through `exportProfileJson` / `importProfileJsonText`
-  and changes the undo snapshot.
-- `preview.bat` with `NF_PREVIEW_WIZARD=1` renders `build\menu-preview-wizard.bmp` (Visuals
-  page, first wizard step on top); reviewed at 1080x760: card centered inside the window,
-  page dimmed, step 1 title/subtitle/four preset buttons/description/Next fit with an even
-  gap, no clipping.
-- Tests: 4011 checks, 0 failures.
+- **First-run setup wizard** (`onboarding_done`, default false so a fresh config opens it once):
+  centered 3-step card over the dimmed menu (InvisibleButton blanket so the page underneath
+  ignores clicks), 3-dot progress indicator, Back / Next and Esc to finish.
+  1. **Pick a playstyle** - Legit / Legit+ / Semi-rage / Rage preset buttons (`applyPreset()`,
+     active preset highlighted via `detectPreset()`), one-line description.
+  2. **Choose what to see** - ESP overlay, Boxes, Names, Skeleton, Radar, Team filter.
+  3. **Offsets & safety** - itsunderscores public dump note, Auto-update offsets toggle,
+     **Open Config** / **Finish**.
+  **Replay setup** button on the Info page. Pure helpers `nf::wizardNextStep` /
+  `nf::wizardStepTitle`. `onboarding_done` round-trips through profile export/import and undo.
+- **Keyboard shortcuts**: `Ctrl+1..5` page switch, `Ctrl+Tab` next page, `Ctrl+Z` undo,
+  `Ctrl+Y` / `Ctrl+Shift+Z` redo. Ignored while a text input or key-bind capture is active;
+  held `Ctrl+Tab` / `Ctrl+<digit>` is swallowed. Helper `nf::pageForShortcut`.
+- **Footer status bar**: left = active page + preset (`Visuals  Legit+`); right = fresh status
+  message that stays opaque 2.0 s then fades linearly to 0 at 3.0 s (`nf::statusFadeAlpha`)
+  before falling back to `nightfall 1.22 · read-only`.
+- **Sidebar**: muted shortcut hint (`Ctrl+Z undo · Ctrl+Y redo · Ctrl+1..5 pages`) and hover
+  tooltips (`nf::pageTooltip`).
+- **Reset defaults** button in Config -> Settings (Simple + Advanced): `app::resetSettingsDefaults`
+  restores every field to its compiled default and saves.
+- **Key bind presets**: "Insert preset" (Insert / RMB / X5 / End / Delete / Home) and
+  "F-keys preset" (F8 / F4 / F9 / F12 / F7 / F6) in Key binds (Advanced); helper
+  `nf::keyBindPreset`.
+- **Menu scale** combo (80%..140%, persisted as `menu_scale`, `FontGlobalScale` + window size);
+  helper `nf::menuScaleStep`.
+- **Radar pulse + distance blips (1.17)**: pulsing ring on the nearest enemy blip, blip radius
+  scaled by distance, toggle in Radar Advanced, `radar_pulse` persisted.
+- Version string `1.22` (`src/selfupdate.cpp`, profile `version`). `preview.bat` reviewed at
+  1080x760 (Simple and Advanced, all pages, `NF_PREVIEW_WIZARD=1` wizard frame): no clipping or
+  overlaps.
+- Tests: **4346 checks, 0 failures**.
 
 ## Animated glass sheen (1.19)
 
@@ -438,7 +440,7 @@ tests.bat          :: projection, name decrypt, JSON hex, offsets loading, human
 
 `cmake -B build -A x64 && cmake --build build --config Release` works too.
 
-Version **1.20**: `build\nightfall-tests.exe` prints `4011 checks, 0 failures`; `--preset` from the command line, the quick toggle keys / offsets age line (1.2), the auto-update helpers (release feed JSON, version compare, checksum line, 1.3), the ESP/radar/aim helpers (radar blip clamp, feet box, visibility filter, pixel accumulator, worker backoff + jitter, 1.4), the visibility heuristic + keybind conflict counter (1.5), the 44.10 offsets load/consensus values, README/hex feed parsing, validated merge (required-key rejection without mutation, `LastRenderTime` alt/demote handling), `renderVisibleAt` / `pickRenderTime` and `FTransform` composition, the undo/redo stack (1.7) and the setup wizard helpers (`wizardNextStep`, `wizardStepTitle`, `onboarding_done` round trip, 1.20) are covered there.
+Version **1.22**: `build\nightfall-tests.exe` prints `4346 checks, 0 failures`; `--preset` from the command line, the quick toggle keys / offsets age line (1.2), the auto-update helpers (1.7), undo/redo and the Simple/Advanced detector (1.10) keep their coverage. Settings round-trip through `offsets.json` and `--export-profile` / `--import-profile` (including `theme_id`, `onboarding_done`, `radar_pulse`, `menu_scale`).
 
 ## Detection notes
 

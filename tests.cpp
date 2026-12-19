@@ -549,6 +549,37 @@ static void testSelfUpdate()
         CHECK(onboardUndo.step(cur, false) && cur == before);
         app::gSet.onboardingDone = false;
     }
+    // 1.21: key bind presets, menu scale step, reset defaults + menu_scale persistence.
+    {
+        nf::KeyBindPreset p{};
+        CHECK(nf::keyBindPreset(0, p));
+        CHECK(p.menuKey == 0x2D && p.aimKey == 0x02 && p.triggerKey == 0x05 && p.panicKey == 0x23);
+        CHECK(nf::keyBindPreset(1, p));
+        CHECK(p.menuKey == 0x77 && p.aimKey == 0x73 && p.triggerKey == 0x78 && p.panicKey == 0x7A);
+        CHECK(!nf::keyBindPreset(2, p));
+        CHECK(!nf::keyBindPreset(-1, p));
+        CHECK(nf::keyBindPresetCount() == 2);
+        CHECK(nf::menuScaleStep(100, 10) == 110);
+        CHECK(nf::menuScaleStep(100, -10) == 90);
+        CHECK(nf::menuScaleStep(140, 10) == 140);
+        CHECK(nf::menuScaleStep(80, -10) == 80);
+        app::gSet.aimFov = 999.f; app::gSet.esp = false; app::gSet.themeId = 3;
+        app::gSet.radarPulse = false; app::gSet.menuKey = 0x41; app::gSet.maxDistance = 5.f;
+        app::resetSettingsDefaults();
+        CHECK(app::gSet.aimFov.load() == 140.f);
+        CHECK(app::gSet.esp.load() == true);
+        CHECK(app::gSet.themeId.load() == 0);
+        CHECK(app::gSet.radarPulse.load() == true);
+        CHECK(app::gSet.menuKey.load() == 0x2D);
+        CHECK(app::gSet.maxDistance.load() == 400.f);
+        app::gMenuScale = 120;
+        const std::string bundle = app::exportProfileJson();
+        app::gMenuScale = 100;
+        std::string error;
+        CHECK(app::importProfileJsonText(bundle, error));
+        CHECK(app::gMenuScale.load() == 120);
+        app::gMenuScale = 100;
+    }
     // 1.18: theme registry pure helpers + theme_id persistence.
     {
         CHECK(nf::parseThemeId("aurora") == 0);
@@ -1030,6 +1061,58 @@ static void testEspModelAndHumanize14()
     }
 }
 
+static void testMenuUxPolish20()
+{
+    using namespace nf;
+    // 1.20: Ctrl+1..5 page shortcuts (1-based digit -> 0-based page, -1 = no switch).
+    {
+        for (int d = 1; d <= 5; ++d) CHECK(pageForShortcut(d, 5) == d - 1);
+        CHECK(pageForShortcut(0, 5) == -1);
+        CHECK(pageForShortcut(6, 5) == -1);
+        CHECK(pageForShortcut(-1, 5) == -1);
+        CHECK(pageForShortcut(1, 0) == -1);
+        CHECK(pageForShortcut(1, 3) == 0);
+        CHECK(pageForShortcut(3, 3) == 2);
+        CHECK(pageForShortcut(4, 3) == -1); // page not present in this menu
+        CHECK(pageForShortcut(2, 1) == -1);
+    }
+    // 1.20: footer status fade: 1.0 up to 2.0 s, linear to 0 at 3.0 s.
+    {
+        CHECK(statusFadeAlpha(0.0) == 1.f);
+        CHECK(statusFadeAlpha(1.25) == 1.f);
+        CHECK(statusFadeAlpha(2.0) == 1.f);
+        CHECK_NEAR(statusFadeAlpha(2.5), 0.5f, 1e-6f);
+        CHECK_NEAR(statusFadeAlpha(2.25), 0.75f, 1e-6f);
+        CHECK_NEAR(statusFadeAlpha(2.75), 0.25f, 1e-6f);
+        CHECK(statusFadeAlpha(3.0) == 0.f);
+        CHECK(statusFadeAlpha(10.0) == 0.f);
+        CHECK(statusFadeAlpha(-5.0) == 1.f);
+        CHECK(statusFadeAlpha(std::numeric_limits<double>::quiet_NaN()) == 1.f);
+        CHECK(statusFadeAlpha(std::numeric_limits<double>::infinity()) == 0.f);
+        // monotonic decay across the fade window
+        float prev = 1.f;
+        for (int i = 0; i <= 120; ++i) {
+            const float a = statusFadeAlpha(2.0 + i / 120.0);
+            CHECK(a <= prev + 1e-6f);
+            CHECK(a >= 0.f && a <= 1.f);
+            prev = a;
+        }
+    }
+    // 1.20: sidebar hover tooltips: non-null, start with the page name, all distinct.
+    {
+        const char* const names[] = { "Visuals", "Aimbot", "Radar", "Config", "Info" };
+        for (int i = 0; i < 5; ++i) {
+            const char* tip = pageTooltip(i);
+            CHECK(tip != nullptr);
+            CHECK(std::string(tip).rfind(names[i], 0) == 0);
+            for (int j = i + 1; j < 5; ++j)
+                CHECK(std::string(tip) != std::string(pageTooltip(j)));
+        }
+        CHECK(pageTooltip(-1) != nullptr && pageTooltip(9) != nullptr);
+        CHECK(std::string(pageTooltip(9)) == std::string(pageTooltip(4))); // unknown -> Info
+    }
+}
+
 void testUndoStack()
 {
     undo::Stack st;
@@ -1084,6 +1167,7 @@ int main()
     testSelfUpdate();
     testEspModelAndHumanize14();
     testEspModelAndHumanize18();
+    testMenuUxPolish20();
     std::printf("\n%d checks, %d failures\n", gChecks, gFailures);
     testUndoStack();
     return gFailures == 0 ? 0 : 1;

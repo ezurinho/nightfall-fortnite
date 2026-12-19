@@ -798,6 +798,9 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
     };
     const int forced = gMenuPageOverride.load();
     if (forced >= 0 && forced < 5) page = forced;
+    // 1.22: preview/dev override gets consumed after one frame so normal navigation
+    // (and a forced page switch next frame) always takes effect.
+    if (forced >= 0) gMenuPageOverride = -1;
     static int lastPage = -1;
     static int wizardStep = 0;
     static bool wizardWasActive = false;
@@ -936,6 +939,16 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
         theme::col(theme::strokeColor));
 
     const char* pages[] = { "Visuals", "Aimbot", "Radar", "Config", "Info" };
+    // 1.20: page titles / subtitles hoisted to function scope so the footer
+    // status bar can show the active page name.
+    static const char* kPageTitles[] = { "Visuals", "Aimbot", "Radar", "Config", "Info" };
+    static const char* kPageSubs[] = {
+        "ESP drawing, filters and player visibility",
+        "Aim, trigger and humanization controls",
+        "2D radar blips, view cone and range",
+        "Key binds, offsets freshness and settings",
+        "Runtime state and build information"
+    };
     const float itemTop0 = contentY + 16.f;
     const float itemH = 42.f, itemGap = 6.f;
     const float targetPillY = itemTop0 + page * (itemH + itemGap);
@@ -976,6 +989,8 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
         const ImVec4 labelColor = widgets::lerpColor(
             widgets::lerpColor(theme::mutedText, theme::textColor, hov), ImVec4(1.f, 1.f, 1.f, 1.f), act);
         widgets::text(draw, theme::regularFont, 17.f, ImVec2(itemPos.x + 48.f + nudge * 0.6f, itemPos.y + 10.f), labelColor, pages[i]);
+        // 1.20: hover tooltip with the page name + short description.
+        if (hovered) ImGui::SetTooltip("%s", nf::pageTooltip(i));
         ImGui::PopID();
     }
     {
@@ -1012,6 +1027,14 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
             widgets::text(draw, theme::smallFont, 14.f, ImVec2(ppos.x + 14.f, ppos.y + 5.f), textCol, kPresetNames[i]);
             ImGui::PopID();
         }
+        // 1.20: shortcut hint at the bottom of the sidebar (small muted caption).
+        {
+            const float hintY = bodyBottom - 22.f;
+            const float hintAlpha = widgets::filterActive() ? 0.5f : 1.f;
+            widgets::text(draw, theme::smallFont, 11.5f, ImVec2(sx, hintY),
+                ImVec4(theme::mutedText.x, theme::mutedText.y, theme::mutedText.z, hintAlpha),
+                "Ctrl+Z undo \u00b7 Ctrl+Y redo \u00b7 Ctrl+1..5 pages");
+        }
     }
 
     // ---- content ----
@@ -1023,14 +1046,6 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
     {
         const bool advView = gSet.advancedView.load();
         ImDrawList* cdraw = ImGui::GetWindowDrawList();
-        static const char* kPageTitles[] = { "Visuals", "Aimbot", "Radar", "Config", "Info" };
-        static const char* kPageSubs[] = {
-            "ESP drawing, filters and player visibility",
-            "Aim, trigger and humanization controls",
-            "2D radar blips, view cone and range",
-            "Key binds, offsets freshness and settings",
-            "Runtime state and build information"
-        };
         const ImVec2 headPos = ImGui::GetCursorScreenPos();
         const float contentW = ImGui::GetContentRegionAvail().x;
         widgets::text(cdraw, theme::mediumFont, 21.f, ImVec2(headPos.x, headPos.y), theme::textColor, kPageTitles[page]);
@@ -1146,10 +1161,9 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
                     toggle("aimtoggle", "Aim toggle (latch)", gSet.aimToggle,
                         "Press the aim key once to latch aim on, again to release");
                 }
-                toggle("targethud", "Target HUD", gSet.targetHud, "Locked target name and distance chip in the top-left HUD");
-                toggle("fovcircle", "FOV circle", gSet.fovCircle, "Draw the aim radius around the crosshair");
-            toggle("fovarrows", "FOV arrows", gSet.fovArrows,
-                "Arrows on the FOV circle pointing at off-screen players");
+                toggle("fovcircle", "FOV circle", gSet.fovCircle, "Aim radius + off-screen FOV arrows");
+                if (advOnly()) toggle("fovarrows", "FOV arrows", gSet.fovArrows,
+                    "Arrows on the FOV circle pointing at off-screen players");
                 float fov = gSet.aimFov.load();
                 if (widgets::sliderRow("fov", "FOV px", &fov, 10.f, 600.f, "%.0f px")) gSet.aimFov = fov;
                 float smooth = gSet.aimSmooth.load();
@@ -1159,6 +1173,7 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
                 if (hitbox < 0 || hitbox > 2) hitbox = 0;
                 if (widgets::comboRow("hitbox", "Hitbox", &hitbox, kHitboxes, 3)) gSet.aimHitbox = hitbox;
                 if (advOnly()) {
+                    toggle("targethud", "Target HUD", gSet.targetHud, "Locked target name and distance chip in the top-left HUD");
                     toggle("prediction", "Prediction", gSet.aimPrediction, "Lead targets that are moving");
                     float sticky = gSet.aimSticky.load();
                     if (widgets::sliderRow("sticky", "Sticky px", &sticky, 0.f, 400.f, "%.0f px",
@@ -1293,6 +1308,28 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
                     "When aim target is lost, keep a soft fallback target (last locked) instead of dropping aim");
                 if (widgets::actionButton("Save settings", true, 150.f, 32.f))
                     setStatus(app::saveSettings(configPath) ? "settings saved" : "save failed");
+                ImGui::SameLine();
+                if (widgets::actionButton("Reset to defaults", false, 170.f, 32.f)) {
+                    app::resetSettingsDefaults();
+                    setStatus(app::saveSettings(configPath) ? "defaults restored" : "reset saved failed");
+                }
+                {
+                    nf::KeyBindPreset p0{}, p1{};
+                    if (nf::keyBindPreset(0, p0) && nf::keyBindPreset(1, p1)) {
+                        const float bw = (widgets::rowWidth() - 12.f) * 0.5f;
+                        if (widgets::actionButton("Insert keys preset", false, bw, 30.f)) {
+                            gSet.menuKey = p0.menuKey; gSet.aimKey = p0.aimKey; gSet.triggerKey = p0.triggerKey;
+                            gSet.panicKey = p0.panicKey; gSet.espToggleKey = p0.espToggleKey; gSet.aimBotToggleKey = p0.aimBotToggleKey;
+                            setStatus("key binds: Insert preset");
+                        }
+                        ImGui::SameLine();
+                        if (widgets::actionButton("F-keys preset", false, bw, 30.f)) {
+                            gSet.menuKey = p1.menuKey; gSet.aimKey = p1.aimKey; gSet.triggerKey = p1.triggerKey;
+                            gSet.panicKey = p1.panicKey; gSet.espToggleKey = p1.espToggleKey; gSet.aimBotToggleKey = p1.aimBotToggleKey;
+                            setStatus("key binds: F-keys preset");
+                        }
+                    }
+                }
                 noteLine("Switch to Advanced (top bar) to edit key binds, offsets and runtime info.");
                 noteLine(configPath.c_str());
             }
@@ -1312,14 +1349,16 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
                 if (widgets::actionButton("Save settings", true, 150.f, 32.f))
                     setStatus(app::saveSettings(configPath) ? "settings saved" : "save failed");
                 ImGui::SameLine();
-                if (widgets::actionButton("Reset keys", false, 130.f, 32.f)) {
-                    gSet.menuKey = VK_INSERT;
-                    gSet.aimKey = VK_RBUTTON;
-                    gSet.triggerKey = VK_XBUTTON2;
-                    gSet.panicKey = VK_END;
-                    gSet.espToggleKey = VK_INSERT;
-                    gSet.aimBotToggleKey = VK_DELETE;
-                    setStatus("keys reset to defaults");
+                if (widgets::actionButton("Reset to defaults", false, 170.f, 32.f)) {
+                    app::resetSettingsDefaults();
+                    setStatus(app::saveSettings(configPath) ? "defaults restored" : "reset saved failed");
+                }
+                {
+                    static const char* kScales[] = { "80%", "90%", "100%", "110%", "120%", "130%", "140%" };
+                    static const int kScaleVals[] = { 80, 90, 100, 110, 120, 130, 140 };
+                    int si = 2;
+                    for (int k = 0; k < 7; ++k) if (kScaleVals[k] == app::gMenuScale.load()) si = k;
+                    if (widgets::comboRow("menuscale", "Menu scale", &si, kScales, 7)) app::gMenuScale = kScaleVals[si];
                 }
                 noteLine(configPath.c_str());
             }
@@ -1449,41 +1488,99 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
         theme::col(theme::headerBackground), 15.f, ImDrawFlags_RoundCornersBottom);
     draw->AddLine(ImVec2(winPos.x, footerY), ImVec2(winPos.x + winSize.x, footerY), theme::col(theme::strokeColor));
     const float footerTextY = footerY + (footerH - 14.f * 1.35f) * 0.5f - 1.f;
+    // 1.20: status bar. Left = active page + "  " + active preset name. Right =
+    // the last status message while it is fresh (opaque up to 2 s, linear fade
+    // to 0 at 3 s, statusFadeAlpha) and the "nightfall X · read-only" line after.
     const double statusAge = ImGui::GetTime() - statusAt;
-    if (!status.empty() && statusAge < 4.0) {
-        // Fade in over 0.15 s, out over the last 0.4 s of a 4 s window.
-        const float alpha = static_cast<float>(std::min(1.0, std::min(statusAge / 0.15, (4.0 - statusAge) / 0.4)));
+    const float statusAlpha = status.empty() ? 0.f : nf::statusFadeAlpha(statusAge);
+    const std::string leftText = std::string(kPageTitles[page]) + "  " + app::presetName(detectPreset());
+    const float leftTextW = widgets::textSize(theme::smallFont, 14.f, leftText.c_str()).x;
+    widgets::text(draw, theme::smallFont, 14.f, ImVec2(winPos.x + 18.f, footerTextY), theme::textColor, leftText.c_str());
+    if (statusAlpha > 0.01f) {
         const ImVec4 statusColor = status.find("failed") != std::string::npos ? theme::danger
-            : (status.find("offsets updated") != std::string::npos ? theme::success : theme::accentBright());
-        widgets::text(draw, theme::smallFont, 14.f, ImVec2(winPos.x + 18.f, footerTextY),
-            ImVec4(statusColor.x, statusColor.y, statusColor.z, alpha), status.c_str());
+            : ((status.find("offsets updated") != std::string::npos || status.find("saved") != std::string::npos)
+                    ? theme::success : theme::accentBright());
+        const float statusW = widgets::textSize(theme::smallFont, 14.f, status.c_str()).x;
+        const float rightLimit = winPos.x + winSize.x - 16.f;
+        const float leftLimit = winPos.x + 18.f + leftTextW + 16.f;
+        // Right-anchored next to the right edge; clipped (not wrapped) if the status
+        // line is too long for the remaining footer space so it never overlaps.
+        const float statusX = std::max(leftLimit, rightLimit - statusW);
+        draw->PushClipRect(ImVec2(leftLimit, footerY), ImVec2(rightLimit, footerY + footerH), true);
+        widgets::text(draw, theme::smallFont, 14.f, ImVec2(statusX, footerTextY),
+            ImVec4(statusColor.x, statusColor.y, statusColor.z, statusAlpha), status.c_str());
+        draw->PopClipRect();
     } else {
-        const std::string kMenu = keyName(gSet.menuKey.load());
-        const std::string kPanic = keyName(gSet.panicKey.load());
-        const std::string kEsp = keyName(gSet.espToggleKey.load());
-        const std::string hint = "menu " + kMenu + "  \u00b7  panic " + kPanic + "  \u00b7  esp toggle " + kEsp;
-        widgets::text(draw, theme::smallFont, 14.f, ImVec2(winPos.x + 18.f, footerTextY), theme::mutedText, hint.c_str());
+        const std::string rightText = std::string("nightfall ") + app::versionString() + "  \u00b7  read-only";
+        const float rightW = widgets::textSize(theme::smallFont, 14.f, rightText.c_str()).x;
+        widgets::text(draw, theme::smallFont, 14.f, ImVec2(winPos.x + winSize.x - rightW - 16.f, footerTextY),
+            theme::mutedText, rightText.c_str());
     }
-    const std::string rightText = std::string("nightfall ") + app::versionString() + "  \u00b7  read-only";
-    const float rightW = widgets::textSize(theme::smallFont, 14.f, rightText.c_str()).x;
-    widgets::text(draw, theme::smallFont, 14.f, ImVec2(winPos.x + winSize.x - rightW - 16.f, footerTextY),
-        theme::mutedText, rightText.c_str());
 
-    // 1.7: undo / redo for settings (Ctrl+Z / Ctrl+Y), committed after the frame.
+    // 1.20: keyboard shortcuts. Polled with keyDown() + own edge detection (the
+    // vendored ImGui predates IsKeyChordPressed), and only while no text input
+    // (search box, name filter) or model widget is active: Ctrl+Z / Ctrl+Y in a
+    // text field must stay a text edit, not a settings undo.
     {
         std::string afterFrame = snapshotState();
-        // PollGetKeyState edge-detect: this vendored ImGui predates IsKeyChordPressed.
-        static bool prevZ = false, prevY = false;
-        const bool ctrl = keyDown(VK_CONTROL);
+        static bool prevZ = false, prevY = false, prevTab = false, prevDigits[5]{};
+        static bool suppressTab = false, suppressDigits = false;
+        const bool ctrl = keyDown(VK_CONTROL) || keyDown(VK_RCONTROL);
+        const bool shift = keyDown(VK_SHIFT) || keyDown(VK_LSHIFT) || keyDown(VK_RSHIFT);
         const bool zDown = keyDown('Z'), yDown = keyDown('Y');
         const bool zEdge = zDown && !prevZ, yEdge = yDown && !prevY;
-        prevZ = zDown; prevY = yDown;
-        if (ctrl && zEdge) {
-            if (undoStep(afterFrame, false)) setStatus("undo");
-        } else if (ctrl && yEdge) {
-            if (undoStep(afterFrame, true)) setStatus("redo");
-        } else {
-            gUndo.commit(afterFrame);
+        const bool tabDown = keyDown(VK_TAB);
+        const bool tabEdge = tabDown && !prevTab;
+        bool digitEdge[5]{};
+        bool anyDigitDown = false;
+        for (int i = 0; i < 5; ++i) {
+            const bool d = keyDown('1' + i);
+            digitEdge[i] = d && !prevDigits[i];
+            anyDigitDown = anyDigitDown || d;
+            prevDigits[i] = d;
+        }
+        prevZ = zDown; prevY = yDown; prevTab = tabDown;
+
+        const bool typing = ImGui::IsAnyItemActive() || capture().slot >= 0;
+        if (typing) {
+            // A chord pressed while typing belongs to the text field; the rest
+            // of that Tab / digit hold is swallowed so it doesn't fire on release.
+            suppressTab = suppressTab || tabDown;
+            suppressDigits = suppressDigits || digitEdge[0] || digitEdge[1] || digitEdge[2] || digitEdge[3] || digitEdge[4];
+        }
+        if (!tabDown) suppressTab = false;
+        if (!anyDigitDown) suppressDigits = false;
+
+        bool undoFired = false;
+        if (ctrl && !typing) {
+            if (zEdge && shift) {
+                undoFired = true;
+                if (undoStep(afterFrame, true)) setStatus("redo");
+            } else if (zEdge) {
+                undoFired = true;
+                if (undoStep(afterFrame, false)) setStatus("undo");
+            } else if (yEdge) {
+                undoFired = true;
+                if (undoStep(afterFrame, true)) setStatus("redo");
+            }
+        }
+        if (!undoFired) gUndo.commit(afterFrame);
+
+        // Ctrl+1..5 switches page, Ctrl+Tab cycles to the next page.
+        if (ctrl && !typing) {
+            for (int i = 0; i < 5; ++i) {
+                const int target = nf::pageForShortcut(i + 1, 5);
+                if (digitEdge[i] && !suppressDigits && target >= 0) {
+                    page = target;
+                    filterBuf[0] = '\0';
+                    widgets::setFilter("");
+                }
+            }
+            if (tabEdge && !suppressTab) {
+                page = (page + 1) % 5;
+                filterBuf[0] = '\0';
+                widgets::setFilter("");
+            }
         }
     }
 
