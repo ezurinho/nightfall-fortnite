@@ -207,7 +207,7 @@ ImVec4 offsetStatusColor()
 const char* const kUndoFields[] = {
     "menuKey", "aimKey", "triggerKey", "panicKey", "espToggleKey", "aimBotToggleKey",
     "esp", "box", "snaplines", "names", "distance", "skeleton", "teamCheck", "showBots", "showDbno",
-    "aimbot", "triggerbot", "badges", "visibleOnly", "radar", "radarCone", "fovCircle", "hud",
+    "aimbot", "triggerbot", "badges", "visibleOnly", "radar", "radarCone", "smartRadar", "fovCircle", "hud",
     "humanize", "aimPrediction", "aimToggle", "triggerRequireAim", "triggerHumanize", "headDot",
     "aimFov", "aimSmooth", "maxDistance", "triggerRadius", "radarSize", "radarRange",
     "humanizeJitter", "triggerDelay", "boxStyle", "humanizeCurve", "aimReactionMs", "aimHitbox",
@@ -225,6 +225,7 @@ std::string snapshotState()
     j["teamCheck"] = gSet.teamCheck.load(); j["showBots"] = gSet.showBots.load(); j["showDbno"] = gSet.showDbno.load();
     j["aimbot"] = gSet.aimbot.load(); j["triggerbot"] = gSet.triggerbot.load(); j["badges"] = gSet.badges.load();
     j["visibleOnly"] = gSet.visibleOnly.load(); j["radar"] = gSet.radar.load(); j["radarCone"] = gSet.radarCone.load();
+    j["smartRadar"] = gSet.smartRadar.load();
     j["fovCircle"] = gSet.fovCircle.load(); j["hud"] = gSet.hud.load();
     j["humanize"] = gSet.humanize.load(); j["aimPrediction"] = gSet.aimPrediction.load();
     j["aimToggle"] = gSet.aimToggle.load(); j["triggerRequireAim"] = gSet.triggerRequireAim.load();
@@ -258,7 +259,7 @@ void applySnapshotState(const std::string& state)
     flag("distance", gSet.distance); flag("skeleton", gSet.skeleton); flag("teamCheck", gSet.teamCheck);
     flag("showBots", gSet.showBots); flag("showDbno", gSet.showDbno); flag("aimbot", gSet.aimbot);
     flag("triggerbot", gSet.triggerbot); flag("badges", gSet.badges); flag("visibleOnly", gSet.visibleOnly);
-    flag("radar", gSet.radar); flag("radarCone", gSet.radarCone); flag("fovCircle", gSet.fovCircle);
+    flag("radar", gSet.radar); flag("radarCone", gSet.radarCone); flag("smartRadar", gSet.smartRadar); flag("fovCircle", gSet.fovCircle);
     flag("hud", gSet.hud); flag("humanize", gSet.humanize); flag("aimPrediction", gSet.aimPrediction);
     flag("aimToggle", gSet.aimToggle); flag("triggerRequireAim", gSet.triggerRequireAim);
     flag("triggerHumanize", gSet.triggerHumanize); flag("headDot", gSet.headDot);
@@ -542,6 +543,25 @@ void drawRadar()
 
         const bool locked = gAimTarget.load() != 0 && p.pawn == gAimTarget.load();
         const ImVec2 at(center.x + blip.x * radius, center.y - blip.y * radius);
+        // 1.8: smart radar classifies a blip as on-screen, far (rim) or
+        // off-camera (dim marker), matching the public external method.
+        bool inViewNow = true;
+        if (gSet.smartRadar.load() && st.camera.valid) {
+            float sx = 0.f, sy = 0.f;
+            if (nf::worldToScreen(st.camera, p.root, static_cast<int>(display.x), static_cast<int>(display.y), sx, sy)) {
+                const float nx = (sx - display.x * 0.5f) / (display.x * 0.5f);
+                const float ny = (sy - display.y * 0.5f) / (display.y * 0.5f);
+                inViewNow = nf::smartRadarView(nx, ny).inView;
+            } else {
+                inViewNow = false;
+            }
+        }
+        const int cls = nf::smartRadarClass(inViewNow, blip.onEdge, p.distance, gSet.maxDistance.load());
+        if (cls == 2) {
+            // Off camera: small dim marker so it does not read as close.
+            draw->AddCircleFilled(at, locked ? 3.f : 2.2f, teamColor(p.team) & 0x80FFFFFFu);
+            continue;
+        }
         if (blip.onEdge) {
             draw->AddCircleFilled(at, locked ? 4.f : 3.f, teamColor(p.team));
             draw->AddCircle(at, locked ? 6.f : 5.f, IM_COL32(255, 255, 255, 90), 12, 1.f);
@@ -584,6 +604,9 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
     if (forced >= 0 && forced < 5) page = forced;
     static int lastPage = -1;
     static float pillY = -1.f;
+    static float pageAlpha = 1.f;
+    const bool pageChanged = page != lastPage;
+    pageAlpha = nf::pageFadeAlpha(pageAlpha, lastDt, pageChanged);
 
     ImGui::SetNextWindowSize(ImVec2(780.f, 680.f), ImGuiCond_FirstUseEver);
     ImGui::SetNextWindowPos(ImVec2(140.f, 70.f), ImGuiCond_FirstUseEver);
@@ -736,6 +759,8 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
 
     // ---- content ----
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(20.f, 14.f));
+    // 1.8: page switch micro-fade (content fades in over ~120 ms).
+    ImGui::PushStyleVar(ImGuiStyleVar_Alpha, ImGui::GetStyle().Alpha * (0.55f + 0.45f * pageAlpha));
     ImGui::SetCursorScreenPos(ImVec2(winPos.x + sidebarW, contentY));
     ImGui::BeginChild("##content", ImVec2(winSize.x - sidebarW, bodyBottom - contentY), false, ImGuiWindowFlags_None);
     {
@@ -891,11 +916,13 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
             widgets::Card card("radar", "Radar", "Top-down blips rotated by your camera yaw");
             toggle("radar", "Radar", gSet.radar, "Show the radar in the bottom-left corner");
             toggle("cone", "View cone", gSet.radarCone, "Shade the area your camera is looking at");
+            toggle("smart", "Smart radar", gSet.smartRadar,
+                "Dim blips for players outside the camera view so far/off-screen reads differently");
             float size = gSet.radarSize.load();
             if (widgets::sliderRow("rsize", "Size", &size, 80.f, 360.f, "%.0f px")) gSet.radarSize = size;
             float range = gSet.radarRange.load();
             if (widgets::sliderRow("rrange", "Range", &range, 20.f, 400.f, "%.0f m")) gSet.radarRange = range;
-            noteLine("Blips beyond range sit on the rim (circular clamp). Needs only world positions.");
+            noteLine("Blips beyond range sit on the rim (circular clamp). Smart radar dims off-camera blips.");
         }
 
         if (page == 3) {
@@ -1028,6 +1055,7 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
         }
     }
     ImGui::EndChild();
+    ImGui::PopStyleVar(); // alpha
     ImGui::PopStyleVar();
 
     // ---- footer ----

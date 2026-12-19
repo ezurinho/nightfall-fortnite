@@ -485,7 +485,7 @@ static void testOffsetsFeed()
 static void testSelfUpdate()
 {
     using namespace app;
-    CHECK(std::string(versionString()) == "1.7");
+    CHECK(std::string(versionString()) == "1.8");
     CHECK(normalizeVersion("v1.2") == "1.2");
     CHECK(normalizeVersion("V2.0.1") == "2.0.1");
     CHECK(normalizeVersion("release-1.2.0") == "1.2.0");
@@ -519,6 +519,44 @@ static void testSelfUpdate()
     CHECK(checksumFor(sums, "nightfall.exe") == "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd");
     CHECK(checksumFor(sums, "offsets.json") == "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee");
     CHECK(checksumFor(sums, "missing.exe").empty());
+}
+
+static void testEspModelAndHumanize18()
+{
+    using namespace nf;
+    // 1.8: smart radar view / class / bearing / fade helpers.
+    {
+        CHECK(smartRadarView(0.0f, 0.0f).inView);
+        CHECK(smartRadarView(0.89f, 0.89f).inView);
+        CHECK(!smartRadarView(0.9f, 0.0f).inView);
+        CHECK(!smartRadarView(-0.9f, 0.0f).inView);
+        CHECK(!smartRadarView(0.0f, 0.9f).inView);
+        CHECK(!smartRadarView(std::nanf(""), 0.0f).inView);
+        CHECK(smartRadarView(0.0f, 0.0f).inMap);
+        CHECK(!smartRadarView(0.0f, 1.4f).inMap);
+        CHECK(smartRadarView(0.0f, 1.36f).inMap);
+        CHECK(smartRadarClass(true, false, 10.0, 400.f) == 0);
+        CHECK(smartRadarClass(true, true, 10.0, 400.f) == 1);
+        CHECK(smartRadarClass(true, false, 500.0, 400.f) == 1);
+        CHECK(smartRadarClass(false, false, 10.0, 400.f) == 2);
+        CHECK(smartRadarClass(true, false, 500.0, 0.f) == 0);
+        CHECK_NEAR(radarBearing(0.f, 1.f), 0.f, 1e-3f);
+        CHECK_NEAR(radarBearing(1.f, 0.f), 90.f, 1e-3f);
+        CHECK_NEAR(radarBearing(0.f, -1.f), 180.f, 1e-3f);
+        CHECK_NEAR(radarBearing(-1.f, 0.f), 270.f, 1e-3f);
+        CHECK(radarBearing(std::nanf(""), 1.f) == 0.f);
+        float a = pageFadeAlpha(0.f, 1.f / 60.f, true);
+        CHECK(a == 0.f);
+        for (int i = 0; i < 60; ++i) a = pageFadeAlpha(a, 1.f / 60.f, false);
+        CHECK(a > 0.99f && a <= 1.f);
+        CHECK(pageFadeAlpha(0.5f, 0.f, false) == 0.5f);
+        CHECK(pageFadeAlpha(std::nanf(""), 0.016f, false) >= 0.f);
+        CHECK(pageFadeAlpha(0.9f, 5.f, false) <= 1.f);
+        float e = espFadeAlpha(1.f, 0.016f, true);
+        CHECK(e == 0.f);
+        for (int i = 0; i < 60; ++i) e = espFadeAlpha(e, 1.f / 60.f, false);
+        CHECK(e > 0.99f);
+    }
 }
 
 static void testEspModelAndHumanize14()
@@ -683,6 +721,7 @@ int main()
     testOffsetsAgeAndToggles();
     testSelfUpdate();
     testEspModelAndHumanize14();
+    testEspModelAndHumanize18();
     std::printf("\n%d checks, %d failures\n", gChecks, gFailures);
     testUndoStack();
     return gFailures == 0 ? 0 : 1;
