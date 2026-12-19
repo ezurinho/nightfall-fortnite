@@ -12,6 +12,15 @@ Overlay                 D3D11 -> DIB -> UpdateLayeredWindow, WS_EX_LAYERED | WS_
 Offsets                 offsets.json, hot-editable, one-command update from a public dump
 ```
 
+## Animated glass sheen (1.19)
+
+- The menu surface now draws two soft accent light blobs that drift slowly with
+  `ImGui::GetTime()` behind the content (alpha 5-6%, 6 stacked rings each), so the
+  surface feels alive without hurting readability; colors follow the active theme and
+  the RGB accent cycle. Drawn first so every card, toggle and label sits above it.
+- Reviewed at 1080x760 in the preview frames (Visuals, Simple): tabs, cards and footer
+  stay legible and nothing clips.
+
 ## UI themes (1.18)
 
 - New **Theme** selector (Config -> Settings, Simple and Advanced, persisted as `theme_id`):
@@ -384,8 +393,8 @@ tests.bat          :: projection, name decrypt, JSON hex, offsets loading, human
 
 `cmake -B build -A x64 && cmake --build build --config Release` works too.
 
-Version **1.18**: `build\nightfall-tests.exe` prints `3963 checks, 0 failures`; `--preset` from the command line, the quick toggle keys / offsets age line (1.2), the auto-update helpers (release feed JSON, version compare, checksum line, 1.3), the ESP/radar/aim helpers (radar blip clamp, feet box, visibility filter, pixel accumulator, worker backoff + jitter, 1.4), the visibility heuristic + keybind conflict counter (1.5), the 44.10 offsets load/consensus values, README/hex feed parsing, validated merge (required-key rejection without mutation, `LastRenderTime` alt/demote handling), `renderVisibleAt` / `pickRenderTime` and `FTransform` composition and the undo/redo stack (1.7) are covered there.
-Version **1.18**: `build\nightfall-tests.exe` prints `3962 checks, 0 failures`; `--preset` from the command line, the quick toggle keys / offsets age line (1.2), the auto-update helpers (release feed JSON, version compare, checksum line, 1.3), the ESP/radar/aim helpers (radar blip clamp, feet box, visibility filter, pixel accumulator, worker backoff + jitter, 1.4), the visibility heuristic + keybind conflict counter (1.5), the 44.10 offsets load/consensus values, README/hex feed parsing, validated merge (required-key rejection without mutation, `LastRenderTime` alt/demote handling), `renderVisibleAt` / `pickRenderTime` and `FTransform` composition and the undo/redo stack (1.7) are covered there.
+Version **1.19**: `build\nightfall-tests.exe` prints `3963 checks, 0 failures`; `--preset` from the command line, the quick toggle keys / offsets age line (1.2), the auto-update helpers (release feed JSON, version compare, checksum line, 1.3), the ESP/radar/aim helpers (radar blip clamp, feet box, visibility filter, pixel accumulator, worker backoff + jitter, 1.4), the visibility heuristic + keybind conflict counter (1.5), the 44.10 offsets load/consensus values, README/hex feed parsing, validated merge (required-key rejection without mutation, `LastRenderTime` alt/demote handling), `renderVisibleAt` / `pickRenderTime` and `FTransform` composition and the undo/redo stack (1.7) are covered there.
+Version **1.19**: `build\nightfall-tests.exe` prints `3962 checks, 0 failures`; `--preset` from the command line, the quick toggle keys / offsets age line (1.2), the auto-update helpers (release feed JSON, version compare, checksum line, 1.3), the ESP/radar/aim helpers (radar blip clamp, feet box, visibility filter, pixel accumulator, worker backoff + jitter, 1.4), the visibility heuristic + keybind conflict counter (1.5), the 44.10 offsets load/consensus values, README/hex feed parsing, validated merge (required-key rejection without mutation, `LastRenderTime` alt/demote handling), `renderVisibleAt` / `pickRenderTime` and `FTransform` composition and the undo/redo stack (1.7) are covered there.
 
 ## Detection notes
 
