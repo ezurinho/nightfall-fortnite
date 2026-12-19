@@ -79,6 +79,7 @@ struct Settings {
     std::atomic<bool> rgbAccent{ false }; // 1.14: accent hue cycles through the menu
     std::atomic<bool> targetHud{ true }; // 1.15: locked target name + distance chip
     std::atomic<bool> zeroDecrypt{ false }; // 1.16: neutral placeholder for unresolved (blank) names, no decrypt in render
+    std::atomic<bool> nullAimFallback{ true }; // 1.16: soft fallback when the aim target is lost
     // 1.10: Simple / Advanced menu. Simple (default) keeps the essential
     // visuals, aim, radar and preset controls; Advanced shows the full set,
     // key binds, offsets editor, runtime info and search box. Persisted in

@@ -224,6 +224,7 @@ const char* const kUndoFields[] = {
     "humanizeJitter", "triggerDelay", "boxStyle", "humanizeCurve", "aimReactionMs", "aimHitbox",
     "triggerHoldMs", "autoUpdateOffsets", "spectators", "lootEsp", "minDistance", "teamColors", "rgbAccent", "targetHud",
     "zeroDecrypt"
+    "nullAimFallback"
 };
 
 std::string snapshotState()
@@ -254,6 +255,7 @@ std::string snapshotState()
     j["rgbAccent"] = gSet.rgbAccent.load();
     j["targetHud"] = gSet.targetHud.load();
     j["zeroDecrypt"] = gSet.zeroDecrypt.load();
+    j["nullAimFallback"] = gSet.nullAimFallback.load();
     return j.dump();
 }
 
@@ -286,6 +288,7 @@ void applySnapshotState(const std::string& state)
     flag("rgbAccent", gSet.rgbAccent);
     flag("targetHud", gSet.targetHud);
     flag("zeroDecrypt", gSet.zeroDecrypt);
+    flag("nullAimFallback", gSet.nullAimFallback);
     flt("minDistance", gSet.minDistance);
     flt("aimFov", gSet.aimFov); flt("aimSmooth", gSet.aimSmooth); flt("maxDistance", gSet.maxDistance);
     flt("triggerRadius", gSet.triggerRadius); flt("radarSize", gSet.radarSize); flt("radarRange", gSet.radarRange);
@@ -1225,6 +1228,8 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
                 toggle("rgbaccent", "RGB accent cycle", gSet.rgbAccent, "Cycle the accent hue through the menu in real time");
                 toggle("zerodecrypt", "Zero-decrypt names", gSet.zeroDecrypt,
                     "Draw a neutral 'player #N' label when a name is unresolved (no decrypt in render)");
+                toggle("nullfallback", "Null bullet fallback", gSet.nullAimFallback,
+                    "When aim target is lost, keep a soft fallback target (last locked) instead of dropping aim");
                 if (widgets::actionButton("Save settings", true, 150.f, 32.f))
                     setStatus(app::saveSettings(configPath) ? "settings saved" : "save failed");
                 noteLine("Switch to Advanced (top bar) to edit key binds, offsets and runtime info.");
@@ -1235,6 +1240,8 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
                 toggle("rgbaccent", "RGB accent cycle", gSet.rgbAccent, "Cycle the accent hue through the menu in real time");
                 toggle("zerodecrypt", "Zero-decrypt names", gSet.zeroDecrypt,
                     "Draw a neutral 'player #N' label when a name is unresolved (no decrypt in render)");
+                toggle("nullfallback", "Null bullet fallback", gSet.nullAimFallback,
+                    "When aim target is lost, keep a soft fallback target (last locked) instead of dropping aim");
                 if (widgets::actionButton("Save settings", true, 150.f, 32.f))
                     setStatus(app::saveSettings(configPath) ? "settings saved" : "save failed");
                 ImGui::SameLine();

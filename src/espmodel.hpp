@@ -327,6 +327,23 @@ inline std::string targetBadge(const std::string& name, double distance, bool lo
     return "locked  " + n + "  " + std::to_string(d) + " m";
 }
 
+// 1.16: null bullet fallback. When the locked aim target disappears, keep a
+// soft fallback (last locked state) for up to 0.5 s instead of dropping aim
+// immediately. Weight is the soft-steer factor used by gameplay; no memory
+// reads are added, the caller only holds its existing target state.
+struct NullFallbackDecision {
+    bool useFallback = false;
+    float weight = 0.f;
+};
+
+inline NullFallbackDecision nullFallback(bool targetLocked, bool fallbackAllowed, float lastLockAgeSeconds)
+{
+    if (!targetLocked && fallbackAllowed && std::isfinite(lastLockAgeSeconds)
+        && lastLockAgeSeconds >= 0.f && lastLockAgeSeconds < 0.5f)
+        return { true, 0.35f };
+    return { false, 0.f };
+}
+
 // 1.14: HSV-ish hue wheel -> RGB 0..255 for the RGB accent cycle. phase wraps
 // every 1.0 (0 = red, 0.33 = green, 0.66 = blue). Pure, covered by tests.
 inline void hueRgb(float phase, int& r, int& g, int& b, float saturation = 0.70f, float value = 0.96f)

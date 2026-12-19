@@ -488,6 +488,27 @@ static void testSelfUpdate()
     CHECK(std::string(versionString()) == "1.16");
     // 1.10: Simple / Advanced view defaults to Simple and round-trips through config.
     CHECK(app::gSet.advancedView.load() == false);
+    // 1.16: null bullet fallback helper + null_aim_fallback persistence.
+    {
+        CHECK(app::gSet.nullAimFallback.load() == true);
+        const nf::NullFallbackDecision locked = nf::nullFallback(true, true, 0.1f);
+        CHECK(!locked.useFallback && locked.weight == 0.f);
+        const nf::NullFallbackDecision fresh = nf::nullFallback(false, true, 0.1f);
+        CHECK(fresh.useFallback && fresh.weight == 0.35f);
+        const nf::NullFallbackDecision edge = nf::nullFallback(false, true, 0.5f);
+        CHECK(!edge.useFallback && edge.weight == 0.f);
+        const nf::NullFallbackDecision old = nf::nullFallback(false, true, 0.9f);
+        CHECK(!old.useFallback && old.weight == 0.f);
+        const nf::NullFallbackDecision disallowed = nf::nullFallback(false, false, 0.1f);
+        CHECK(!disallowed.useFallback && disallowed.weight == 0.f);
+        app::gSet.nullAimFallback = false;
+        const std::string bundle = app::exportProfileJson();
+        app::gSet.nullAimFallback = true;
+        std::string error;
+        CHECK(app::importProfileJsonText(bundle, error));
+        CHECK(app::gSet.nullAimFallback.load() == false);
+        app::gSet.nullAimFallback = true;
+    }
     // 1.15: locked target HUD badge + target_hud persistence.
     {
         CHECK(nf::targetBadge("Bob", 27.4, false).empty());
@@ -619,6 +640,7 @@ static void testSelfUpdate()
         CHECK(profile["settings"].contains("team_colors"));
         CHECK(profile["settings"].contains("min_distance"));
         CHECK(profile["settings"].contains("zero_decrypt"));
+        CHECK(profile["settings"].contains("null_aim_fallback"));
         app::State emptyState;
         const std::string infoJson = app::stateJson(emptyState, "Fortnite+Release-44.10");
         nlohmann::json infoJ;
