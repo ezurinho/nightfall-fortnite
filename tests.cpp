@@ -485,7 +485,9 @@ static void testOffsetsFeed()
 static void testSelfUpdate()
 {
     using namespace app;
-    CHECK(std::string(versionString()) == "1.9");
+    CHECK(std::string(versionString()) == "1.10");
+    // 1.10: Simple / Advanced view defaults to Simple and round-trips through config.
+    CHECK(app::gSet.advancedView.load() == false);
     CHECK(normalizeVersion("v1.2") == "1.2");
     CHECK(normalizeVersion("V2.0.1") == "2.0.1");
     CHECK(normalizeVersion("release-1.2.0") == "1.2.0");

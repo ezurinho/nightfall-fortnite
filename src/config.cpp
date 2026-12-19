@@ -126,6 +126,9 @@ float clampFloat(float value, float lo, float hi)
 
 void loadSettings(const nlohmann::json& j)
 {
+    if (j.contains("ui") && j["ui"].is_object()) {
+        gSet.advancedView = jsonBool(j["ui"], "advanced", gSet.advancedView.load());
+    }
     if (!j.contains("settings")) return;
     const auto& s = j["settings"];
     gSet.menuKey = jsonInt(s, "menu_key", gSet.menuKey.load());
@@ -238,6 +241,8 @@ bool saveSettings(const std::string& path)
         { "aim_toggle_key", gSet.aimBotToggleKey.load() },
         { "auto_update_offsets", gSet.autoUpdateOffsets.load() }
     };
+
+    j["ui"] = { { "advanced", gSet.advancedView.load() } };
 
     // 1.7: atomic save (temp + MoveFileExW replace) so a crash or a concurrent
     // offsets refresh can never leave a half-written offsets.json.
