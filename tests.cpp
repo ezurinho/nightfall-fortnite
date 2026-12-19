@@ -555,6 +555,20 @@ static void testSelfUpdate()
         CHECK(app::gSet.targetHud.load() == false);
         app::gSet.targetHud = true;
     }
+    // 1.17: radar pulse setting round-trips through the profile bundle.
+    {
+        CHECK(app::gSet.radarPulse.load() == true);
+        app::gSet.radarPulse = false;
+        const std::string bundle = app::exportProfileJson();
+        const nlohmann::json parsed = nlohmann::json::parse(bundle);
+        CHECK(parsed["settings"].contains("radar_pulse"));
+        CHECK(parsed["settings"]["radar_pulse"] == false);
+        app::gSet.radarPulse = true;
+        std::string error;
+        CHECK(app::importProfileJsonText(bundle, error));
+        CHECK(app::gSet.radarPulse.load() == false);
+        app::gSet.radarPulse = true;
+    }
     // 1.16: zero-decrypt names placeholder + zero_decrypt persistence.
     {
         CHECK(nf::namePlaceholder("Bob", 3, true) == "Bob");
@@ -670,6 +684,7 @@ static void testSelfUpdate()
         CHECK(profile["settings"].contains("min_distance"));
         CHECK(profile["settings"].contains("zero_decrypt"));
         CHECK(profile["settings"].contains("null_aim_fallback"));
+        CHECK(profile["settings"].contains("radar_pulse"));
         app::State emptyState;
         const std::string infoJson = app::stateJson(emptyState, "Fortnite+Release-44.10");
         nlohmann::json infoJ;
@@ -836,6 +851,32 @@ static void testEspModelAndHumanize18()
         CHECK(e == 0.f);
         for (int i = 0; i < 60; ++i) e = espFadeAlpha(e, 1.f / 60.f, false);
         CHECK(e > 0.99f);
+    }
+
+    // 1.17: radar blip size by distance + nearest-enemy pulse phase.
+    {
+        CHECK(radarBlipSize(0.0, 100.0) == 5);
+        CHECK(radarBlipSize(50.0, 100.0) == 4);
+        CHECK(radarBlipSize(100.0, 100.0) == 2);
+        CHECK(radarBlipSize(250.0, 100.0) == 2);  // beyond range clamps small
+        CHECK(radarBlipSize(-10.0, 100.0) == 5);  // negative clamps large
+        CHECK(radarBlipSize(10.0, 100.0, 4) == 5); // valid range ignores base
+        CHECK(radarBlipSize(10.0, 0.0) == 3);      // invalid range -> base
+        CHECK(radarBlipSize(10.0, -50.0, 4) == 4);
+        CHECK(radarBlipSize(std::nan(""), 100.0) == 3);
+        CHECK(radarBlipSize(10.0, std::numeric_limits<double>::infinity()) == 3);
+        CHECK(radarPulseActive(0.0f));
+        CHECK(radarPulseActive(0.41f));
+        CHECK(!radarPulseActive(0.421f));
+        CHECK(!radarPulseActive(0.9f));
+        CHECK(radarPulseActive(1.2f));   // next period start
+        CHECK(radarPulseActive(2.5f));   // 2.5 % 1.2 = 0.1
+        CHECK(!radarPulseActive(2.95f)); // 2.95 % 1.2 = 0.55
+        CHECK(radarPulseActive(0.34f, 1000));
+        CHECK(!radarPulseActive(0.36f, 1000));
+        CHECK(!radarPulseActive(0.1f, 0));
+        CHECK(!radarPulseActive(std::nanf(""), 1200));
+        CHECK(!radarPulseActive(std::numeric_limits<float>::infinity(), 1200));
     }
 }
 

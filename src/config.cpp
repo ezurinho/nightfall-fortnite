@@ -188,6 +188,7 @@ void loadSettings(const nlohmann::json& j)
     gSet.zeroDecrypt = jsonBool(s, "zero_decrypt", gSet.zeroDecrypt.load());
     gSet.nullAimFallback = jsonBool(s, "null_aim_fallback", gSet.nullAimFallback.load());
     gSet.themeId = static_cast<int>(jsonFloat(s, "theme_id", static_cast<float>(gSet.themeId.load())));
+    gSet.radarPulse = jsonBool(s, "radar_pulse", gSet.radarPulse.load());
     if (s.contains("name_filter") && s["name_filter"].is_string()) {
         const std::string f = s["name_filter"].get<std::string>();
         const size_t n = f.size() < 31 ? f.size() : 31;
@@ -282,6 +283,7 @@ bool saveSettings(const std::string& path)
         { "zero_decrypt", gSet.zeroDecrypt.load() },
         { "null_aim_fallback", gSet.nullAimFallback.load() },
         { "theme_id", gSet.themeId.load() },
+        { "radar_pulse", gSet.radarPulse.load() },
         { "name_filter", std::string(gSet.nameFilter[0].load() == 0 ? "" : nameFilterString()) }
     };
 
@@ -364,6 +366,7 @@ std::string exportProfileJson()
         { "zero_decrypt", gSet.zeroDecrypt.load() },
         { "null_aim_fallback", gSet.nullAimFallback.load() },
         { "theme_id", gSet.themeId.load() },
+        { "radar_pulse", gSet.radarPulse.load() },
         { "name_filter", std::string(gSet.nameFilter[0].load() == 0 ? "" : nameFilterString()) }
     };
     return j.dump(2) + "\n";

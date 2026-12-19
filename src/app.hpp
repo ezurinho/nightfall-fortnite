@@ -81,6 +81,7 @@ struct Settings {
     std::atomic<bool> zeroDecrypt{ false }; // 1.16: neutral placeholder for unresolved (blank) names, no decrypt in render
     std::atomic<int> themeId{ 0 }; // 1.18: UI theme id (0 Aurora, 1 Midnight, 2 Neon, 3 Glass)
     std::atomic<bool> nullAimFallback{ true }; // 1.16: soft fallback when the aim target is lost
+    std::atomic<bool> radarPulse{ true }; // 1.17: pulsing ring around the nearest enemy radar blip
     // 1.10: Simple / Advanced menu. Simple (default) keeps the essential
     // visuals, aim, radar and preset controls; Advanced shows the full set,
     // key binds, offsets editor, runtime info and search box. Persisted in
