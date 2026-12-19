@@ -752,9 +752,17 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
         const float contentW = ImGui::GetContentRegionAvail().x;
         widgets::text(cdraw, theme::mediumFont, 21.f, ImVec2(headPos.x, headPos.y), theme::textColor, kPageTitles[page]);
         widgets::text(cdraw, theme::smallFont, 14.f, ImVec2(headPos.x, headPos.y + 27.f), theme::mutedText, kPageSubs[page]);
+        // Ctrl+F focuses the search box, Esc clears it (1.7).
         ImGui::SetCursorScreenPos(ImVec2(headPos.x + contentW - 208.f, headPos.y + 3.f));
-        if (widgets::searchBox("##search", filterBuf, sizeof(filterBuf), 208.f))
-            widgets::setFilter(filterBuf);
+        const bool focusSearch = keyDown(VK_CONTROL) && (GetAsyncKeyState('F') & 1) != 0;
+        if (focusSearch) ImGui::SetKeyboardFocusHere();
+        const bool edited = widgets::searchBox("##search", filterBuf, sizeof(filterBuf), 208.f);
+        if (ImGui::IsItemFocused() && keyDown(VK_ESCAPE)) {
+            filterBuf[0] = '\0';
+            widgets::setFilter("");
+            ImGui::SetKeyboardFocusHere(-1);
+        }
+        if (edited) widgets::setFilter(filterBuf);
         {
             const unsigned int hits = widgets::matchCount();
             if (widgets::filterActive() && hits > 0) {

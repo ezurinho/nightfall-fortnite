@@ -86,7 +86,7 @@ Offsets                 offsets.json, hot-editable, one-command update from a pu
   (players / offsets freshness / fps); 188 px sidebar with geometry-drawn icons, a sliding selection pill,
   hover nudge and always-visible preset pills; card sections drawn with `ImDrawListSplitter`; animated
   toggle switches, custom sliders with value pills, combo rows, pill buttons, a search box that filters
-  every row (`N matches`, empty state) and a 4 s fading status strip in the footer. Typography is Poppins
+  every row (`N matches`, empty state, `Ctrl+F` to focus, `Esc` to clear) and a 4 s fading status strip in the footer. Typography is Poppins
   14 / 17 / 21 from the embedded font. Pages: Visuals, Aimbot (with a live Match card), Radar, Config
   (key binds, offsets freshness, settings) and Info. `preview.bat` renders all five pages offscreen
   (D3D11 + ImGui, 780x680) to `build\menu-preview-*.bmp` for visual review without the game.
