@@ -58,6 +58,8 @@ struct Settings {
     std::atomic<bool> aimToggle{ false };        // aim key latches aim on/off instead of holding
     std::atomic<bool> triggerRequireAim{ false }; // triggerbot only fires while aim is active
     std::atomic<bool> headDot{ false };          // small dot on the target head
+    std::atomic<int> espToggleKey{ VK_INSERT };  // toggle ESP without opening the menu
+    std::atomic<int> aimBotToggleKey{ VK_DELETE }; // toggle aimbot without opening the menu
 };
 
 extern Settings gSet;
@@ -100,6 +102,14 @@ int detectPreset();
 // dashes and underscores are ignored ("semi-rage", "semi_rage", "semi rage").
 int presetByName(const std::string& name);
 const char* presetName(int preset);
+
+// 1.2: one-line status for the Config page: how old the loaded offsets file is,
+// shown as "offsets build <build> · updated <N> days ago" so the user knows
+// whether Fortnite patched and --update-offsets is needed. Pure helper.
+std::string offsetsAgeText(long long mtimeSeconds, long long nowSeconds, const std::string& build);
+
+// 1.2: quick toggle keys (ESP, aimbot) and their printable names.
+int nextToggleState(int current);
 
 // ---- gameplay --------------------------------------------------------------
 

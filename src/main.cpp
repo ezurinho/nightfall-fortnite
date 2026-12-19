@@ -77,6 +77,8 @@ int runOverlay(wraith::Process& process, nf::Game& game, const std::string& conf
     bool quit = false;
     bool menuWasDown = false;
     bool panicWasDown = false;
+    bool espToggleWasDown = false;
+    bool aimToggleWasDown = false;
     overlay.setInteractive(menuOpen);
 
     while (!quit && !app::gStop.load() && overlay.running()) {
@@ -85,6 +87,15 @@ int runOverlay(wraith::Process& process, nf::Game& game, const std::string& conf
         const bool panicDown = app::keyDown(app::gSet.panicKey.load());
         if (panicDown && !panicWasDown) app::gPanic = !app::gPanic.load();
         panicWasDown = panicDown;
+        const bool espToggleDown = app::keyDown(app::gSet.espToggleKey.load());
+        if (espToggleDown && !espToggleWasDown) app::gSet.esp = app::nextToggleState(app::gSet.esp.load());
+        espToggleWasDown = espToggleDown;
+        const bool aimToggleDown = app::keyDown(app::gSet.aimBotToggleKey.load());
+        if (aimToggleDown && !aimToggleWasDown) {
+            app::gSet.aimbot = app::nextToggleState(app::gSet.aimbot.load());
+            if (!app::gSet.aimbot.load()) app::gAimTarget = 0;
+        }
+        aimToggleWasDown = aimToggleDown;
 
         const bool menuDown = app::keyDown(app::gSet.menuKey.load());
         if (menuDown && !menuWasDown) {

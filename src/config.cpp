@@ -135,6 +135,8 @@ void loadSettings(const nlohmann::json& j)
     gSet.aimToggle = jsonBool(s, "aim_toggle", gSet.aimToggle.load());
     gSet.triggerRequireAim = jsonBool(s, "trigger_require_aim", gSet.triggerRequireAim.load());
     gSet.headDot = jsonBool(s, "head_dot", gSet.headDot.load());
+    gSet.espToggleKey = clampInt(jsonInt(s, "esp_toggle_key", gSet.espToggleKey.load()), 1, 255);
+    gSet.aimBotToggleKey = clampInt(jsonInt(s, "aim_toggle_key", gSet.aimBotToggleKey.load()), 1, 255);
 }
 
 bool saveSettings(const std::string& path)
@@ -187,13 +189,32 @@ bool saveSettings(const std::string& path)
         { "panic_key", gSet.panicKey.load() },
         { "aim_toggle", gSet.aimToggle.load() },
         { "trigger_require_aim", gSet.triggerRequireAim.load() },
-        { "head_dot", gSet.headDot.load() }
+        { "head_dot", gSet.headDot.load() },
+        { "esp_toggle_key", gSet.espToggleKey.load() },
+        { "aim_toggle_key", gSet.aimBotToggleKey.load() }
     };
 
     std::ofstream out(path);
     if (!out) return false;
     out << j.dump(2);
     return true;
+}
+
+
+std::string offsetsAgeText(long long mtimeSeconds, long long nowSeconds, const std::string& build)
+{
+    std::string label = build.empty() ? "unknown build" : build;
+    if (mtimeSeconds <= 0 || nowSeconds <= 0) return "offsets " + label + " · age unknown";
+    long long age = nowSeconds - mtimeSeconds;
+    if (age < 0) age = 0;
+    const long long days = age / 86400;
+    if (days <= 0) return "offsets " + label + " · updated today";
+    return "offsets " + label + " · updated " + std::to_string(days) + (days == 1 ? " day ago" : " days ago");
+}
+
+int nextToggleState(int current)
+{
+    return current ? 0 : 1;
 }
 
 // ---- presets ---------------------------------------------------------------

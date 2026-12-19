@@ -34,6 +34,8 @@ Offsets                 offsets.json, hot-editable, one-command update from a pu
   valid list and exits 1. This makes switching presets scriptable and testable without the game.
 - **Panic key** — `END` by default: hides the overlay and stops aim and trigger immediately;
   press it again to restore. Rebindable in the Config tab.
+- **Quick toggle keys (1.2)** — `INSERT` toggles ESP and `DELETE` toggles the aimbot without opening the menu; both keys appear in the Aimbot tab and can be rebound from the Config tab like the menu, aim, trigger and panic keys. New `esp_toggle_key` / `aim_toggle_key` settings are saved and loaded with the rest.
+- **Offsets age line (1.2)** — the Config tab shows `offsets <build> · updated N days ago` (or `updated today` / `age unknown`) read from the loaded offsets.json mtime and build string, so it is obvious when Fortnite patched and `--update-offsets` should be run.
 - **Offsets updater** — `nightfall --update-offsets` downloads the current public
   `itsunderscores/Fortnite-Offsets` dump and merges the engine / player / aim keys.
 - **Diagnostics** — `--verify`, `--dump`, HUD line ("world ok", "player list unreadable", ...).
@@ -163,7 +165,7 @@ tests.bat          :: projection, name decrypt, JSON hex, offsets loading, human
 
 `cmake -B build -A x64 && cmake --build build --config Release` works too.
 
-Version **1.1**: `build\nightfall-tests.exe` prints `3253 checks, 0 failures`; `--preset` from the command line is covered there (case folding, separators, unknown names, save round-trip).
+Version **1.2**: `build\nightfall-tests.exe` prints `3259 checks, 0 failures`; `--preset` from the command line is covered there (case folding, separators, unknown names, save round-trip).
 
 ## Detection notes
 
