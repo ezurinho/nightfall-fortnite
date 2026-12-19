@@ -45,6 +45,7 @@ struct Settings {
     std::atomic<bool> visibleOnly{ false }; // 1.5: only draw/aim at players the visibility heuristic says are on screen
     std::atomic<bool> radar{ true };
     std::atomic<bool> radarCone{ true };
+    std::atomic<bool> smartRadar{ true }; // 1.8: dim radar blips for players outside the camera view
     std::atomic<float> radarSize{ 170.f };
     std::atomic<float> radarRange{ 150.f };
     std::atomic<bool> fovCircle{ true };

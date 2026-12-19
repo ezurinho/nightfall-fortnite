@@ -146,4 +146,64 @@ inline bool visiblePlayer(bool self, bool dying, bool bot, bool dbno, int team, 
     return true;
 }
 
+// 1.8: smart radar view (public 44.x external method: a drawn blip is "in the
+// camera view" when |normalized screen x| < 0.9 and screen y < 0.9; the height
+// term is screen.y - 0.01 * screen.x < 1.37, used by the map marker). Kept as
+// a pure helper so tests can cover the boundary without a game.
+struct SmartRadarView {
+    bool inView = false;
+    bool inMap = false;
+};
+
+inline SmartRadarView smartRadarView(float screenX, float screenY)
+{
+    SmartRadarView out;
+    if (!std::isfinite(screenX) || !std::isfinite(screenY)) return out;
+    out.inView = std::fabs(screenX) < 0.9f && screenY < 0.9f;
+    out.inMap = (screenY - 0.01f * screenX) < 1.37f;
+    return out;
+}
+
+// 1.8: smart radar blip. A player outside the circular range gets their blip
+// clamped to the rim (radarBlip) and a marker colour class: 0 = target near,
+// 1 = target beyond range (rim), 2 = not in camera view (hidden marker), so
+// the radar can tell "off screen" from "far away".
+inline int smartRadarClass(bool inView, bool onEdge, double distance, float maxDistance)
+{
+    if (!inView) return 2;
+    if (onEdge || (maxDistance > 0.f && distance > static_cast<double>(maxDistance))) return 1;
+    return 0;
+}
+
+// 1.8: returns a yaw angle in degrees (0..360) for a radar point relative to
+// the origin, clockwise from forward, used for the compass tick on the rim.
+inline float radarBearing(float lateralM, float forwardM)
+{
+    if (!std::isfinite(lateralM) || !std::isfinite(forwardM)) return 0.f;
+    float deg = std::atan2(lateralM, forwardM) * 180.f / 3.14159265f;
+    if (deg < 0.f) deg += 360.f;
+    return deg;
+}
+
+// 1.8: page transition alpha for the micro-fade (0..1). Starts at 0 when the
+// page changed and approaches 1 with a 14/s exponential, clamped so a slow
+// frame never skips the animation.
+inline float pageFadeAlpha(float current, float dt, bool changed)
+{
+    if (!std::isfinite(current)) current = 0.f;
+    if (changed) return 0.f;
+    if (!std::isfinite(dt) || dt <= 0.f) return current;
+    const float step = dt > 0.25f ? 0.25f : dt;
+    const float next = current + (1.f - current) * (1.f - std::exp(-14.f * step));
+    return next > 0.999f ? 1.f : (next < 0.f ? 0.f : next);
+}
+
+// 1.8: ESP fade-in weight: a player that just appeared fades in so the
+// overlay never pops hard. Same exponential as pageFadeAlpha, 18/s.
+inline float espFadeAlpha(float current, float dt, bool appeared)
+{
+    if (appeared) return 0.f;
+    return pageFadeAlpha(current, dt, false);
+}
+
 } // namespace nf

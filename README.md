@@ -51,6 +51,12 @@ Offsets                 offsets.json, hot-editable, one-command update from a pu
 - **HUD hint strip (1.5)** — a bottom-left strip in the overlay shows the live binds for menu,
   panic, ESP toggle, aimbot toggle and aim key; the Info tab prints `nightfall <version>`.
 - **Version flag (1.5)** — `nightfall --version` prints the built-in version and exits.
+- **Smart radar + page fade (1.8)** — the Radar page gains **Smart radar** (`smart_radar` in
+  `offsets.json`, toggle on the Radar tab): a blip is classified as on-screen, far (rim, via the
+  circular clamp) or **off-camera** (`smartRadarView`: |screen x| < 0.9, screen y < 0.9) and off-camera
+  players are drawn as a small dim marker so "far away" and "behind you" no longer look the same.
+  `radarBearing` gives the rim compass angle. Page switching now has a short content micro-fade
+  (`pageFadeAlpha`, ~120 ms). All helpers are pure (`src/espmodel.hpp`) and unit tested.
 - **Current offsets 44.10 (1.7)** — `offsets.json` now carries the `Fortnite+Release-44.10-CL-61568780`
   consensus values gathered from public dumps (`itsunderscores/Fortnite-Offsets`, the underscores.dev
   SDK viewer, sihost): `gEngine 0x1C755308`, `PlayerArray 0x290`, `GameInstance 0x250`, `GameState 0x1D8`,
@@ -248,7 +254,7 @@ tests.bat          :: projection, name decrypt, JSON hex, offsets loading, human
 
 `cmake -B build -A x64 && cmake --build build --config Release` works too.
 
-Version **1.7**: `build\nightfall-tests.exe` prints `3826 checks, 0 failures`; `--preset` from the command line, the quick toggle keys / offsets age line (1.2), the auto-update helpers (release feed JSON, version compare, checksum line, 1.3), the ESP/radar/aim helpers (radar blip clamp, feet box, visibility filter, pixel accumulator, worker backoff + jitter, 1.4), the visibility heuristic + keybind conflict counter (1.5), the 44.10 offsets load/consensus values, README/hex feed parsing, validated merge (required-key rejection without mutation, `LastRenderTime` alt/demote handling), `renderVisibleAt` / `pickRenderTime` and `FTransform` composition and the undo/redo stack (1.7) are covered there.
+Version **1.8**: `build\nightfall-tests.exe` prints `3852 checks, 0 failures`; `--preset` from the command line, the quick toggle keys / offsets age line (1.2), the auto-update helpers (release feed JSON, version compare, checksum line, 1.3), the ESP/radar/aim helpers (radar blip clamp, feet box, visibility filter, pixel accumulator, worker backoff + jitter, 1.4), the visibility heuristic + keybind conflict counter (1.5), the 44.10 offsets load/consensus values, README/hex feed parsing, validated merge (required-key rejection without mutation, `LastRenderTime` alt/demote handling), `renderVisibleAt` / `pickRenderTime` and `FTransform` composition and the undo/redo stack (1.7) are covered there.
 
 ## Detection notes
 
