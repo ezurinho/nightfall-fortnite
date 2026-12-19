@@ -304,4 +304,32 @@ inline std::string spectatorBadge(int count)
     return "SPECTATORS " + std::to_string(count);
 }
 
+// 1.14: HSV-ish hue wheel -> RGB 0..255 for the RGB accent cycle. phase wraps
+// every 1.0 (0 = red, 0.33 = green, 0.66 = blue). Pure, covered by tests.
+inline void hueRgb(float phase, int& r, int& g, int& b, float saturation = 0.70f, float value = 0.96f)
+{
+    float h = phase - std::floor(phase);
+    if (h < 0.f) h += 1.f;
+    if (saturation < 0.f) saturation = 0.f;
+    if (saturation > 1.f) saturation = 1.f;
+    if (value < 0.f) value = 0.f;
+    if (value > 1.f) value = 1.f;
+    const float c = value * saturation;
+    const float hp = h * 6.f;
+    const float x = c * (1.f - std::fabs(std::fmod(hp, 2.f) - 1.f));
+    const float m = value - c;
+    float rf = 0.f, gf = 0.f, bf = 0.f;
+    switch (static_cast<int>(hp) % 6) {
+    case 0: rf = c; gf = x; break;
+    case 1: rf = x; gf = c; break;
+    case 2: gf = c; bf = x; break;
+    case 3: gf = x; bf = c; break;
+    case 4: rf = x; bf = c; break;
+    default: rf = c; bf = x; break;
+    }
+    r = static_cast<int>((rf + m) * 255.f + 0.5f);
+    g = static_cast<int>((gf + m) * 255.f + 0.5f);
+    b = static_cast<int>((bf + m) * 255.f + 0.5f);
+}
+
 } // namespace nf

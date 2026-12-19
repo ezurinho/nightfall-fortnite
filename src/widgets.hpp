@@ -227,7 +227,7 @@ public:
         draw_->AddRect(min, max, theme::col(theme::strokeColor), 12.f, 0, 1.f);
         // Thin accent bar at the left edge of every card.
         draw_->AddRectFilled(ImVec2(min.x + 1.f, min.y + 12.f), ImVec2(min.x + 3.f, max.y - 12.f),
-            theme::col(theme::accent, 0.55f), 1.f);
+            theme::col(theme::accent(), 0.55f), 1.f);
         splitter_.Merge(draw_);
         ImGui::SetCursorScreenPos(ImVec2(start_.x, max.y + 10.f));
         ImGui::Dummy(ImVec2(1.f, 0.f));
@@ -278,7 +278,7 @@ inline bool toggleRow(const char* key, const char* label, bool* value, const cha
     const float tx = pos.x + width - trackW - 8.f;
     const float ty = pos.y + (height - trackH) * 0.5f;
     const float anim = animate(switchId, *value ? 1.f : 0.f, 16.f);
-    const ImVec4 trackColor = lerpColor(theme::controlBackground, theme::accent, anim);
+    const ImVec4 trackColor = lerpColor(theme::controlBackground, theme::accent(), anim);
     draw->AddRectFilled(ImVec2(tx, ty), ImVec2(tx + trackW, ty + trackH), theme::col(trackColor, 0.95f), 10.f);
     draw->AddRect(ImVec2(tx, ty), ImVec2(tx + trackW, ty + trackH), theme::col(theme::strokeColor), 10.f);
     const float knobX = tx + 10.f + anim * (trackW - 20.f);
@@ -315,8 +315,8 @@ inline bool sliderRow(const char* key, const char* label, float* value, float mi
     const float pillW = valueSize.x + 16.f;
     const float pillX = pos.x + width - pillW - 6.f;
     draw->AddRectFilled(ImVec2(pillX, pos.y + 1.f), ImVec2(pillX + pillW, pos.y + 23.f),
-        theme::col(theme::accentDim, 0.9f), 6.f);
-    text(draw, theme::smallFont, 14.f, ImVec2(pillX + 8.f, pos.y + 2.f), theme::accentBright, buffer);
+        theme::col(theme::accentDim(), 0.9f), 6.f);
+    text(draw, theme::smallFont, 14.f, ImVec2(pillX + 8.f, pos.y + 2.f), theme::accentBright(), buffer);
 
     // Slider hit area.
     const ImVec2 trackMin(pos.x + 10.f, pos.y + headerH + 4.f + (sliderH - 6.f) * 0.5f);
@@ -343,10 +343,10 @@ inline bool sliderRow(const char* key, const char* label, float* value, float mi
     draw->AddRectFilled(trackMin, trackMax, theme::col(theme::controlBackground), 3.f);
     const float handleX = trackMin.x + t * (trackMax.x - trackMin.x);
     if (handleX > trackMin.x + 1.f)
-        draw->AddRectFilled(trackMin, ImVec2(handleX, trackMax.y), theme::col(theme::accent), 3.f);
-    draw->AddCircleFilled(ImVec2(handleX, trackMin.y + 3.f), 6.2f + 1.2f * hoverAnim, theme::col(theme::accentBright), 20);
+        draw->AddRectFilled(trackMin, ImVec2(handleX, trackMax.y), theme::col(theme::accent()), 3.f);
+    draw->AddCircleFilled(ImVec2(handleX, trackMin.y + 3.f), 6.2f + 1.2f * hoverAnim, theme::col(theme::accentBright()), 20);
     draw->AddCircle(ImVec2(handleX, trackMin.y + 3.f), 8.4f + 1.6f * hoverAnim,
-        theme::col(theme::accent, 0.25f * hoverAnim), 20, 1.4f);
+        theme::col(theme::accent(), 0.25f * hoverAnim), 20, 1.4f);
 
     if (desc)
         text(draw, theme::smallFont, 14.f, ImVec2(pos.x + 10.f, pos.y + headerH + 4.f + sliderH + 1.f),
@@ -412,7 +412,7 @@ inline bool comboRow(const char* key, const char* label, int* current, const cha
     draw->AddRectFilled(ImVec2(bx, by), ImVec2(bx + btnW, by + bh),
         theme::col(lerpColor(theme::controlBackground, theme::controlHover, hover)), 8.f);
     draw->AddRect(ImVec2(bx, by), ImVec2(bx + btnW, by + bh),
-        theme::col(lerpColor(theme::strokeColor, theme::accentLine, hover)), 8.f);
+        theme::col(lerpColor(theme::strokeColor, theme::accentLine(), hover)), 8.f);
     const int sel = (current && *current >= 0 && *current < count) ? *current : 0;
     text(draw, theme::smallFont, 14.f, ImVec2(bx + 10.f, by + 5.f), theme::textColor,
         count > 0 ? items[sel] : "");
@@ -452,15 +452,15 @@ inline bool pillButton(const char* key, const char* label, bool active, bool cap
     const bool clicked = ImGui::IsItemClicked();
     ImDrawList* draw = ImGui::GetWindowDrawList();
     const float hover = animate(ImGui::GetID("pillhover"), hovered ? 1.f : 0.f, 18.f);
-    const ImVec4 bg = capturing ? theme::accentDim
-        : (active ? theme::accentDim : lerpColor(theme::controlBackground, theme::controlHover, hover));
-    const ImVec4 border = (active || capturing) ? theme::accentLine : lerpColor(theme::strokeColor, theme::accentLine, hover);
+    const ImVec4 bg = capturing ? theme::accentDim()
+        : (active ? theme::accentDim() : lerpColor(theme::controlBackground, theme::controlHover, hover));
+    const ImVec4 border = (active || capturing) ? theme::accentLine() : lerpColor(theme::strokeColor, theme::accentLine(), hover);
     draw->AddRectFilled(pos, ImVec2(pos.x + width, pos.y + height), theme::col(bg), 8.f);
     draw->AddRect(pos, ImVec2(pos.x + width, pos.y + height), theme::col(border), 8.f);
     const ImVec2 ts = textSize(theme::smallFont, 14.f, label);
     text(draw, theme::smallFont, 14.f,
         ImVec2(pos.x + (width - ts.x) * 0.5f, pos.y + (height - ts.y) * 0.5f),
-        capturing ? theme::accentBright : theme::textColor, label);
+        capturing ? theme::accentBright() : theme::textColor, label);
     ImGui::PopID();
     return clicked;
 }
@@ -475,12 +475,12 @@ inline bool actionButton(const char* label, bool primary = false, float width = 
     const bool clicked = ImGui::IsItemClicked();
     ImDrawList* draw = ImGui::GetWindowDrawList();
     const float hover = animate(ImGui::GetID(label), hovered ? 1.f : 0.f, 18.f);
-    const ImVec4 base = primary ? theme::accent : theme::controlBackground;
-    const ImVec4 hot = primary ? theme::accentBright : theme::controlHover;
+    const ImVec4 base = primary ? theme::accent() : theme::controlBackground;
+    const ImVec4 hot = primary ? theme::accentBright() : theme::controlHover;
     draw->AddRectFilled(pos, ImVec2(pos.x + width, pos.y + height),
         theme::col(lerpColor(base, hot, hover)), 8.f);
     draw->AddRect(pos, ImVec2(pos.x + width, pos.y + height),
-        theme::col(primary ? theme::accentLine : theme::strokeColor), 8.f);
+        theme::col(primary ? theme::accentLine() : theme::strokeColor), 8.f);
     text(draw, theme::regularFont, 17.f,
         ImVec2(pos.x + (width - labelSize.x) * 0.5f, pos.y + (height - labelSize.y) * 0.5f - 1.f),
         primary ? ImVec4(0.08f, 0.06f, 0.12f, 1.f) : theme::textColor, label);

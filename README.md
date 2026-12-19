@@ -12,6 +12,19 @@ Overlay                 D3D11 -> DIB -> UpdateLayeredWindow, WS_EX_LAYERED | WS_
 Offsets                 offsets.json, hot-editable, one-command update from a public dump
 ```
 
+## RGB accent cycle (1.14)
+
+- New **RGB accent cycle** toggle (Config -> Settings, Simple and Advanced, persisted as
+  `rgb_accent`): the menu accent hue advances continuously through the HSV hue wheel
+  (`nf::hueRgb` + `theme::accent()/accentBright()/accentDim()/accentLine()`), including
+  sidebar highlight, active tab, toggles, sliders, buttons and the ImGui style entries
+  resynced each frame. Off by default (fixed purple kit accent).
+- Pure helper `nf::hueRgb` covered by tests (wrap, negative phase, zero saturation,
+  hue ordering) and the setting round-trips through the profile bundle.
+- `preview.bat` with `NF_PREVIEW_RGB=1` renders `menu-preview-rgb-0..2.bmp` at three
+  cycle phases to verify the hue actually changes.
+- Tests: 3945 checks, 0 failures.
+
 ## Profile import + in-menu update check (1.13)
 
 - `nightfall --import-profile FILE`: load a bundle written by `--export-profile` (or a bare
@@ -21,7 +34,7 @@ Offsets                 offsets.json, hot-editable, one-command update from a pu
   (`startUpdateCheck`, detached thread, no UI blocking). When a newer release exists the Info page
   shows `nightfall X is available`, a one-line changelog and an **Update now** button; the button
   only appears when an update is actually available and runs the checksum-verified swap.
-- Tests: 3936 checks, 0 failures.
+- Tests: 3945 checks, 0 failures.
 
 ## Portable profiles, state JSON, verified updates (1.12)
 
@@ -34,7 +47,7 @@ Offsets                 offsets.json, hot-editable, one-command update from a pu
   and writes nothing. The GitHub asset parser now skips nested `uploader` objects, so
   `--update-check` / `--update` / `--verify-update` actually see `nightfall.exe`,
   `offsets.json` and `SHA256SUMS.txt` (same fix as spectre 1.15).
-- Tests: 3936 checks, 0 failures.
+- Tests: 3945 checks, 0 failures.
 
 ## Loot ESP, spectators, filters (1.11)
 
@@ -53,7 +66,7 @@ Offsets                 offsets.json, hot-editable, one-command update from a pu
   instead of the per-team palette.
 - All helpers are pure (`passesDistanceFilter`, `passesNameFilter`, `rarityColor`,
   `lootShortName`, `teamColorRgb`, `spectatorBadge` in `src/espmodel.hpp`) and covered by
-  tests: 3936 checks, 0 failures.
+  tests: 3945 checks, 0 failures.
 
 ## Simple / Advanced view (1.10)
 
@@ -319,7 +332,7 @@ tests.bat          :: projection, name decrypt, JSON hex, offsets loading, human
 
 `cmake -B build -A x64 && cmake --build build --config Release` works too.
 
-Version **1.13**: `build\nightfall-tests.exe` prints `3936 checks, 0 failures`; `--preset` from the command line, the quick toggle keys / offsets age line (1.2), the auto-update helpers (release feed JSON, version compare, checksum line, 1.3), the ESP/radar/aim helpers (radar blip clamp, feet box, visibility filter, pixel accumulator, worker backoff + jitter, 1.4), the visibility heuristic + keybind conflict counter (1.5), the 44.10 offsets load/consensus values, README/hex feed parsing, validated merge (required-key rejection without mutation, `LastRenderTime` alt/demote handling), `renderVisibleAt` / `pickRenderTime` and `FTransform` composition and the undo/redo stack (1.7) are covered there.
+Version **1.14**: `build\nightfall-tests.exe` prints `3945 checks, 0 failures`; `--preset` from the command line, the quick toggle keys / offsets age line (1.2), the auto-update helpers (release feed JSON, version compare, checksum line, 1.3), the ESP/radar/aim helpers (radar blip clamp, feet box, visibility filter, pixel accumulator, worker backoff + jitter, 1.4), the visibility heuristic + keybind conflict counter (1.5), the 44.10 offsets load/consensus values, README/hex feed parsing, validated merge (required-key rejection without mutation, `LastRenderTime` alt/demote handling), `renderVisibleAt` / `pickRenderTime` and `FTransform` composition and the undo/redo stack (1.7) are covered there.
 
 ## Detection notes
 

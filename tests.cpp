@@ -485,9 +485,38 @@ static void testOffsetsFeed()
 static void testSelfUpdate()
 {
     using namespace app;
-    CHECK(std::string(versionString()) == "1.13");
+    CHECK(std::string(versionString()) == "1.14");
     // 1.10: Simple / Advanced view defaults to Simple and round-trips through config.
     CHECK(app::gSet.advancedView.load() == false);
+    // 1.14: RGB accent hue wheel + rgb_accent persistence through profile bundle.
+    {
+        int r = 0, g = 0, b = 0;
+        nf::hueRgb(0.0f, r, g, b);
+        CHECK(r == 245 && g == 73 && b == 73);
+        nf::hueRgb(1.0f, r, g, b);
+        CHECK(r == 245 && g == 73 && b == 73); // wraps
+        nf::hueRgb(0.5f, r, g, b);
+        CHECK(g > 200 && r > 60 && b > 60);
+        int r2 = 0, g2 = 0, b2 = 0;
+        nf::hueRgb(0.25f, r2, g2, b2);
+        CHECK(g2 > r2 && g2 > b2);
+        int r3 = 0, g3 = 0, b3 = 0;
+        nf::hueRgb(-0.25f, r3, g3, b3);
+        int r4 = 0, g4 = 0, b4 = 0;
+        nf::hueRgb(0.75f, r4, g4, b4);
+        CHECK(r3 == r4 && g3 == g4 && b3 == b4); // negative wraps to 0.75
+        CHECK(b3 > r3 && b3 > g3);
+        int rw = 0, gw = 0, bw = 0;
+        nf::hueRgb(0.33f, rw, gw, bw, 0.f, 0.5f);
+        CHECK(rw == 128 && gw == 128 && bw == 128); // zero saturation = grey at value 0.5
+        app::gSet.rgbAccent = true;
+        const std::string bundle = app::exportProfileJson();
+        app::gSet.rgbAccent = false;
+        std::string error;
+        CHECK(app::importProfileJsonText(bundle, error));
+        CHECK(app::gSet.rgbAccent.load() == true);
+        app::gSet.rgbAccent = false;
+    }
     // 1.13: profile import (full bundle, bare settings object, rejects) + update view defaults.
     {
         std::string error;
@@ -548,7 +577,7 @@ static void testSelfUpdate()
         bool parsed = true;
         try { profile = nlohmann::json::parse(profileText); } catch (...) { parsed = false; }
         CHECK(parsed);
-        CHECK(profile.contains("version") && profile["version"] == "1.13");
+        CHECK(profile.contains("version") && profile["version"] == "1.14");
         CHECK(profile.contains("preset"));
         CHECK(profile.contains("settings") && profile["settings"].is_object());
         CHECK(profile["settings"].contains("aim_fov"));
