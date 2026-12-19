@@ -32,6 +32,7 @@ void printUsage()
         "  nightfall --preset NAME   apply a preset (legit, legit+, semi-rage, rage), save, exit\n"
         "  nightfall --info          live state as JSON (read-only, for scripts)\n"
         "  nightfall --export-profile FILE  write a portable profile bundle (settings JSON)\n"
+        "  nightfall --import-profile FILE  load a profile bundle and save it to offsets.json\n"
         "  nightfall --verify-update check + download + SHA256 verify the latest exe, write nothing\n"
         "  nightfall --capturable    keep the overlay in capture (diagnostics)\n"
         "  nightfall --solid         fill the overlay (diagnostics)\n"

@@ -8,13 +8,15 @@
 
 #include <cstdio>
 #include <cstring>
+#include <mutex>
+#include <thread>
 #include <vector>
 
 namespace app {
 
 const char* versionString()
 {
-    return "1.12";
+    return "1.13";
 }
 
 namespace {
@@ -538,6 +540,69 @@ bool applyUpdate(const UpdateInfo& info, std::string& message)
 bool fetchText(const std::wstring& url, std::string& body, std::string& error)
 {
     return winHttpGet(url, body, error, 1024 * 1024);
+}
+
+namespace {
+std::mutex gUpdateMtx;
+UpdateInfo gUpdateInfo;
+bool gUpdateChecked = false;
+bool gUpdateStarted = false;
+
+std::string firstLine(const std::string& text)
+{
+    size_t start = 0;
+    while (start < text.size()) {
+        const size_t end = text.find_first_of("\r\n", start);
+        std::string line = text.substr(start, end == std::string::npos ? std::string::npos : end - start);
+        while (!line.empty() && (line.front() == ' ' || line.front() == '\t')) line.erase(0, 1);
+        while (!line.empty() && (line.back() == ' ' || line.back() == '\t')) line.pop_back();
+        if (!line.empty()) return line.size() > 90 ? line.substr(0, 90) + "..." : line;
+        if (end == std::string::npos) break;
+        start = end + 1;
+    }
+    return {};
+}
+} // namespace
+
+void startUpdateCheck()
+{
+    {
+        std::lock_guard<std::mutex> lock(gUpdateMtx);
+        if (gUpdateStarted) return;
+        gUpdateStarted = true;
+    }
+    std::thread([]() {
+        const UpdateInfo info = checkForUpdate();
+        std::lock_guard<std::mutex> lock(gUpdateMtx);
+        gUpdateInfo = info;
+        gUpdateChecked = true;
+    }).detach();
+}
+
+UpdateCheckView updateCheckView()
+{
+    UpdateCheckView view;
+    std::lock_guard<std::mutex> lock(gUpdateMtx);
+    if (!gUpdateChecked) return view;
+    view.checked = true;
+    view.available = gUpdateInfo.checked && gUpdateInfo.available;
+    view.latest = gUpdateInfo.latest;
+    view.current = gUpdateInfo.current;
+    view.error = gUpdateInfo.checked ? std::string() : gUpdateInfo.error;
+    view.changelog = firstLine(gUpdateInfo.notes);
+    return view;
+}
+
+std::string applyAvailableUpdate()
+{
+    UpdateInfo info;
+    {
+        std::lock_guard<std::mutex> lock(gUpdateMtx);
+        info = gUpdateInfo;
+    }
+    std::string message;
+    if (!applyUpdate(info, message)) return message;
+    return message;
 }
 
 } // namespace app

@@ -485,9 +485,44 @@ static void testOffsetsFeed()
 static void testSelfUpdate()
 {
     using namespace app;
-    CHECK(std::string(versionString()) == "1.12");
+    CHECK(std::string(versionString()) == "1.13");
     // 1.10: Simple / Advanced view defaults to Simple and round-trips through config.
     CHECK(app::gSet.advancedView.load() == false);
+    // 1.13: profile import (full bundle, bare settings object, rejects) + update view defaults.
+    {
+        std::string error;
+        CHECK(!app::importProfileJsonText("not json", error));
+        CHECK(error.find("not valid JSON") != std::string::npos);
+        CHECK(!app::importProfileJsonText("[]", error));
+        CHECK(error.find("object") != std::string::npos);
+        CHECK(!app::importProfileJsonText("{\"ui\":{}}", error));
+        CHECK(error.find("no settings") != std::string::npos);
+        // full bundle round trip: change a value, export, wipe, import, value restored
+        app::gSet.aimFov = 144.f;
+        app::gSet.lootEsp = true;
+        app::gSet.minDistance = 12.f;
+        app::setNameFilter("abc");
+        const std::string bundle = app::exportProfileJson();
+        app::gSet.aimFov = 100.f;
+        app::gSet.lootEsp = false;
+        app::gSet.minDistance = 0.f;
+        app::setNameFilter("");
+        CHECK(app::importProfileJsonText(bundle, error));
+        CHECK(app::gSet.aimFov.load() == 144.f);
+        CHECK(app::gSet.lootEsp.load() == true);
+        CHECK(app::gSet.minDistance.load() == 12.f);
+        CHECK(std::string(app::nameFilterPtr()) == "abc");
+        // bare settings object also accepted
+        CHECK(app::importProfileJsonText("{\"aim_fov\": 88.0}", error));
+        CHECK(app::gSet.aimFov.load() == 88.f);
+        // reset to defaults for later tests
+        app::gSet.aimFov = 140.f;
+        app::gSet.lootEsp = false;
+        app::gSet.minDistance = 0.f;
+        app::setNameFilter("");
+        const app::UpdateCheckView idle = app::updateCheckView();
+        CHECK(idle.checked == false && idle.available == false);
+    }
     // 1.12: real GitHub asset objects nest "uploader":{...} before "name"; the old
     // brace scan missed every asset, which broke --verify-update and update checks.
     {
@@ -513,7 +548,7 @@ static void testSelfUpdate()
         bool parsed = true;
         try { profile = nlohmann::json::parse(profileText); } catch (...) { parsed = false; }
         CHECK(parsed);
-        CHECK(profile.contains("version") && profile["version"] == "1.12");
+        CHECK(profile.contains("version") && profile["version"] == "1.13");
         CHECK(profile.contains("preset"));
         CHECK(profile.contains("settings") && profile["settings"].is_object());
         CHECK(profile["settings"].contains("aim_fov"));
