@@ -19,18 +19,75 @@ inline ImVec4 rgba(int r, int g, int b, float a)
 }
 
 // Kit palette (kept for compatibility with the 1.6 names).
-inline const ImVec4 mainColor = rgba(173, 143, 233, 1.f);
 inline const ImVec4 secondColor = rgba(100, 92, 122, 1.f);
-inline const ImVec4 backgroundColor = rgba(20, 20, 20, 0.5f);
-inline const ImVec4 windowBackground = rgba(15, 16, 19, 0.96f);
 inline const ImVec4 childBackground = rgba(255, 255, 255, 0.035f);
 inline const ImVec4 pageBackground = rgba(11, 12, 14, 1.f);
-inline const ImVec4 textColor = rgba(236, 237, 243, 1.f);
-inline const ImVec4 mutedText = rgba(150, 154, 172, 1.f);
 
 // 1.7 semantic palette.
-inline const ImVec4 accentBase = rgba(173, 143, 233, 1.f);
-inline const ImVec4 accentBrightBase = rgba(202, 181, 250, 1.f);
+// 1.18: theme registry (Aurora default, Midnight, Neon, Glass) sourced from the
+// free Patitotective/ImThemes feed structure. paletteIndex: 0 Aurora, 1 Midnight,
+// 2 Neon, 3 Glass. applyTheme() swaps the active accent/text/base colors; accent()
+// and friends below read the active accent so RGB cycle still layers on top.
+inline int activeTheme = 0;
+inline ImVec4 accentBase = rgba(173, 143, 233, 1.f);
+inline ImVec4 accentBrightBase = rgba(202, 181, 250, 1.f);
+inline ImVec4 mainColor = rgba(173, 143, 233, 1.f);
+inline ImVec4 textColor = rgba(236, 237, 243, 1.f);
+inline ImVec4 backgroundColor = rgba(20, 20, 20, 0.5f);
+inline ImVec4 windowBackground = rgba(15, 16, 19, 0.96f);
+inline ImVec4 sidebarBackground = rgba(19, 20, 24, 0.98f);
+inline ImVec4 headerBackground = rgba(20, 21, 26, 0.90f);
+inline ImVec4 cardBackground = rgba(255, 255, 255, 0.035f);
+inline ImVec4 cardHover = rgba(255, 255, 255, 0.06f);
+inline ImVec4 rowHover = rgba(255, 255, 255, 0.045f);
+inline ImVec4 strokeColor = rgba(255, 255, 255, 0.075f);
+inline ImVec4 controlBackground = rgba(255, 255, 255, 0.06f);
+inline ImVec4 mutedText = rgba(150, 154, 172, 1.f);
+
+inline void syncAccentStyle();
+
+inline void applyTheme(int id)
+{
+    activeTheme = id;
+    if (id == 1) { // Midnight: deep blue, cool accent
+        accentBase = rgba(74, 107, 222, 1.f);
+        accentBrightBase = rgba(140, 171, 250, 1.f);
+        mainColor = accentBase;
+        textColor = rgba(224, 230, 245, 1.f);
+        windowBackground = rgba(9, 11, 20, 0.97f);
+        sidebarBackground = rgba(12, 15, 26, 0.98f);
+        headerBackground = rgba(13, 16, 28, 0.92f);
+    } else if (id == 2) { // Neon: magenta/pink neon
+        accentBase = rgba(255, 69, 184, 1.f);
+        accentBrightBase = rgba(255, 140, 217, 1.f);
+        mainColor = accentBase;
+        textColor = rgba(245, 235, 250, 1.f);
+        windowBackground = rgba(11, 6, 16, 0.97f);
+        sidebarBackground = rgba(14, 8, 22, 0.98f);
+        headerBackground = rgba(18, 9, 28, 0.92f);
+    } else if (id == 3) { // Glass: cool cyan glass
+        accentBase = rgba(115, 217, 230, 1.f);
+        accentBrightBase = rgba(179, 240, 245, 1.f);
+        mainColor = accentBase;
+        textColor = rgba(235, 242, 250, 1.f);
+        windowBackground = rgba(20, 22, 27, 0.94f);
+        sidebarBackground = rgba(24, 27, 33, 0.97f);
+        headerBackground = rgba(26, 29, 36, 0.92f);
+        cardBackground = rgba(255, 255, 255, 0.05f);
+        controlBackground = rgba(255, 255, 255, 0.08f);
+    } else { // Aurora: classic purple kit
+        accentBase = rgba(173, 143, 233, 1.f);
+        accentBrightBase = rgba(202, 181, 250, 1.f);
+        mainColor = accentBase;
+        textColor = rgba(236, 237, 243, 1.f);
+        windowBackground = rgba(15, 16, 19, 0.96f);
+        sidebarBackground = rgba(19, 20, 24, 0.98f);
+        headerBackground = rgba(20, 21, 26, 0.90f);
+        cardBackground = rgba(255, 255, 255, 0.035f);
+        controlBackground = rgba(255, 255, 255, 0.06f);
+    }
+    syncAccentStyle();
+}
 // 1.14: RGB accent cycle. When rgbCycle is on, accent()/accentBright()/accentDim()/
 // accentLine() return a hue that advances with ImGui::GetTime() (period ~8.3 s at
 // 0.12 cycles/s) instead of the fixed purple.
@@ -53,25 +110,18 @@ inline ImVec4 accentBright()
 }
 inline ImVec4 accentDim()
 {
-    if (!rgbCycle) return rgba(173, 143, 233, 0.16f);
+    if (!rgbCycle) { ImVec4 a = accentBase; a.w = 0.16f; return a; }
     ImVec4 a = accent();
     a.w = 0.16f;
     return a;
 }
 inline ImVec4 accentLine()
 {
-    if (!rgbCycle) return rgba(173, 143, 233, 0.55f);
+    if (!rgbCycle) { ImVec4 a = accentBase; a.w = 0.55f; return a; }
     ImVec4 a = accent();
     a.w = 0.55f;
     return a;
 }
-inline const ImVec4 sidebarBackground = rgba(19, 20, 24, 0.98f);
-inline const ImVec4 headerBackground = rgba(20, 21, 26, 0.90f);
-inline const ImVec4 cardBackground = rgba(255, 255, 255, 0.035f);
-inline const ImVec4 cardHover = rgba(255, 255, 255, 0.06f);
-inline const ImVec4 rowHover = rgba(255, 255, 255, 0.045f);
-inline const ImVec4 strokeColor = rgba(255, 255, 255, 0.075f);
-inline const ImVec4 controlBackground = rgba(255, 255, 255, 0.06f);
 inline const ImVec4 controlHover = rgba(255, 255, 255, 0.10f);
 inline const ImVec4 success = rgba(110, 222, 162, 1.f);
 inline const ImVec4 warning = rgba(255, 198, 96, 1.f);
@@ -182,7 +232,6 @@ inline void loadFonts()
 // Cheap (writes ~20 ImVec4s) and only meaningful when rgbCycle is on.
 inline void syncAccentStyle()
 {
-    if (!rgbCycle) return;
     ImVec4* c = ImGui::GetStyle().Colors;
     const ImVec4 a = accent();
     const ImVec4 b = accentBright();
@@ -208,6 +257,9 @@ inline void syncAccentStyle()
     c[ImGuiCol_HeaderHovered] = ImVec4(a.x, a.y, a.z, 0.28f);
     c[ImGuiCol_HeaderActive] = ImVec4(a.x, a.y, a.z, 0.38f);
     c[ImGuiCol_TextSelectedBg] = ImVec4(a.x, a.y, a.z, 0.32f);
+    c[ImGuiCol_FrameBgHovered] = ImVec4(a.x, a.y, a.z, 0.22f);
+    c[ImGuiCol_Button] = ImVec4(a.x, a.y, a.z, 0.82f);
+    c[ImGuiCol_ButtonHovered] = ImVec4(b.x, b.y, b.z, 0.92f);
 }
 
 } // namespace theme

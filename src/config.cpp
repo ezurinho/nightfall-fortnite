@@ -187,6 +187,7 @@ void loadSettings(const nlohmann::json& j)
     gSet.targetHud = jsonBool(s, "target_hud", gSet.targetHud.load());
     gSet.zeroDecrypt = jsonBool(s, "zero_decrypt", gSet.zeroDecrypt.load());
     gSet.nullAimFallback = jsonBool(s, "null_aim_fallback", gSet.nullAimFallback.load());
+    gSet.themeId = static_cast<int>(jsonFloat(s, "theme_id", static_cast<float>(gSet.themeId.load())));
     if (s.contains("name_filter") && s["name_filter"].is_string()) {
         const std::string f = s["name_filter"].get<std::string>();
         const size_t n = f.size() < 31 ? f.size() : 31;
@@ -280,6 +281,7 @@ bool saveSettings(const std::string& path)
         { "rgb_accent", gSet.rgbAccent.load() }, { "target_hud", gSet.targetHud.load() },
         { "zero_decrypt", gSet.zeroDecrypt.load() },
         { "null_aim_fallback", gSet.nullAimFallback.load() },
+        { "theme_id", gSet.themeId.load() },
         { "name_filter", std::string(gSet.nameFilter[0].load() == 0 ? "" : nameFilterString()) }
     };
 
@@ -361,6 +363,7 @@ std::string exportProfileJson()
         { "rgb_accent", gSet.rgbAccent.load() }, { "target_hud", gSet.targetHud.load() },
         { "zero_decrypt", gSet.zeroDecrypt.load() },
         { "null_aim_fallback", gSet.nullAimFallback.load() },
+        { "theme_id", gSet.themeId.load() },
         { "name_filter", std::string(gSet.nameFilter[0].load() == 0 ? "" : nameFilterString()) }
     };
     return j.dump(2) + "\n";
