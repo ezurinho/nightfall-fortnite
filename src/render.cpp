@@ -223,9 +223,8 @@ const char* const kUndoFields[] = {
     "aimFov", "aimSmooth", "maxDistance", "triggerRadius", "radarSize", "radarRange",
     "humanizeJitter", "triggerDelay", "boxStyle", "humanizeCurve", "aimReactionMs", "aimHitbox",
     "triggerHoldMs", "autoUpdateOffsets", "spectators", "lootEsp", "minDistance", "teamColors", "rgbAccent", "targetHud",
-    "zeroDecrypt"
-    "nullAimFallback"
-, "themeId"};
+    "zeroDecrypt", "nullAimFallback", "themeId", "radarPulse"
+};
 
 std::string snapshotState()
 {
@@ -257,6 +256,7 @@ std::string snapshotState()
     j["zeroDecrypt"] = gSet.zeroDecrypt.load();
     j["nullAimFallback"] = gSet.nullAimFallback.load();
     j["themeId"] = gSet.themeId.load();
+    j["radarPulse"] = gSet.radarPulse.load();
     return j.dump();
 }
 
@@ -291,6 +291,7 @@ void applySnapshotState(const std::string& state)
     flag("zeroDecrypt", gSet.zeroDecrypt);
     flag("nullAimFallback", gSet.nullAimFallback);
     num("themeId", gSet.themeId);
+    flag("radarPulse", gSet.radarPulse);
     flt("minDistance", gSet.minDistance);
     flt("aimFov", gSet.aimFov); flt("aimSmooth", gSet.aimSmooth); flt("maxDistance", gSet.maxDistance);
     flt("triggerRadius", gSet.triggerRadius); flt("radarSize", gSet.radarSize); flt("radarRange", gSet.radarRange);
@@ -695,7 +696,24 @@ void drawRadar()
         draw->AddLine(center, rightEdge, IM_COL32(120, 190, 255, 90), 1.f);
     }
 
-    for (const auto& p : st.players) {
+    // 1.17: nearest drawn enemy gets the pulse ring; pre-pass so the ring does
+    // not depend on draw order. Visual only, no extra memory reads.
+    size_t nearestIdx = st.players.size();
+    double nearestDist = -1.0;
+    for (size_t i = 0; i < st.players.size(); ++i) {
+        const auto& p = st.players[i];
+        if (!visiblePlayer(p, myTeam) || !p.hasRoot) continue;
+        if (nearestDist < 0.0 || p.distance < nearestDist) {
+            nearestDist = p.distance;
+            nearestIdx = i;
+        }
+    }
+    const bool pulseOn = gSet.radarPulse.load();
+    const float pulseT = static_cast<float>(ImGui::GetTime());
+    const bool pulseActive = pulseOn && nf::radarPulseActive(pulseT);
+
+    for (size_t pi = 0; pi < st.players.size(); ++pi) {
+        const auto& p = st.players[pi];
         if (!visiblePlayer(p, myTeam) || !p.hasRoot) continue;
         const nf::Vec3 delta = p.root - origin;
         const float lx = static_cast<float>(delta.x * right.x + delta.y * right.y);
@@ -708,6 +726,8 @@ void drawRadar()
 
         const bool locked = gAimTarget.load() != 0 && p.pawn == gAimTarget.load();
         const ImVec2 at(center.x + blip.x * radius, center.y - blip.y * radius);
+        // 1.17: distance-scaled blip radius (5 px close -> 2 px at range).
+        const float blipR = static_cast<float>(nf::radarBlipSize(p.distance, range, 3));
         // 1.8: smart radar classifies a blip as on-screen, far (rim) or
         // off-camera (dim marker), matching the public external method.
         bool inViewNow = true;
@@ -727,11 +747,15 @@ void drawRadar()
             draw->AddCircleFilled(at, locked ? 3.f : 2.2f, teamColor(p.team) & 0x80FFFFFFu);
             continue;
         }
+        if (pi == nearestIdx && pulseActive) {
+            // 1.17: subtle pulsing ring around the nearest enemy blip.
+            draw->AddCircle(at, blipR + 4.f, IM_COL32(255, 205, 70, 130), 18, 1.5f);
+        }
         if (blip.onEdge) {
-            draw->AddCircleFilled(at, locked ? 4.f : 3.f, teamColor(p.team));
-            draw->AddCircle(at, locked ? 6.f : 5.f, IM_COL32(255, 255, 255, 90), 12, 1.f);
+            draw->AddCircleFilled(at, blipR, teamColor(p.team));
+            draw->AddCircle(at, blipR + 2.f, IM_COL32(255, 255, 255, 90), 12, 1.f);
         } else {
-            draw->AddCircleFilled(at, locked ? 5.f : 3.5f,
+            draw->AddCircleFilled(at, locked ? blipR + 1.f : blipR,
                 locked ? IM_COL32(255, 205, 70, 255) : teamColor(p.team));
         }
     }
@@ -1184,6 +1208,8 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
                 toggle("cone", "View cone", gSet.radarCone, "Shade the area your camera is looking at");
                 toggle("smart", "Smart radar", gSet.smartRadar,
                     "Dim blips for players outside the camera view so far/off-screen reads differently");
+                toggle("radarpulse", "Nearest enemy pulse", gSet.radarPulse,
+                    "Pulsing ring around the nearest enemy blip (visual only)");
             }
             float size = gSet.radarSize.load();
             if (widgets::sliderRow("rsize", "Size", &size, 80.f, 360.f, "%.0f px")) gSet.radarSize = size;

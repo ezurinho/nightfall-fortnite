@@ -33,6 +33,19 @@ Offsets                 offsets.json, hot-editable, one-command update from a pu
 - `preview.bat` with `NF_PREVIEW_THEME=1` renders `menu-preview-theme-0..3.bmp` (one per
   theme); reviewed Midnight/Neon: accent and surfaces change without clipping.
 - Tests: 3989 checks, 0 failures.
+## Radar pulse + distance blips (1.17)
+
+- Pure helpers in `src/espmodel.hpp`: `nf::radarBlipSize(distance, range, base=3)` maps
+  distance (0..range) to a blip radius between 5 px (point blank) and 2 px (at/beyond range),
+  clamped, falling back to `base` for an invalid range; `nf::radarPulseActive(t, periodMs=1200)`
+  is true during the first 35% of each period for the nearest-enemy pulse ring.
+- `drawRadar` now sizes blips with `nf::radarBlipSize` (slightly larger when closer) and,
+  when **Nearest enemy pulse** is on, draws a subtle pulsing ring around the nearest drawn
+  enemy blip using `nf::radarPulseActive(ImGui::GetTime())`. Visual only: no extra memory reads.
+- New **Nearest enemy pulse** toggle (Radar page, Advanced only, persisted as `radar_pulse`,
+  default on) added to the undo stack (`kUndoFields` / snapshotState / applySnapshotState) and
+  round-tripped through the profile bundle.
+- Tests: 4000 checks, 0 failures.
 
 ## Zero-decrypt names + null bullet fallback (1.16)
 
@@ -395,6 +408,7 @@ tests.bat          :: projection, name decrypt, JSON hex, offsets loading, human
 
 Version **1.19**: `build\nightfall-tests.exe` prints `3963 checks, 0 failures`; `--preset` from the command line, the quick toggle keys / offsets age line (1.2), the auto-update helpers (release feed JSON, version compare, checksum line, 1.3), the ESP/radar/aim helpers (radar blip clamp, feet box, visibility filter, pixel accumulator, worker backoff + jitter, 1.4), the visibility heuristic + keybind conflict counter (1.5), the 44.10 offsets load/consensus values, README/hex feed parsing, validated merge (required-key rejection without mutation, `LastRenderTime` alt/demote handling), `renderVisibleAt` / `pickRenderTime` and `FTransform` composition and the undo/redo stack (1.7) are covered there.
 Version **1.19**: `build\nightfall-tests.exe` prints `3962 checks, 0 failures`; `--preset` from the command line, the quick toggle keys / offsets age line (1.2), the auto-update helpers (release feed JSON, version compare, checksum line, 1.3), the ESP/radar/aim helpers (radar blip clamp, feet box, visibility filter, pixel accumulator, worker backoff + jitter, 1.4), the visibility heuristic + keybind conflict counter (1.5), the 44.10 offsets load/consensus values, README/hex feed parsing, validated merge (required-key rejection without mutation, `LastRenderTime` alt/demote handling), `renderVisibleAt` / `pickRenderTime` and `FTransform` composition and the undo/redo stack (1.7) are covered there.
+Version **1.17**: `build\nightfall-tests.exe` prints `4000 checks, 0 failures`; `--preset` from the command line, the quick toggle keys / offsets age line (1.2), the auto-update helpers (release feed JSON, version compare, checksum line, 1.3), the ESP/radar/aim helpers (radar blip clamp, feet box, visibility filter, pixel accumulator, worker backoff + jitter, 1.4), the visibility heuristic + keybind conflict counter (1.5), the 44.10 offsets load/consensus values, README/hex feed parsing, validated merge (required-key rejection without mutation, `LastRenderTime` alt/demote handling), `renderVisibleAt` / `pickRenderTime` and `FTransform` composition, the undo/redo stack (1.7) and the radar pulse / distance blip helpers (1.17) are covered there.
 
 ## Detection notes
 

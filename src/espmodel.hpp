@@ -407,4 +407,29 @@ inline void hueRgb(float phase, int& r, int& g, int& b, float saturation = 0.70f
     b = static_cast<int>((bf + m) * 255.f + 0.5f);
 }
 
+// 1.17: radar blip radius by distance. A target on top of the player draws the
+// largest dot (5 px), one at/beyond range the smallest (2 px), rounded to whole
+// pixels. Invalid range (<= 0 / NaN / inf) or distance falls back to base.
+inline int radarBlipSize(double distance, double range, int base = 3)
+{
+    if (!std::isfinite(distance) || !std::isfinite(range) || range <= 0.0) return base;
+    double f = distance / range;
+    if (f < 0.0) f = 0.0;
+    if (f > 1.0) f = 1.0;
+    const int size = static_cast<int>(5.0 - 3.0 * f + 0.5);
+    return size < 2 ? 2 : (size > 5 ? 5 : size);
+}
+
+// 1.17: pulse phase for the nearest enemy blip ring. t in seconds; true during
+// the first 35% of each period (default 1200 ms). Bad input (NaN / period <= 0)
+// is inactive so the ring never flickers on garbage.
+inline bool radarPulseActive(float t, int periodMs = 1200)
+{
+    if (!std::isfinite(t) || periodMs <= 0) return false;
+    const double period = static_cast<double>(periodMs);
+    double phase = std::fmod(static_cast<double>(t) * 1000.0, period);
+    if (phase < 0.0) phase += period;
+    return phase < period * 0.35;
+}
+
 } // namespace nf
