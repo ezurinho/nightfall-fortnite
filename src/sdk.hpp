@@ -163,6 +163,13 @@ struct Offsets {
     uintptr_t rootComponent = 0, componentToWorld = 0, boneArray = 0;
     uintptr_t locationPointer = 0, rotationPointer = 0, fov = 0;
     uintptr_t persistentLevel = 0, levels = 0, actors = 0;
+    // 1.4: camera rotation layout. Public 44.x dumps use a spread layout
+    // (a @ +0x00, b @ +0x20, c @ +0x1D0 relative to RotationPointer); older
+    // builds used three contiguous doubles starting at +0x00. The offsets.json
+    // `core.RotationLayout` / `core.RotationB` / `core.RotationC` keys choose it
+    // and both are covered by the fixture tests.
+    std::string rotationLayout = "contiguous";
+    uintptr_t rotationB = 0x20, rotationC = 0x1D0;
 
     // player
     uintptr_t localPlayers = 0, playerController = 0, localPawn = 0, playerState = 0;
@@ -217,6 +224,10 @@ struct Offsets {
         persistentLevel = jsonHex(c, "PersistentLevel", persistentLevel);
         levels = jsonHex(c, "Levels", levels);
         actors = jsonHex(c, "Actors", actors);
+        if (c.contains("RotationLayout") && c["RotationLayout"].is_string())
+            rotationLayout = c["RotationLayout"].get<std::string>();
+        rotationB = jsonHex(c, "RotationB", rotationB);
+        rotationC = jsonHex(c, "RotationC", rotationC);
 
         const auto& p = j.contains("player") ? j["player"] : nlohmann::json::object();
         localPlayers = jsonHex(p, "LocalPlayers", localPlayers);
@@ -353,7 +364,7 @@ public:
 
         Vec3 location{};
         RotationData rot{};
-        if (!pm_.readT(locPtr, location) || !pm_.readT(rotPtr, rot))
+        if (!pm_.readT(locPtr, location) || !readRotation(rotPtr, rot))
             return cam;
         if (!finite(location) || !std::isfinite(rot.a) || !std::isfinite(rot.b) || !std::isfinite(rot.c))
             return cam;
@@ -444,6 +455,21 @@ private:
     struct RotationData {
         double a = 0.0, b = 0.0, c = 0.0;
     };
+
+    bool readRotation(uintptr_t rotPtr, RotationData& rot) const
+    {
+        if (off_.rotationLayout == "spread") {
+            double a = 0.0, b = 0.0, c = 0.0;
+            if (!pm_.readT(rotPtr, a) || !pm_.readT(rotPtr + off_.rotationB, b)
+                || !pm_.readT(rotPtr + off_.rotationC, c))
+                return false;
+            rot.a = a;
+            rot.b = b;
+            rot.c = c;
+            return true;
+        }
+        return pm_.readT(rotPtr, rot);
+    }
 
     bool walkWorld()
     {

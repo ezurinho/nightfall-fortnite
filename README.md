@@ -38,6 +38,19 @@ Offsets                 offsets.json, hot-editable, one-command update from a pu
 - **Offsets age line (1.2)** — the Config tab shows `offsets <build> · updated N days ago` (or `updated today` / `age unknown`) read from the loaded offsets.json mtime and build string, so it is obvious when Fortnite patched and `--update-offsets` should be run.
 - **Offsets updater** — `nightfall --update-offsets` downloads the current public
   `itsunderscores/Fortnite-Offsets` dump and merges the engine / player / aim keys.
+- **Aim/trigger hardening (1.4)** — aim and trigger only act while the Fortnite window is in the
+  foreground (window focus never leaks clicks or mouse movement into another app), slow aim steps
+  keep their fractional pixel remainder between ticks (`PixelAccumulator`), and the worker loop
+  backs off to 200 ms while the panic key is held, 40 ms when unfocused or with every feature off,
+  and 6 ms (+-1 ms jitter) when active. The panic key now stops reading game memory altogether.
+- **ESP parity (1.4)** — boxes are built from the feet bones when they are readable (head -> feet,
+  widening a little for a crouch), with three styles (Full / Corners / Filled) and BOT / KNOCKED
+  badges above the box; configurable in the Visuals tab (`box_style`, `badges` in `offsets.json`).
+- **Radar 2.0 (1.4)** — blips use a circular clamp (`radarBlip`): targets beyond range sit on the rim
+  instead of being culled on a square, so the dot can never leave the radar circle.
+- **Camera rotation layout (1.4)** — `offsets.json` `core.RotationLayout` selects `contiguous`
+  (old default) or `spread` (public 44.x dumps: a @ +0x00, b @ +0x20, c @ +0x1D0 via `core.RotationB` /
+  `core.RotationC`).
 - **Auto update (1.3)** — `nightfall --update-check` queries
   `https://api.github.com/repos/ezurinho/nightfall-fortnite/releases/latest` over HTTPS (WinHTTP) and
   prints `current <x>, latest release <y>` with the short release notes; `nightfall --update` downloads
@@ -118,7 +131,9 @@ src/config.cpp    settings, 4 presets, save/load
 src/humanize.hpp  humanized aim curve, jitter, reaction/click timing (header-only, testable)
 src/gameplay.cpp  state reader, humanized aimbot + prediction, triggerbot, worker thread
 src/render.cpp    ESP, radar, menu, HUD
-src/modes.cpp     --verify / --dump / --update-offsets
+src/modes.cpp     --verify / --dump / --update-offsets / --update-check / --update
+src/selfupdate.hpp/.cpp  auto update: GitHub release feed, SHA-256 verify, exe swap
+src/espmodel.hpp  pure ESP/radar helpers (feet box, circular radar clamp, visibility filter)
 offsets.json      every version-dependent number
 third_party/      ImGui 1.90 WIP (LianFlow kit), nlohmann/json v3.11.3 (vendored, offline build)
 ```
@@ -174,7 +189,7 @@ tests.bat          :: projection, name decrypt, JSON hex, offsets loading, human
 
 `cmake -B build -A x64 && cmake --build build --config Release` works too.
 
-Version **1.3**: `build\nightfall-tests.exe` prints `3280 checks, 0 failures`; `--preset` from the command line, the quick toggle keys / offsets age line (1.2) and the auto-update helpers (release feed JSON, version compare, checksum line, 1.3) are covered there.
+Version **1.4**: `build\nightfall-tests.exe` prints `3722 checks, 0 failures`; `--preset` from the command line, the quick toggle keys / offsets age line (1.2), the auto-update helpers (release feed JSON, version compare, checksum line, 1.3) and the ESP/radar/aim helpers (radar blip clamp, feet box, visibility filter, pixel accumulator, worker backoff + jitter, 1.4) are covered there.
 
 ## Detection notes
 

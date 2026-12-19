@@ -191,6 +191,7 @@ int main(int argc, char** argv)
         std::printf("[attach] no process with %s loaded - start Fortnite first\n", offsets.module.c_str());
         return 1;
     }
+    app::gGamePid = process.pid();
     std::printf("[attach] pid %lu base 0x%llX size 0x%zX (read-only handle)\n",
         static_cast<unsigned long>(process.pid()),
         static_cast<unsigned long long>(process.base()), process.size());

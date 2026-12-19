@@ -1,4 +1,5 @@
 #include "app.hpp"
+#include "espmodel.hpp"
 #include "theme.hpp"
 #include "widgets.hpp"
 
@@ -134,12 +135,9 @@ int findLocalTeam(const State& st)
 
 bool visiblePlayer(const nf::Player& p, int myTeam)
 {
-    if (p.self || p.dying) return false;
-    if (p.bot && !gSet.showBots.load()) return false;
-    if (p.dbno && !gSet.showDbno.load()) return false;
-    if (gSet.teamCheck.load() && myTeam >= 0 && p.team == myTeam) return false;
-    if (gSet.maxDistance.load() > 0.f && p.distance > gSet.maxDistance.load()) return false;
-    return true;
+    return nf::visiblePlayer(p.self, p.dying, p.bot, p.dbno, p.team, myTeam,
+        gSet.teamCheck.load(), gSet.showBots.load(), gSet.showDbno.load(),
+        p.distance, gSet.maxDistance.load());
 }
 
 } // namespace
@@ -229,26 +227,66 @@ void drawEsp()
         if (!nf::worldToScreen(st.camera, p.head, width, height, hx, hy)) continue;
         if (!nf::worldToScreen(st.camera, p.root, width, height, rx, ry)) continue;
 
-        // Root is the pelvis: the head sits above it and the legs extend below.
-        float body = ry - hy;
-        if (body < 2.f) body = 2.f;
-        const float top = hy - body * 0.08f;
-        const float bottom = ry + body * 0.55f;
-        const float boxHeight = bottom - top;
+        // 1.4: use the feet point when the foot bones are readable so the box
+        // covers legs too; the pelvis is only the fallback (computeBox).
+        bool hasFeet = false;
+        float fx = 0.f, fy = 0.f;
+        for (int slot : { nf::kBoneFootL, nf::kBoneFootR }) {
+            if (!p.hasBone[slot]) continue;
+            float sx2 = 0.f, sy2 = 0.f;
+            if (nf::worldToScreen(st.camera, p.bones[slot], width, height, sx2, sy2)) {
+                fx = sx2;
+                fy = hasFeet ? std::max(fy, sy2) : sy2;
+                hasFeet = true;
+            }
+        }
+        const nf::ScreenBox box = nf::computeBox(hx, hy, rx, ry, hasFeet, fx, fy);
+        const float top = box.top;
+        const float bottom = box.bottom;
+        const float boxHeight = box.height();
         if (boxHeight < 6.f || boxHeight > height * 1.5f) continue;
-        const float boxWidth = boxHeight * 0.45f;
-        const float left = rx - boxWidth * 0.5f;
+        const float boxWidth = box.width();
+        const float left = box.left;
 
         const bool locked = target != 0 && p.pawn == target;
         const ImU32 color = locked ? IM_COL32(255, 205, 70, 255) : teamColor(p.team);
 
+        // 1.4: ESP parity pack. Box style (full / corner / filled) and badges
+        // (BOT, KNOCKED) so the overlay carries the same information as the
+        // popular external references.
+        const int style = gSet.boxStyle.load(); // 0 full, 1 corners, 2 filled
+        const ImU32 fill = locked ? IM_COL32(255, 205, 70, 26) : ((color & 0x00FFFFFFu) | (30u << 24));
         if (gSet.box.load()) {
-            draw->AddRect(ImVec2(left, top), ImVec2(left + boxWidth, bottom), color, 0.f, 0,
-                locked ? 2.4f : 1.6f);
+            if (style == 2) draw->AddRectFilled(ImVec2(left, top), ImVec2(left + boxWidth, bottom), fill, 0.f);
+            if (style == 0 || style == 2) {
+                draw->AddRect(ImVec2(left, top), ImVec2(left + boxWidth, bottom), color, 0.f, 0,
+                    locked ? 2.4f : 1.6f);
+            } else {
+                // Corners: four L-shaped brackets.
+                const float arm = std::max(4.f, std::min(boxWidth, boxHeight) * 0.28f);
+                const float thick = locked ? 2.2f : 1.5f;
+                draw->AddLine(ImVec2(left, top), ImVec2(left + arm, top), color, thick);
+                draw->AddLine(ImVec2(left, top), ImVec2(left, top + arm), color, thick);
+                draw->AddLine(ImVec2(left + boxWidth - arm, top), ImVec2(left + boxWidth, top), color, thick);
+                draw->AddLine(ImVec2(left + boxWidth, top), ImVec2(left + boxWidth, top + arm), color, thick);
+                draw->AddLine(ImVec2(left, bottom), ImVec2(left + arm, bottom), color, thick);
+                draw->AddLine(ImVec2(left, bottom - arm), ImVec2(left, bottom), color, thick);
+                draw->AddLine(ImVec2(left + boxWidth - arm, bottom), ImVec2(left + boxWidth, bottom), color, thick);
+                draw->AddLine(ImVec2(left + boxWidth, bottom - arm), ImVec2(left + boxWidth, bottom), color, thick);
+            }
             const float tick = boxWidth * 0.28f;
             const ImU32 edge = IM_COL32(0, 0, 0, 120);
             draw->AddLine(ImVec2(left, top), ImVec2(left + tick, top), edge, 1.f);
             draw->AddLine(ImVec2(left + boxWidth - tick, bottom), ImVec2(left + boxWidth, bottom), edge, 1.f);
+        }
+
+        if (gSet.badges.load() && (p.bot || p.dbno)) {
+            const char* badge = p.dbno ? "KNOCKED" : "BOT";
+            const ImVec2 size = ImGui::CalcTextSize(badge);
+            const ImVec2 at(left + boxWidth * 0.5f - size.x * 0.5f, top - size.y - (gSet.names.load() ? 18.f : 2.f));
+            const ImU32 badgeColor = p.dbno ? IM_COL32(255, 150, 70, 240) : IM_COL32(160, 170, 185, 220);
+            draw->AddText(ImVec2(at.x + 1.f, at.y + 1.f), IM_COL32(0, 0, 0, 190), badge);
+            draw->AddText(at, badgeColor, badge);
         }
 
         if (gSet.skeleton.load()) {
@@ -344,11 +382,19 @@ void drawRadar()
         const float lz = static_cast<float>(delta.x * forward.x + delta.y * forward.y);
         const float metresX = lx / 100.f;
         const float metresZ = lz / 100.f;
-        if (std::fabs(metresX) > range || std::fabs(metresZ) > range) continue;
+        // 1.4: circular clamp (radarBlip) instead of the old square cull; blips
+        // beyond range sit on the rim.
+        const nf::RadarBlip blip = nf::radarBlip(metresX, metresZ, range);
 
         const bool locked = gAimTarget.load() != 0 && p.pawn == gAimTarget.load();
-        draw->AddCircleFilled(ImVec2(center.x + metresX * scale, center.y - metresZ * scale),
-            locked ? 5.f : 3.5f, locked ? IM_COL32(255, 205, 70, 255) : teamColor(p.team));
+        const ImVec2 at(center.x + blip.x * radius, center.y - blip.y * radius);
+        if (blip.onEdge) {
+            draw->AddCircleFilled(at, locked ? 4.f : 3.f, teamColor(p.team));
+            draw->AddCircle(at, locked ? 6.f : 5.f, IM_COL32(255, 255, 255, 90), 12, 1.f);
+        } else {
+            draw->AddCircleFilled(at, locked ? 5.f : 3.5f,
+                locked ? IM_COL32(255, 205, 70, 255) : teamColor(p.team));
+        }
     }
 
     draw->AddTriangleFilled(ImVec2(center.x, center.y - 7.f),
@@ -392,6 +438,20 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
             bool headDot = gSet.headDot.load();
             if (ImGui::Checkbox("Head dot", &headDot)) gSet.headDot = headDot;
             if (ImGui::IsItemHovered()) ImGui::SetTooltip("Small dot on each visible player's head");
+            // 1.4: box style (full / corners / filled) and BOT / KNOCKED badges.
+            static const char* kBoxStyles[] = { "Full", "Corners", "Filled" };
+            int boxStyle = gSet.boxStyle.load();
+            if (boxStyle < 0 || boxStyle > 2) boxStyle = 0;
+            ImGui::TextUnformatted("Box style");
+            ImGui::SameLine(170.f);
+            if (ImGui::BeginCombo("##boxstyle", kBoxStyles[boxStyle])) {
+                for (int i = 0; i < 3; ++i)
+                    if (ImGui::Selectable(kBoxStyles[i], boxStyle == i)) gSet.boxStyle = i;
+                ImGui::EndCombo();
+            }
+            bool badges = gSet.badges.load();
+            if (ImGui::Checkbox("Badges (BOT / KNOCKED)", &badges)) gSet.badges = badges;
+            if (ImGui::IsItemHovered()) ImGui::SetTooltip("Small label above the box for bots and knocked players");
             bool team = gSet.teamCheck.load();
             if (ImGui::Checkbox("Team filter", &team)) gSet.teamCheck = team;
             bool bots = gSet.showBots.load();
