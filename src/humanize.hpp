@@ -86,6 +86,57 @@ inline void humanAimStep(float dxPx, float dyPx, float smooth, int curve, float 
     outY = std::isfinite(y) ? y : 0.f;
 }
 
+// 1.4: fractional-pixel accumulator. Move the mouse by whole pixels and keep
+// the leftover fraction, so slow smoothing does not lose the remainder to
+// integer rounding (research item 4: "aim pixels lost to integer rounding").
+struct PixelAccumulator {
+    float x = 0.f;
+    float y = 0.f;
+
+    void add(float dx, float dy)
+    {
+        if (std::isfinite(dx)) x += dx;
+        if (std::isfinite(dy)) y += dy;
+    }
+
+    // Returns the integer pixels to send now and keeps the remainder.
+    void take(int& outX, int& outY)
+    {
+        outX = static_cast<int>(std::trunc(x));
+        outY = static_cast<int>(std::trunc(y));
+        x -= static_cast<float>(outX);
+        y -= static_cast<float>(outY);
+    }
+
+    void reset()
+    {
+        x = 0.f;
+        y = 0.f;
+    }
+};
+
+// 1.4: idle/panic backoff for the worker loop. Panic or a game that is not
+// attached sleeps the longest, an idle/unfocused game a middle interval and an
+// active feature a short tick (research item 1).
+inline int workerIntervalMs(bool panic, bool hidden, bool foreground, bool anyFeature)
+{
+    if (panic || hidden) return 200;
+    if (!foreground || !anyFeature) return 40;
+    return 6;
+}
+
+// 1.4: humanized spacing for the worker loop. Adds jitter inside the interval
+// so the read cadence is not a perfect clock (research item 1: "jitter +-1-2 ms
+// so the cadence is not a perfect clock"). Deterministic for a given rng.
+inline int jitteredIntervalMs(int baseMs, HumanRng& rng)
+{
+    if (baseMs <= 1) return baseMs;
+    const int spread = baseMs >= 20 ? 2 : 1;
+    const int delta = static_cast<int>(rng.range(-static_cast<double>(spread), static_cast<double>(spread) + 1.0));
+    const int out = baseMs + delta;
+    return out < 1 ? 1 : out;
+}
+
 // baseMs <= 0 -> 0. Otherwise uniform in [base*0.65, base*1.35], rounded, min 0.
 inline int humanReactionMs(int baseMs, HumanRng& rng)
 {

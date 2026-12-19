@@ -3,6 +3,7 @@
 #include "app.hpp"
 #include "humanize.hpp"
 #include "selfupdate.hpp"
+#include "espmodel.hpp"
 
 #include <cmath>
 #include <cstdio>
@@ -295,7 +296,7 @@ static void testOffsetsAgeAndToggles()
 static void testSelfUpdate()
 {
     using namespace app;
-    CHECK(std::string(versionString()) == "1.3");
+    CHECK(std::string(versionString()) == "1.4");
     CHECK(normalizeVersion("v1.2") == "1.2");
     CHECK(normalizeVersion("V2.0.1") == "2.0.1");
     CHECK(normalizeVersion("release-1.2.0") == "1.2.0");
@@ -309,12 +310,12 @@ static void testSelfUpdate()
     UpdateInfo info;
     info.current = versionString();
     const std::string feed =
-        "{\"tag_name\":\"v1.4\",\"body\":\"Offsets updated.\\nLoot ESP.\","
+        "{\"tag_name\":\"v9.9\",\"body\":\"Offsets updated.\\nLoot ESP.\","
         "\"assets\":[{\"name\":\"SHA256SUMS.txt\",\"browser_download_url\":\"https://example.test/SHA256SUMS.txt\"},"
         "{\"name\":\"offsets.json\",\"browser_download_url\":\"https://example.test/offsets.json\"},"
         "{\"name\":\"nightfall.exe\",\"browser_download_url\":\"https://example.test/nightfall.exe\"}]}";
     CHECK(parseLatestRelease(feed, info));
-    CHECK(info.tag == "v1.4" && info.latest == "1.4" && info.exeUrl == "https://example.test/nightfall.exe");
+    CHECK(info.tag == "v9.9" && info.latest == "9.9" && info.exeUrl == "https://example.test/nightfall.exe");
     CHECK(info.sumsUrl == "https://example.test/SHA256SUMS.txt" && info.offsetsUrl == "https://example.test/offsets.json");
     CHECK(isNewerVersion(info.latest, info.current));
     CHECK(info.notes.find("Offsets updated.") != std::string::npos);
@@ -331,6 +332,96 @@ static void testSelfUpdate()
     CHECK(checksumFor(sums, "missing.exe").empty());
 }
 
+static void testEspModelAndHumanize14()
+{
+    using namespace nf;
+    // 1.4: radar blip circular clamp.
+    {
+        const RadarBlip in = radarBlip(30.f, 40.f, 100.f);
+        CHECK_NEAR(in.x, 0.3f, 1e-5f);
+        CHECK_NEAR(in.y, 0.4f, 1e-5f);
+        CHECK(!in.onEdge);
+        const RadarBlip out = radarBlip(300.f, 400.f, 100.f);
+        CHECK(out.onEdge);
+        CHECK_NEAR(std::sqrt(out.x * out.x + out.y * out.y), 1.f, 1e-5f);
+        CHECK_NEAR(out.x, 0.6f, 1e-5f);
+        const RadarBlip zero = radarBlip(0.f, 0.f, 0.f);
+        CHECK(zero.x == 0.f && zero.y == 0.f && !zero.onEdge);
+        const RadarBlip nan = radarBlip(std::nanf(""), 1.f, 100.f);
+        CHECK(nan.x == 0.f && nan.y == 0.f);
+    }
+    // 1.4: feet-based box.
+    {
+        const ScreenBox pelvis = computeBox(500.f, 100.f, 500.f, 200.f, false, 0.f, 0.f);
+        CHECK_NEAR(pelvis.top, 100.f - 100.f * 0.08f, 1e-4f);
+        CHECK_NEAR(pelvis.bottom, 200.f + 100.f * 0.55f, 1e-4f);
+        const ScreenBox feet = computeBox(500.f, 100.f, 500.f, 200.f, true, 500.f, 330.f);
+        CHECK_NEAR(feet.bottom, 330.f, 1e-4f);
+        CHECK(feet.height() > pelvis.height());
+        CHECK_NEAR(feet.width(), feet.height() * 0.45f, 1e-3f);
+        // Crouched sideways feet widen the box a little, capped at 50%.
+        const ScreenBox wide = computeBox(500.f, 100.f, 500.f, 200.f, true, 560.f, 330.f);
+        CHECK(wide.width() >= feet.width());
+        CHECK(wide.width() <= feet.width() * 2.f);
+        // Degenerate head/root (body clamped to 2 px) still yields a valid box.
+        const ScreenBox flat = computeBox(10.f, 10.f, 10.f, 10.f, false, 0.f, 0.f);
+        CHECK(flat.height() >= 2.f && flat.width() > 0.f);
+    }
+    // 1.4: visibility filter table.
+    {
+        CHECK(visiblePlayer(false, false, false, false, 1, 0, true, false, true, 10.0, 400.f));
+        CHECK(!visiblePlayer(true, false, false, false, 1, 0, true, false, true, 10.0, 400.f));
+        CHECK(!visiblePlayer(false, true, false, false, 1, 0, true, false, true, 10.0, 400.f));
+        CHECK(!visiblePlayer(false, false, true, false, 1, 0, true, false, true, 10.0, 400.f));
+        CHECK(visiblePlayer(false, false, true, false, 1, 0, true, true, true, 10.0, 400.f));
+        CHECK(!visiblePlayer(false, false, false, true, 1, 0, true, false, false, 10.0, 400.f));
+        CHECK(visiblePlayer(false, false, false, true, 1, 0, true, false, true, 10.0, 400.f));
+        CHECK(!visiblePlayer(false, false, false, false, 0, 0, true, false, true, 10.0, 400.f));
+        CHECK(visiblePlayer(false, false, false, false, 0, 0, false, false, true, 10.0, 400.f));
+        CHECK(!visiblePlayer(false, false, false, false, 1, 0, true, false, true, 500.0, 400.f));
+        CHECK(visiblePlayer(false, false, false, false, 1, 0, true, false, true, 500.0, 0.f));
+    }
+    // 1.4: fractional pixel accumulator keeps the remainder.
+    {
+        PixelAccumulator acc;
+        int x = 0, y = 0;
+        for (int i = 0; i < 4; ++i) acc.add(0.3f, -0.2f);
+        acc.take(x, y);
+        CHECK(x == 1 && y == 0);
+        CHECK_NEAR(acc.x, 0.2f, 1e-4f);
+        acc.take(x, y);
+        CHECK(x == 0 && y == 0);
+        acc.reset();
+        CHECK(acc.x == 0.f && acc.y == 0.f);
+        acc.add(2.7f, 3.0f);
+        acc.take(x, y);
+        // 2.7f is 2.6999998... in float: trunc gives 2 and 0.7 stays for later.
+        CHECK((x == 2 || x == 3) && y == 3);
+        CHECK_NEAR(acc.x + static_cast<float>(x), 2.7f, 1e-3f);
+        acc.add(std::nanf(""), 1.f);
+        CHECK_NEAR(acc.y, 1.f, 1e-4f);
+        CHECK(std::isfinite(acc.x));
+    }
+    // 1.4: worker interval and jitter.
+    {
+        CHECK(workerIntervalMs(true, false, true, true) == 200);
+        CHECK(workerIntervalMs(false, true, true, true) == 200);
+        CHECK(workerIntervalMs(false, false, false, true) == 40);
+        CHECK(workerIntervalMs(false, false, true, false) == 40);
+        CHECK(workerIntervalMs(false, false, true, true) == 6);
+        HumanRng rng(12345);
+        for (int i = 0; i < 200; ++i) {
+            const int v = jitteredIntervalMs(6, rng);
+            CHECK(v >= 5 && v <= 7);
+            const int w = jitteredIntervalMs(40, rng);
+            CHECK(w >= 38 && w <= 42);
+        }
+        CHECK(jitteredIntervalMs(1, rng) == 1);
+        HumanRng a(99), b(99);
+        CHECK(jitteredIntervalMs(40, a) == jitteredIntervalMs(40, b));
+    }
+}
+
 int main()
 {
     testRotation();
@@ -343,6 +434,7 @@ int main()
 
     testOffsetsAgeAndToggles();
     testSelfUpdate();
+    testEspModelAndHumanize14();
     std::printf("\n%d checks, %d failures\n", gChecks, gFailures);
     return gFailures == 0 ? 0 : 1;
 }

@@ -27,14 +27,37 @@ State readState(nf::Game& game)
 
 namespace {
 
+nf::PixelAccumulator& mouseAccumulator()
+{
+    static nf::PixelAccumulator acc;
+    return acc;
+}
+
 void moveMouse(float dx, float dy)
 {
+    // 1.4: keep the fractional part between ticks instead of rounding it away.
+    nf::PixelAccumulator& acc = mouseAccumulator();
+    acc.add(dx, dy);
+    int ix = 0, iy = 0;
+    acc.take(ix, iy);
+    if (ix == 0 && iy == 0) return;
     INPUT input{};
     input.type = INPUT_MOUSE;
-    input.mi.dx = static_cast<LONG>(std::lround(dx));
-    input.mi.dy = static_cast<LONG>(std::lround(dy));
+    input.mi.dx = ix;
+    input.mi.dy = iy;
     input.mi.dwFlags = MOUSEEVENTF_MOVE;
     SendInput(1, &input, sizeof(input));
+}
+
+// 1.4: aim and trigger only act while the game window is in the foreground, so
+// clicks and mouse movement never leak into another app (research item 4).
+bool gameForeground()
+{
+    const HWND fg = GetForegroundWindow();
+    if (!fg) return false;
+    DWORD pid = 0;
+    GetWindowThreadProcessId(fg, &pid);
+    return pid != 0 && pid == gGamePid.load();
 }
 
 void sendLeftButton(bool down)
@@ -201,12 +224,13 @@ void aimStep(nf::Game& game, const nf::Camera& cam, uintptr_t mePawn,
     }
     const bool keyActive = gSet.aimToggle.load() ? latch.latched : down;
 
-    const bool active = usable && keyActive && cam.valid
+    const bool active = usable && keyActive && cam.valid && gameForeground()
         && gScreenWidth.load() >= 2 && gScreenHeight.load() >= 2;
     gAimActiveFlag = active;
     if (!active) {
         state.pawn = 0;
         gAimTarget = 0;
+        mouseAccumulator().reset();
         return;
     }
 
@@ -317,6 +341,7 @@ void triggerStep(const nf::Camera& cam, uintptr_t mePawn,
     }
 
     const bool active = gSet.triggerbot.load() && !gMenuOpen.load() && !gPanic.load() && cam.valid
+        && gameForeground()
         && keyDown(gSet.triggerKey.load())
         && (!gSet.triggerRequireAim.load() || aimIsActive());
     if (!active) {
@@ -388,16 +413,29 @@ void triggerStep(const nf::Camera& cam, uintptr_t mePawn,
 void cheatLoop(nf::Game& game)
 {
     while (!gStop.load()) {
-        State st = readState(game);
-        aimStep(game, st.camera, st.localPawn, st.players);
-        triggerStep(st.camera, st.localPawn, st.players);
-
-        {
-            std::lock_guard<std::mutex> lock(gSnapshot.mtx);
-            gSnapshot.state = std::move(st);
-            gSnapshot.ready = true;
+        // 1.4: idle / panic backoff. While the panic key is active the worker
+        // stops reading game memory altogether (research item 1).
+        const bool panic = gPanic.load();
+        bool foreground = false;
+        if (!panic) {
+            foreground = gameForeground();
+            State st = readState(game);
+            if (foreground) {
+                aimStep(game, st.camera, st.localPawn, st.players);
+                triggerStep(st.camera, st.localPawn, st.players);
+            } else {
+                gAimTarget = 0;
+            }
+            {
+                std::lock_guard<std::mutex> lock(gSnapshot.mtx);
+                gSnapshot.state = std::move(st);
+                gSnapshot.ready = true;
+            }
         }
-        Sleep(4);
+        const bool anyFeature = gSet.esp.load() || gSet.aimbot.load() || gSet.triggerbot.load();
+        const int interval = nf::workerIntervalMs(panic, false, foreground, anyFeature);
+        // 1.4: jitter +-1-2 ms so the read cadence is not a perfect clock.
+        Sleep(static_cast<DWORD>(nf::jitteredIntervalMs(interval, rng())));
     }
 }
 

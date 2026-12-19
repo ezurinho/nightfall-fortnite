@@ -17,6 +17,7 @@ extern std::atomic<int> gScreenWidth;
 extern std::atomic<int> gScreenHeight;
 extern std::atomic<bool> gMenuOpen;
 extern std::atomic<bool> gPanic; // true while the panic key has everything hidden
+extern std::atomic<unsigned long> gGamePid; // 1.4: pid of the attached game, for the foreground gate
 
 struct Settings {
     std::atomic<int> menuKey{ VK_INSERT };
@@ -38,6 +39,8 @@ struct Settings {
     std::atomic<float> maxDistance{ 400.f };
     std::atomic<float> triggerRadius{ 4.f };
     std::atomic<int> triggerDelay{ 120 };
+    std::atomic<int> boxStyle{ 0 }; // 1.4: 0 full, 1 corners, 2 filled
+    std::atomic<bool> badges{ true }; // 1.4: BOT / KNOCKED badges above the box
     std::atomic<bool> radar{ true };
     std::atomic<bool> radarCone{ true };
     std::atomic<float> radarSize{ 170.f };

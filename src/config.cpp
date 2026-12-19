@@ -14,6 +14,7 @@ std::atomic<int> gScreenWidth{ 0 };
 std::atomic<int> gScreenHeight{ 0 };
 std::atomic<bool> gMenuOpen{ false };
 std::atomic<bool> gPanic{ false };
+std::atomic<unsigned long> gGamePid{ 0 };
 std::atomic<uintptr_t> gAimTarget{ 0 };
 
 Settings gSet;
@@ -101,6 +102,8 @@ void loadSettings(const nlohmann::json& j)
     gSet.triggerKey = jsonInt(s, "trigger_key", gSet.triggerKey.load());
     gSet.esp = jsonBool(s, "esp_enabled", gSet.esp.load());
     gSet.box = jsonBool(s, "box", gSet.box.load());
+    gSet.boxStyle = clampInt(jsonInt(s, "box_style", gSet.boxStyle.load()), 0, 2);
+    gSet.badges = jsonBool(s, "badges", gSet.badges.load());
     gSet.snaplines = jsonBool(s, "snaplines", gSet.snaplines.load());
     gSet.names = jsonBool(s, "names", gSet.names.load());
     gSet.distance = jsonBool(s, "distance", gSet.distance.load());
@@ -157,6 +160,8 @@ bool saveSettings(const std::string& path)
         { "trigger_key", gSet.triggerKey.load() },
         { "esp_enabled", gSet.esp.load() },
         { "box", gSet.box.load() },
+        { "box_style", gSet.boxStyle.load() },
+        { "badges", gSet.badges.load() },
         { "snaplines", gSet.snaplines.load() },
         { "names", gSet.names.load() },
         { "distance", gSet.distance.load() },
