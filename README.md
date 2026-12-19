@@ -38,6 +38,13 @@ Offsets                 offsets.json, hot-editable, one-command update from a pu
 - **Offsets age line (1.2)** — the Config tab shows `offsets <build> · updated N days ago` (or `updated today` / `age unknown`) read from the loaded offsets.json mtime and build string, so it is obvious when Fortnite patched and `--update-offsets` should be run.
 - **Offsets updater** — `nightfall --update-offsets` downloads the current public
   `itsunderscores/Fortnite-Offsets` dump and merges the engine / player / aim keys.
+- **Auto update (1.3)** — `nightfall --update-check` queries
+  `https://api.github.com/repos/ezurinho/nightfall-fortnite/releases/latest` over HTTPS (WinHTTP) and
+  prints `current <x>, latest release <y>` with the short release notes; `nightfall --update` downloads
+  the `nightfall.exe` asset and `SHA256SUMS.txt`, verifies the SHA-256 (BCrypt), swaps the exe in place
+  (the running file becomes `nightfall.exe.old`) and, when the release ships a checksum-verified
+  `offsets.json`, refreshes it next to the exe as well. Offline or rate-limited the check fails cleanly
+  and changes nothing.
 - **Diagnostics** — `--verify`, `--dump`, HUD line ("world ok", "player list unreadable", ...).
 - **Stealth options** — `--no-console` hides the console window (and `run.bat` passes it by
   default); the overlay window gets a fresh random lowercase class name and title each run
@@ -151,6 +158,8 @@ the public dump's routine: every UTF-16 unit except the last has a repeating `(i
 | *(none)* | overlay + menu, `INSERT` toggles mouse capture, `END` panic |
 | `--verify` / `--dump` | print chain, camera, players once |
 | `--update-offsets` | download public dump, merge keys into `offsets.json` |
+| `--update-check` | ask GitHub for the latest release and compare versions (read-only, 1.3) |
+| `--update` | download, verify SHA-256 and replace `nightfall.exe` (+ release `offsets.json`, 1.3) |
 | `--menu` | start with the menu open |
 | `--no-console` | hide the console window |
 | `--capturable` | keep the overlay in screen captures (diagnostics only) |
@@ -165,7 +174,7 @@ tests.bat          :: projection, name decrypt, JSON hex, offsets loading, human
 
 `cmake -B build -A x64 && cmake --build build --config Release` works too.
 
-Version **1.2**: `build\nightfall-tests.exe` prints `3259 checks, 0 failures`; `--preset` from the command line is covered there (case folding, separators, unknown names, save round-trip).
+Version **1.3**: `build\nightfall-tests.exe` prints `3280 checks, 0 failures`; `--preset` from the command line, the quick toggle keys / offsets age line (1.2) and the auto-update helpers (release feed JSON, version compare, checksum line, 1.3) are covered there.
 
 ## Detection notes
 
