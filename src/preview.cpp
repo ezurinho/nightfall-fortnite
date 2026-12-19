@@ -261,6 +261,53 @@ int main(int argc, char** argv)
         app::gSet.rgbAccent = false;
     }
 
+    // 1.15: optional HUD frame (NF_PREVIEW_HUD=1) showing the spectator and locked
+    // target chips with a fake locked target.
+    if (std::getenv("NF_PREVIEW_HUD")) {
+        {
+            std::lock_guard<std::mutex> lock(app::gSnapshot.mtx);
+            app::gSnapshot.state.players.resize(7);
+            for (auto& p : app::gSnapshot.state.players) { p.name = "player"; p.team = 1; p.distance = 42.0; }
+            app::gSnapshot.state.players[0].pawn = app::gAimTarget.load();
+            app::gSnapshot.state.players[0].name = "Ttv_SweatyBuilder";
+            app::gSnapshot.state.players[0].distance = 27.4;
+            app::gSnapshot.state.players[1].self = true;
+            app::gSnapshot.state.players[1].spectators = 2;
+        }
+        for (int frame = 0; frame < 3; ++frame) {
+            ImGui_ImplDX11_NewFrame();
+            ImGuiIO& io = ImGui::GetIO();
+            io.DisplaySize = ImVec2(static_cast<float>(canvasW), static_cast<float>(canvasH));
+            io.DeltaTime = 1.f / 60.f;
+            io.MousePos = ImVec2(-FLT_MAX, -FLT_MAX);
+            ImGui::NewFrame();
+            app::drawHud(app::gSnapshot.state);
+            ImGui::Render();
+            context->OMSetRenderTargets(1, &rtv, nullptr);
+            const float clear[4] = { 0.062f, 0.068f, 0.078f, 1.f };
+            context->ClearRenderTargetView(rtv, clear);
+            D3D11_VIEWPORT vp{};
+            vp.Width = static_cast<float>(canvasW);
+            vp.Height = static_cast<float>(canvasH);
+            vp.MaxDepth = 1.f;
+            context->RSSetViewports(1, &vp);
+            ImGui_ImplDX11_RenderDrawData(ImGui::GetDrawData());
+        }
+        context->CopyResource(staging, target);
+        D3D11_MAPPED_SUBRESOURCE mapped{};
+        if (SUCCEEDED(context->Map(staging, 0, D3D11_MAP_READ, 0, &mapped))) {
+            const size_t rowBytes = static_cast<size_t>(canvasW) * 4u;
+            for (int y = 0; y < canvasH; ++y) {
+                std::memcpy(pixels.data() + static_cast<size_t>(y) * rowBytes,
+                    static_cast<const uint8_t*>(mapped.pData) + static_cast<size_t>(y) * mapped.RowPitch,
+                    rowBytes);
+            }
+            context->Unmap(staging, 0);
+        }
+        const std::string path = prefix + "-hud.bmp";
+        std::printf("[preview] %s %s\n", path.c_str(), writeBmp(path, pixels, canvasW, canvasH) ? "ok" : "failed");
+    }
+
     ImGui_ImplDX11_Shutdown();
     ImGui::DestroyContext();
     if (staging) staging->Release();

@@ -184,6 +184,7 @@ void loadSettings(const nlohmann::json& j)
     gSet.minDistance = clampFloat(jsonFloat(s, "min_distance", gSet.minDistance.load()), 0.f, 1000.f);
     gSet.teamColors = jsonBool(s, "team_colors", gSet.teamColors.load());
     gSet.rgbAccent = jsonBool(s, "rgb_accent", gSet.rgbAccent.load());
+    gSet.targetHud = jsonBool(s, "target_hud", gSet.targetHud.load());
     if (s.contains("name_filter") && s["name_filter"].is_string()) {
         const std::string f = s["name_filter"].get<std::string>();
         const size_t n = f.size() < 31 ? f.size() : 31;
@@ -274,7 +275,7 @@ bool saveSettings(const std::string& path)
         { "loot_esp", gSet.lootEsp.load() },
         { "min_distance", gSet.minDistance.load() },
         { "team_colors", gSet.teamColors.load() },
-        { "rgb_accent", gSet.rgbAccent.load() },
+        { "rgb_accent", gSet.rgbAccent.load() }, { "target_hud", gSet.targetHud.load() },
         { "name_filter", std::string(gSet.nameFilter[0].load() == 0 ? "" : nameFilterString()) }
     };
 
@@ -353,7 +354,7 @@ std::string exportProfileJson()
         { "aim_toggle_key", gSet.aimBotToggleKey.load() }, { "auto_update_offsets", gSet.autoUpdateOffsets.load() },
         { "spectators", gSet.spectators.load() }, { "loot_esp", gSet.lootEsp.load() },
         { "min_distance", gSet.minDistance.load() }, { "team_colors", gSet.teamColors.load() },
-        { "rgb_accent", gSet.rgbAccent.load() },
+        { "rgb_accent", gSet.rgbAccent.load() }, { "target_hud", gSet.targetHud.load() },
         { "name_filter", std::string(gSet.nameFilter[0].load() == 0 ? "" : nameFilterString()) }
     };
     return j.dump(2) + "\n";

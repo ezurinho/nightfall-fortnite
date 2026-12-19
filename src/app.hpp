@@ -77,6 +77,7 @@ struct Settings {
     std::atomic<char> nameFilter[32]{};
     std::atomic<bool> teamColors{ true };
     std::atomic<bool> rgbAccent{ false }; // 1.14: accent hue cycles through the menu
+    std::atomic<bool> targetHud{ true }; // 1.15: locked target name + distance chip
     // 1.10: Simple / Advanced menu. Simple (default) keeps the essential
     // visuals, aim, radar and preset controls; Advanced shows the full set,
     // key binds, offsets editor, runtime info and search box. Persisted in
