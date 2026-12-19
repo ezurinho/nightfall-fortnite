@@ -6,3 +6,5 @@ out/
 *.exe
 imgui.ini
 .vs/
+SHA256SUMS.txt
+RELEASE-NOTES-*.md
