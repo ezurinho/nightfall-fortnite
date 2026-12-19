@@ -1,5 +1,6 @@
 #pragma once
 
+#include "espmodel.hpp"
 #include "fonts_poppins.h"
 
 #include <imgui.h>
@@ -28,10 +29,42 @@ inline const ImVec4 textColor = rgba(236, 237, 243, 1.f);
 inline const ImVec4 mutedText = rgba(150, 154, 172, 1.f);
 
 // 1.7 semantic palette.
-inline const ImVec4 accent = rgba(173, 143, 233, 1.f);
-inline const ImVec4 accentBright = rgba(202, 181, 250, 1.f);
-inline const ImVec4 accentDim = rgba(173, 143, 233, 0.16f);
-inline const ImVec4 accentLine = rgba(173, 143, 233, 0.55f);
+inline const ImVec4 accentBase = rgba(173, 143, 233, 1.f);
+inline const ImVec4 accentBrightBase = rgba(202, 181, 250, 1.f);
+// 1.14: RGB accent cycle. When rgbCycle is on, accent()/accentBright()/accentDim()/
+// accentLine() return a hue that advances with ImGui::GetTime() (period ~8.3 s at
+// 0.12 cycles/s) instead of the fixed purple.
+inline bool rgbCycle = false;
+inline float rgbSpeed = 0.12f;
+
+inline ImVec4 accent()
+{
+    if (!rgbCycle) return accentBase;
+    int r = 0, g = 0, b = 0;
+    nf::hueRgb(static_cast<float>(ImGui::GetTime()) * rgbSpeed, r, g, b);
+    return ImVec4(r / 255.f, g / 255.f, b / 255.f, 1.f);
+}
+inline ImVec4 accentBright()
+{
+    if (!rgbCycle) return accentBrightBase;
+    int r = 0, g = 0, b = 0;
+    nf::hueRgb(static_cast<float>(ImGui::GetTime()) * rgbSpeed + 0.04f, r, g, b, 0.45f, 1.f);
+    return ImVec4(r / 255.f, g / 255.f, b / 255.f, 1.f);
+}
+inline ImVec4 accentDim()
+{
+    if (!rgbCycle) return rgba(173, 143, 233, 0.16f);
+    ImVec4 a = accent();
+    a.w = 0.16f;
+    return a;
+}
+inline ImVec4 accentLine()
+{
+    if (!rgbCycle) return rgba(173, 143, 233, 0.55f);
+    ImVec4 a = accent();
+    a.w = 0.55f;
+    return a;
+}
 inline const ImVec4 sidebarBackground = rgba(19, 20, 24, 0.98f);
 inline const ImVec4 headerBackground = rgba(20, 21, 26, 0.90f);
 inline const ImVec4 cardBackground = rgba(255, 255, 255, 0.035f);
@@ -86,7 +119,7 @@ inline void applyStyle()
     c[ImGuiCol_BorderShadow] = rgba(0, 0, 0, 0);
     c[ImGuiCol_FrameBg] = controlBackground;
     c[ImGuiCol_FrameBgHovered] = controlHover;
-    c[ImGuiCol_FrameBgActive] = accentDim;
+    c[ImGuiCol_FrameBgActive] = accentDim();
     c[ImGuiCol_TitleBg] = pageBackground;
     c[ImGuiCol_TitleBgActive] = pageBackground;
     c[ImGuiCol_TitleBgCollapsed] = pageBackground;
@@ -97,24 +130,24 @@ inline void applyStyle()
     c[ImGuiCol_ScrollbarGrabActive] = mainColor;
     c[ImGuiCol_CheckMark] = mainColor;
     c[ImGuiCol_SliderGrab] = mainColor;
-    c[ImGuiCol_SliderGrabActive] = accentBright;
+    c[ImGuiCol_SliderGrabActive] = accentBright();
     c[ImGuiCol_Button] = controlBackground;
     c[ImGuiCol_ButtonHovered] = controlHover;
-    c[ImGuiCol_ButtonActive] = accentDim;
+    c[ImGuiCol_ButtonActive] = accentDim();
     c[ImGuiCol_Header] = rgba(173, 143, 233, 0.18f);
     c[ImGuiCol_HeaderHovered] = rgba(173, 143, 233, 0.28f);
     c[ImGuiCol_HeaderActive] = rgba(173, 143, 233, 0.38f);
     c[ImGuiCol_Separator] = strokeColor;
-    c[ImGuiCol_SeparatorHovered] = accentLine;
+    c[ImGuiCol_SeparatorHovered] = accentLine();
     c[ImGuiCol_SeparatorActive] = mainColor;
     c[ImGuiCol_ResizeGrip] = rgba(255, 255, 255, 0.06f);
-    c[ImGuiCol_ResizeGripHovered] = accentLine;
+    c[ImGuiCol_ResizeGripHovered] = accentLine();
     c[ImGuiCol_ResizeGripActive] = mainColor;
     c[ImGuiCol_Tab] = controlBackground;
-    c[ImGuiCol_TabHovered] = accentDim;
-    c[ImGuiCol_TabActive] = accentDim;
+    c[ImGuiCol_TabHovered] = accentDim();
+    c[ImGuiCol_TabActive] = accentDim();
     c[ImGuiCol_TabUnfocused] = controlBackground;
-    c[ImGuiCol_TabUnfocusedActive] = accentDim;
+    c[ImGuiCol_TabUnfocusedActive] = accentDim();
     c[ImGuiCol_PlotLines] = mainColor;
     c[ImGuiCol_PlotHistogram] = mainColor;
     c[ImGuiCol_TextSelectedBg] = rgba(173, 143, 233, 0.32f);
@@ -143,6 +176,38 @@ inline void loadFonts()
         static_cast<int>(kPoppinsMediumSize), 21.f, &cfg, ranges);
 
     if (regularFont) io.FontDefault = regularFont;
+}
+
+// 1.14: keep the ImGui style entries that use the accent in sync with the cycle.
+// Cheap (writes ~20 ImVec4s) and only meaningful when rgbCycle is on.
+inline void syncAccentStyle()
+{
+    if (!rgbCycle) return;
+    ImVec4* c = ImGui::GetStyle().Colors;
+    const ImVec4 a = accent();
+    const ImVec4 b = accentBright();
+    const ImVec4 d = accentDim();
+    const ImVec4 l = accentLine();
+    c[ImGuiCol_FrameBgActive] = d;
+    c[ImGuiCol_SliderGrabActive] = b;
+    c[ImGuiCol_ButtonActive] = d;
+    c[ImGuiCol_SeparatorHovered] = l;
+    c[ImGuiCol_ResizeGripHovered] = l;
+    c[ImGuiCol_TabHovered] = d;
+    c[ImGuiCol_TabActive] = d;
+    c[ImGuiCol_TabUnfocusedActive] = d;
+    c[ImGuiCol_CheckMark] = a;
+    c[ImGuiCol_SliderGrab] = a;
+    c[ImGuiCol_SeparatorActive] = a;
+    c[ImGuiCol_ResizeGripActive] = a;
+    c[ImGuiCol_PlotLines] = a;
+    c[ImGuiCol_PlotHistogram] = a;
+    c[ImGuiCol_NavHighlight] = a;
+    c[ImGuiCol_ScrollbarGrabActive] = a;
+    c[ImGuiCol_Header] = ImVec4(a.x, a.y, a.z, 0.18f);
+    c[ImGuiCol_HeaderHovered] = ImVec4(a.x, a.y, a.z, 0.28f);
+    c[ImGuiCol_HeaderActive] = ImVec4(a.x, a.y, a.z, 0.38f);
+    c[ImGuiCol_TextSelectedBg] = ImVec4(a.x, a.y, a.z, 0.32f);
 }
 
 } // namespace theme

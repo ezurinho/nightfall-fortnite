@@ -222,7 +222,7 @@ const char* const kUndoFields[] = {
     "humanize", "aimPrediction", "aimToggle", "triggerRequireAim", "triggerHumanize", "headDot",
     "aimFov", "aimSmooth", "maxDistance", "triggerRadius", "radarSize", "radarRange",
     "humanizeJitter", "triggerDelay", "boxStyle", "humanizeCurve", "aimReactionMs", "aimHitbox",
-    "triggerHoldMs", "autoUpdateOffsets"
+    "triggerHoldMs", "autoUpdateOffsets", "spectators", "lootEsp", "minDistance", "teamColors", "rgbAccent"
 };
 
 std::string snapshotState()
@@ -250,6 +250,7 @@ std::string snapshotState()
     j["triggerHoldMs"] = gSet.triggerHoldMs.load(); j["autoUpdateOffsets"] = gSet.autoUpdateOffsets.load();
     j["spectators"] = gSet.spectators.load(); j["lootEsp"] = gSet.lootEsp.load();
     j["minDistance"] = gSet.minDistance.load(); j["teamColors"] = gSet.teamColors.load();
+    j["rgbAccent"] = gSet.rgbAccent.load();
     return j.dump();
 }
 
@@ -279,6 +280,7 @@ void applySnapshotState(const std::string& state)
     flag("triggerHumanize", gSet.triggerHumanize); flag("headDot", gSet.headDot);
     flag("autoUpdateOffsets", gSet.autoUpdateOffsets);
     flag("spectators", gSet.spectators); flag("lootEsp", gSet.lootEsp); flag("teamColors", gSet.teamColors);
+    flag("rgbAccent", gSet.rgbAccent);
     flt("minDistance", gSet.minDistance);
     flt("aimFov", gSet.aimFov); flt("aimSmooth", gSet.aimSmooth); flt("maxDistance", gSet.maxDistance);
     flt("triggerRadius", gSet.triggerRadius); flt("radarSize", gSet.radarSize); flt("radarRange", gSet.radarRange);
@@ -698,6 +700,10 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
         widgets::setFilter("");
         return;
     }
+    // 1.14: RGB accent cycle. The accent helpers read ImGui::GetTime(); when the
+    // option is off they return the fixed purple kit accent.
+    theme::rgbCycle = gSet.rgbAccent.load();
+    theme::syncAccentStyle();
     pollKeyCapture();
 
     static bool undoInit = false;
@@ -746,13 +752,13 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
         theme::col(theme::strokeColor));
 
     const float headerMid = winPos.y + headerH * 0.5f;
-    draw->AddCircleFilled(ImVec2(winPos.x + 24.f, headerMid), 5.f, theme::col(theme::accent), 16);
-    draw->AddCircle(ImVec2(winPos.x + 24.f, headerMid), 8.5f, theme::col(theme::accent, 0.35f), 20, 1.6f);
+    draw->AddCircleFilled(ImVec2(winPos.x + 24.f, headerMid), 5.f, theme::col(theme::accent()), 16);
+    draw->AddCircle(ImVec2(winPos.x + 24.f, headerMid), 8.5f, theme::col(theme::accent(), 0.35f), 20, 1.6f);
     widgets::text(draw, theme::mediumFont, 21.f, ImVec2(winPos.x + 38.f, winPos.y + 15.f), theme::textColor, "nightfall");
     const float logoW = widgets::textSize(theme::mediumFont, 21.f, "nightfall").x;
     const std::string versionChip = std::string("v") + app::versionString();
     widgets::drawChip(draw, ImVec2(winPos.x + 48.f + logoW, winPos.y + 19.f), versionChip.c_str(),
-        theme::accent, false, 22.f);
+        theme::accent(), false, 22.f);
 
     bool worldOk = false, listOk = false;
     size_t playerCount = 0;
@@ -790,9 +796,9 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
         }
         modeHover = widgets::animate(ImGui::GetID("##viewmode"), hovered ? 1.f : 0.f, 16.f);
         draw->AddRectFilled(pmin, pmax, theme::col(theme::controlHover, 0.55f + 0.35f * modeHover), 13.f);
-        draw->AddRect(pmin, pmax, theme::col(theme::accentLine, 0.7f + 0.3f * modeHover), 13.f);
+        draw->AddRect(pmin, pmax, theme::col(theme::accentLine(), 0.7f + 0.3f * modeHover), 13.f);
         draw->AddCircleFilled(ImVec2(pmin.x + 13.f, pmin.y + 13.f), 3.5f,
-            theme::col(adv ? theme::accentBright : theme::accent), 12);
+            theme::col(adv ? theme::accentBright() : theme::accent()), 12);
         widgets::text(draw, theme::smallFont, 14.f, ImVec2(pmin.x + 24.f, pmin.y + 5.f),
             theme::textColor, label);
     }
@@ -841,9 +847,9 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
     if (std::fabs(targetPillY - pillY) < 0.15f) pillY = targetPillY;
     // Sliding selection pill behind the nav items (drawn first).
     draw->AddRectFilled(ImVec2(winPos.x + 12.f, pillY), ImVec2(winPos.x + sidebarW - 12.f, pillY + itemH),
-        theme::col(theme::accentDim), 10.f);
+        theme::col(theme::accentDim()), 10.f);
     draw->AddRectFilled(ImVec2(winPos.x + 13.f, pillY + 10.f), ImVec2(winPos.x + 16.f, pillY + itemH - 10.f),
-        theme::col(theme::accent), 2.f);
+        theme::col(theme::accent()), 2.f);
     for (int i = 0; i < 5; ++i) {
         ImGui::PushID(i);
         const ImVec2 itemPos(winPos.x + 12.f, itemTop0 + i * (itemH + itemGap));
@@ -865,7 +871,7 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
         if (hov > 0.01f && !active)
             draw->AddRectFilled(itemPos, ImVec2(itemPos.x + itemSize.x, itemPos.y + itemSize.y),
                 theme::col(theme::rowHover, hov), 10.f);
-        const ImVec4 iconBase = widgets::lerpColor(theme::mutedText, theme::accentBright, act);
+        const ImVec4 iconBase = widgets::lerpColor(theme::mutedText, theme::accentBright(), act);
         const float nudge = 2.f * hov * (1.f - act);
         widgets::drawIcon(draw, ImVec2(itemPos.x + 26.f + nudge, itemPos.y + itemSize.y * 0.5f), i,
             widgets::lerpColor(iconBase, theme::textColor, hov), 0.95f);
@@ -896,10 +902,10 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
             const float hov = widgets::animate(ImGui::GetID("phov"), hovered ? 1.f : 0.f, 18.f);
             const ImVec2 pmin = ppos, pmax(ppos.x + pillW, ppos.y + 28.f);
             if (active) {
-                draw->AddRectFilled(pmin, pmax, theme::col(theme::accentDim), 8.f);
-                draw->AddRect(pmin, pmax, theme::col(theme::accentLine), 8.f);
+                draw->AddRectFilled(pmin, pmax, theme::col(theme::accentDim()), 8.f);
+                draw->AddRect(pmin, pmax, theme::col(theme::accentLine()), 8.f);
                 draw->AddRectFilled(ImVec2(pmin.x + 1.f, pmin.y + 7.f), ImVec2(pmin.x + 4.f, pmax.y - 7.f),
-                    theme::col(theme::accent), 2.f);
+                    theme::col(theme::accent()), 2.f);
             } else if (hov > 0.01f) {
                 draw->AddRectFilled(pmin, pmax, theme::col(theme::controlHover, 0.8f * hov), 8.f);
             }
@@ -1173,6 +1179,7 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
             }
             if (!advView) {
                 widgets::Card card("settings", "Settings", "Stored in offsets.json next to the exe");
+                toggle("rgbaccent", "RGB accent cycle", gSet.rgbAccent, "Cycle the accent hue through the menu in real time");
                 if (widgets::actionButton("Save settings", true, 150.f, 32.f))
                     setStatus(app::saveSettings(configPath) ? "settings saved" : "save failed");
                 noteLine("Switch to Advanced (top bar) to edit key binds, offsets and runtime info.");
@@ -1180,6 +1187,7 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
             }
             if (advView) {
                 widgets::Card card("settings", "Settings", "Stored in offsets.json next to the exe");
+                toggle("rgbaccent", "RGB accent cycle", gSet.rgbAccent, "Cycle the accent hue through the menu in real time");
                 if (widgets::actionButton("Save settings", true, 150.f, 32.f))
                     setStatus(app::saveSettings(configPath) ? "settings saved" : "save failed");
                 ImGui::SameLine();
@@ -1208,7 +1216,7 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
                 noteLine("Checking for updates...");
             } else if (up.available) {
                 const std::string title = "nightfall " + up.latest + " is available";
-                noteLine(title.c_str(), theme::accentBright);
+                noteLine(title.c_str(), theme::accentBright());
                 if (!up.changelog.empty()) noteLine(up.changelog.c_str());
                 if (widgets::actionButton("Update now", true, 150.f, 32.f)) {
                     const std::string msg = app::applyAvailableUpdate();
@@ -1317,7 +1325,7 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
         // Fade in over 0.15 s, out over the last 0.4 s of a 4 s window.
         const float alpha = static_cast<float>(std::min(1.0, std::min(statusAge / 0.15, (4.0 - statusAge) / 0.4)));
         const ImVec4 statusColor = status.find("failed") != std::string::npos ? theme::danger
-            : (status.find("offsets updated") != std::string::npos ? theme::success : theme::accentBright);
+            : (status.find("offsets updated") != std::string::npos ? theme::success : theme::accentBright());
         widgets::text(draw, theme::smallFont, 14.f, ImVec2(winPos.x + 18.f, footerTextY),
             ImVec4(statusColor.x, statusColor.y, statusColor.z, alpha), status.c_str());
     } else {
