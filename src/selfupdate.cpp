@@ -14,7 +14,7 @@ namespace app {
 
 const char* versionString()
 {
-    return "1.11";
+    return "1.12";
 }
 
 namespace {
@@ -66,38 +66,112 @@ bool readJsonString(const std::string& json, size_t& from, std::string& out)
     return false;
 }
 
+bool extractJsonString(const std::string& text, const std::string& key, std::string& out)
+{
+    const std::string needle = "\"" + key + "\"";
+    size_t pos = text.find(needle);
+    while (pos != std::string::npos) {
+        size_t cursor = pos + needle.size();
+        while (cursor < text.size() && (text[cursor] == ' ' || text[cursor] == '\t'
+                   || text[cursor] == '\n' || text[cursor] == '\r'))
+            ++cursor;
+        if (cursor < text.size() && text[cursor] == ':') {
+            ++cursor;
+            while (cursor < text.size() && (text[cursor] == ' ' || text[cursor] == '\t'
+                       || text[cursor] == '\n' || text[cursor] == '\r'))
+                ++cursor;
+            if (cursor < text.size() && text[cursor] == '"')
+                return readJsonString(text, cursor, out);
+        }
+        pos = text.find(needle, pos + needle.size());
+    }
+    return false;
+}
+
+bool skipJsonValue(const std::string& text, size_t& cursor)
+{
+    while (cursor < text.size() && (text[cursor] == ' ' || text[cursor] == '\t'
+               || text[cursor] == '\n' || text[cursor] == '\r'))
+        ++cursor;
+    if (cursor >= text.size()) return false;
+    const char c = text[cursor];
+    if (c == '"') {
+        std::string tmp;
+        return readJsonString(text, cursor, tmp);
+    }
+    if (c == '{' || c == '[') {
+        const char open = c, close = (c == '{') ? '}' : ']';
+        int depth = 0;
+        bool inString = false;
+        while (cursor < text.size()) {
+            const char ch = text[cursor];
+            if (inString) {
+                if (ch == '\\' && cursor + 1 < text.size()) { cursor += 2; continue; }
+                if (ch == '"') inString = false;
+            } else if (ch == '"') {
+                inString = true;
+            } else if (ch == open) {
+                ++depth;
+            } else if (ch == close) {
+                --depth;
+                if (depth == 0) { ++cursor; return true; }
+            }
+            ++cursor;
+        }
+        return false;
+    }
+    while (cursor < text.size() && text[cursor] != ',' && text[cursor] != '}' && text[cursor] != ']')
+        ++cursor;
+    return true;
+}
+
+// Walks the "assets" array. Asset objects nest "uploader", so read key/value
+// pairs and skip nested values instead of scanning for the first '}'.
 void collectAssets(const std::string& json, UpdateInfo& info)
 {
-    size_t assets = json.find("\"assets\"");
+    const size_t assets = json.find("\"assets\"");
     if (assets == std::string::npos) return;
-    size_t scan = json.find('[', assets);
-    if (scan == std::string::npos) return;
-    ++scan;
-    while (scan < json.size()) {
-        const size_t open = json.find('{', scan);
-        if (open == std::string::npos) break;
-        const size_t close = json.find('}', open);
-        if (close == std::string::npos) break;
-        const std::string object = json.substr(open, close - open + 1);
+    size_t pos = json.find('[', assets);
+    if (pos == std::string::npos) return;
+    ++pos;
+    while (pos < json.size()) {
+        while (pos < json.size() && (json[pos] == ' ' || json[pos] == '\t' || json[pos] == '\n'
+                   || json[pos] == '\r' || json[pos] == ','))
+            ++pos;
+        if (pos >= json.size() || json[pos] == ']') break;
+        if (json[pos] != '{') break;
+        ++pos;
         std::string name, url;
-        auto valueAfter = [&](const char* key, std::string& out) {
-            const std::string needle = std::string("\"") + key + "\"";
-            const size_t pos = object.find(needle);
-            if (pos == std::string::npos) return false;
-            size_t cursor = pos + needle.size();
-            while (cursor < object.size() && object[cursor] != '"') ++cursor;
-            return readJsonString(object, cursor, out);
-        };
-        valueAfter("name", name);
-        valueAfter("browser_download_url", url);
+        while (pos < json.size()) {
+            while (pos < json.size() && (json[pos] == ' ' || json[pos] == '\t' || json[pos] == '\n'
+                       || json[pos] == '\r' || json[pos] == ','))
+                ++pos;
+            if (pos >= json.size() || json[pos] == '}') { ++pos; break; }
+            if (json[pos] != '"') { ++pos; continue; }
+            std::string key;
+            if (!readJsonString(json, pos, key)) break;
+            while (pos < json.size() && (json[pos] == ' ' || json[pos] == '\t' || json[pos] == '\n'
+                       || json[pos] == '\r'))
+                ++pos;
+            if (pos < json.size() && json[pos] == ':') ++pos;
+            while (pos < json.size() && (json[pos] == ' ' || json[pos] == '\t' || json[pos] == '\n'
+                       || json[pos] == '\r'))
+                ++pos;
+            if (pos >= json.size()) break;
+            if (json[pos] == '"') {
+                std::string value;
+                if (!readJsonString(json, pos, value)) break;
+                if (key == "name") name = value;
+                else if (key == "browser_download_url") url = value;
+            } else if (!skipJsonValue(json, pos)) {
+                break;
+            }
+        }
         if (!name.empty() && !url.empty()) {
             if (name == "nightfall.exe") info.exeUrl = url;
             else if (name == "SHA256SUMS.txt") info.sumsUrl = url;
             else if (name == "offsets.json") info.offsetsUrl = url;
         }
-        scan = close + 1;
-        const size_t next = json.find_first_of("}]", scan);
-        if (next != std::string::npos && json[next] == ']') break;
     }
 }
 
@@ -340,6 +414,41 @@ UpdateInfo checkForUpdate()
     info.checked = true;
     info.available = isNewerVersion(info.latest, info.current) && !info.exeUrl.empty();
     return info;
+}
+
+bool verifyUpdate(const UpdateInfo& info, std::string& message)
+{
+    if (!info.checked) {
+        message = "update check failed: " + info.error;
+        return false;
+    }
+    if (info.exeUrl.empty()) {
+        message = "release has no nightfall.exe asset";
+        return false;
+    }
+    std::string sumsText, error;
+    if (info.sumsUrl.empty() || !winHttpGet(widen(info.sumsUrl), sumsText, error, 256 * 1024)) {
+        message = "SHA256SUMS.txt could not be downloaded" + (error.empty() ? std::string() : " (" + error + ")");
+        return false;
+    }
+    const std::string expected = checksumFor(sumsText, "nightfall.exe");
+    if (expected.empty()) {
+        message = "SHA256SUMS.txt has no line for nightfall.exe";
+        return false;
+    }
+    std::string binary;
+    if (!winHttpGet(widen(info.exeUrl), binary, error, 32 * 1024 * 1024)) {
+        message = "nightfall.exe download failed (" + error + ")";
+        return false;
+    }
+    const std::string actual = sha256Hex(binary);
+    if (actual.empty() || lower(actual) != expected) {
+        message = "checksum mismatch: expected " + expected + ", got " + (actual.empty() ? "?" : actual);
+        return false;
+    }
+    message = "verified " + (info.latest.empty() ? std::string("latest") : info.latest)
+        + " (" + std::to_string(binary.size()) + " bytes, sha256 " + actual.substr(0, 12) + "...)";
+    return true;
 }
 
 bool applyUpdate(const UpdateInfo& info, std::string& message)

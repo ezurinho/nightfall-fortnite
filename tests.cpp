@@ -485,9 +485,80 @@ static void testOffsetsFeed()
 static void testSelfUpdate()
 {
     using namespace app;
-    CHECK(std::string(versionString()) == "1.11");
+    CHECK(std::string(versionString()) == "1.12");
     // 1.10: Simple / Advanced view defaults to Simple and round-trips through config.
     CHECK(app::gSet.advancedView.load() == false);
+    // 1.12: real GitHub asset objects nest "uploader":{...} before "name"; the old
+    // brace scan missed every asset, which broke --verify-update and update checks.
+    {
+        const std::string feed = R"({"tag_name":"v9.9","body":"b","assets":[)"
+            R"({"url":"https://api.github.com/repos/e/r/releases/assets/1","id":1,"node_id":"RA_x",)"
+            R"("name":"nightfall.exe","label":"","uploader":{"login":"u","id":1,"node_id":"U_x"},)"
+            R"("browser_download_url":"https://example.test/nightfall.exe"},)"
+            R"({"url":"https://api.github.com/repos/e/r/releases/assets/2","id":2,)"
+            R"("name":"offsets.json","uploader":{"login":"u"},"browser_download_url":"https://example.test/offsets.json"},)"
+            R"({"name":"SHA256SUMS.txt","uploader":{"login":"u"},"browser_download_url":"https://example.test/SHA256SUMS.txt"}]})";
+        app::UpdateInfo real;
+        CHECK(app::parseLatestRelease(feed, real));
+        CHECK(real.latest == "9.9");
+        CHECK(real.exeUrl == "https://example.test/nightfall.exe");
+        CHECK(real.sumsUrl == "https://example.test/SHA256SUMS.txt");
+        CHECK(real.offsetsUrl == "https://example.test/offsets.json");
+        CHECK(real.available);
+    }
+    // 1.12: profile export bundle, --info state JSON, verifyUpdate rejects.
+    {
+        const std::string profileText = app::exportProfileJson();
+        nlohmann::json profile;
+        bool parsed = true;
+        try { profile = nlohmann::json::parse(profileText); } catch (...) { parsed = false; }
+        CHECK(parsed);
+        CHECK(profile.contains("version") && profile["version"] == "1.12");
+        CHECK(profile.contains("preset"));
+        CHECK(profile.contains("settings") && profile["settings"].is_object());
+        CHECK(profile["settings"].contains("aim_fov"));
+        CHECK(profile["settings"].contains("loot_esp"));
+        CHECK(profile["settings"].contains("team_colors"));
+        CHECK(profile["settings"].contains("min_distance"));
+        app::State emptyState;
+        const std::string infoJson = app::stateJson(emptyState, "Fortnite+Release-44.10");
+        nlohmann::json infoJ;
+        parsed = true;
+        try { infoJ = nlohmann::json::parse(infoJson); } catch (...) { parsed = false; }
+        CHECK(parsed);
+        CHECK(infoJ["offsets_build"] == "Fortnite+Release-44.10");
+        CHECK(infoJ["players"].is_array() && infoJ["players"].empty());
+        CHECK(infoJ["list_ok"] == false);
+        CHECK(!infoJ.contains("world"));
+        app::State withPlayer;
+        withPlayer.listOk = true;
+        nf::Player pl;
+        pl.name = "tester";
+        pl.team = 3;
+        pl.distance = 41.5;
+        pl.spectators = 2;
+        withPlayer.players.push_back(pl);
+        const nlohmann::json infoJ2 = nlohmann::json::parse(app::stateJson(withPlayer, "b"));
+        CHECK(infoJ2["players"].size() == 1);
+        CHECK(infoJ2["players"][0]["name"] == "tester");
+        CHECK(infoJ2["players"][0]["team"] == 3);
+        CHECK(infoJ2["players"][0]["spectators"] == 2);
+        app::UpdateInfo info;
+        info.checked = false;
+        info.error = "offline";
+        std::string message;
+        CHECK(!app::verifyUpdate(info, message));
+        CHECK(message.find("offline") != std::string::npos);
+        app::UpdateInfo noExe;
+        noExe.checked = true;
+        CHECK(!app::verifyUpdate(noExe, message));
+        CHECK(message.find("no nightfall.exe asset") != std::string::npos);
+        app::UpdateInfo noSums;
+        noSums.checked = true;
+        noSums.exeUrl = "https://example.invalid/nightfall.exe";
+        CHECK(!app::verifyUpdate(noSums, message));
+        CHECK(message.find("SHA256SUMS") != std::string::npos);
+    }
     // 1.11: distance/name filters, rarity colors, short loot name, team colors, spectator badge.
     CHECK(nf::passesDistanceFilter(50.0, 0.f));
     CHECK(nf::passesDistanceFilter(50.0, 40.f));
