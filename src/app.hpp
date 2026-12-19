@@ -133,6 +133,23 @@ void loadSettings(const nlohmann::json& j);
 bool saveSettings(const std::string& path);
 // 1.12: portable settings bundle (JSON): version, preset name, every setting.
 std::string exportProfileJson();
+// 1.13: import a bundle written by exportProfileJson (or just a {"settings":...}
+// object). Missing keys keep current values; returns false on bad JSON.
+bool importProfileJsonText(const std::string& text, std::string& error);
+// 1.13: background update check for the menu. startUpdateCheck() returns at once
+// (spawns a detached worker once); updateCheckState() is safe from the render thread.
+struct UpdateCheckView {
+    bool checked = false;    // lookup finished
+    bool available = false;  // newer release with a nightfall.exe asset
+    std::string latest;
+    std::string current;
+    std::string changelog;   // first non-empty line of the release body, trimmed
+    std::string error;
+};
+void startUpdateCheck();
+UpdateCheckView updateCheckView();
+// Runs applyUpdate on the last checked info; returns the outcome message.
+std::string applyAvailableUpdate();
 void setNameFilter(const std::string& text); // 1.11
 void applyPreset(int preset);
 int detectPreset();

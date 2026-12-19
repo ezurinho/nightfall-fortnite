@@ -1203,6 +1203,21 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
             infoRow("Offsets", app::offsetsStatusText());
             infoRow("View", "Simple (toggle Advanced in the top bar)");
             if (widgets::actionButton("Quit nightfall", false, 160.f, 32.f)) quit = true;
+            const app::UpdateCheckView up = app::updateCheckView();
+            if (!up.checked) {
+                noteLine("Checking for updates...");
+            } else if (up.available) {
+                const std::string title = "nightfall " + up.latest + " is available";
+                noteLine(title.c_str(), theme::accentBright);
+                if (!up.changelog.empty()) noteLine(up.changelog.c_str());
+                if (widgets::actionButton("Update now", true, 150.f, 32.f)) {
+                    const std::string msg = app::applyAvailableUpdate();
+                    setStatus(msg.find("updated") != std::string::npos || msg.find("up to date") != std::string::npos
+                        ? msg + " - restart nightfall" : msg);
+                }
+            } else if (!up.error.empty()) {
+                noteLine("Update check failed (offline?)");
+            }
         }
         if (page == 4 && advView) {
             std::string players;
@@ -1246,6 +1261,27 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
                 infoRow("Offsets", app::offsetsStatusText());
                 infoRow("Config", configPath);
                 if (widgets::actionButton("Quit nightfall", false, 160.f, 32.f)) quit = true;
+            }
+            {
+                const app::UpdateCheckView up = app::updateCheckView();
+                widgets::Card updates("updates", "Updates", "GitHub release feed (auto-check once at launch)");
+                if (!up.checked) {
+                    infoRow("Status", "checking...");
+                } else if (up.available) {
+                    infoRow("Status", "nightfall " + up.latest + " available");
+                    infoRow("Current", up.current);
+                    if (!up.changelog.empty()) noteLine(up.changelog.c_str());
+                    if (widgets::actionButton("Update now", true, 150.f, 32.f)) {
+                        const std::string msg = app::applyAvailableUpdate();
+                        setStatus(msg.find("updated") != std::string::npos || msg.find("up to date") != std::string::npos
+                            ? msg + " - restart nightfall" : msg);
+                    }
+                } else if (!up.error.empty()) {
+                    infoRow("Status", "check failed");
+                    noteLine(up.error.c_str());
+                } else {
+                    infoRow("Status", "up to date (" + up.current + ")");
+                }
             }
         }
 

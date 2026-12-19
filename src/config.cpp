@@ -356,6 +356,34 @@ std::string exportProfileJson()
     return j.dump(2) + "\n";
 }
 
+bool importProfileJsonText(const std::string& text, std::string& error)
+{
+    nlohmann::json j;
+    try {
+        j = nlohmann::json::parse(text);
+    } catch (const std::exception& e) {
+        error = std::string("not valid JSON: ") + e.what();
+        return false;
+    }
+    if (!j.is_object()) {
+        error = "bundle root must be an object";
+        return false;
+    }
+    if (j.contains("settings") && j["settings"].is_object()) {
+        loadSettings(j);
+        return true;
+    }
+    if (j.contains("aim_fov") || j.contains("esp_enabled") || j.contains("menu_key")) {
+        // bare settings object
+        nlohmann::json wrapped = nlohmann::json::object();
+        wrapped["settings"] = j;
+        loadSettings(wrapped);
+        return true;
+    }
+    error = "bundle has no settings object";
+    return false;
+}
+
 std::string offsetsAgeText(long long mtimeSeconds, long long nowSeconds, const std::string& build)
 {
     std::string label = build.empty() ? "unknown build" : build;

@@ -28,6 +28,7 @@ struct Flags {
     bool info = false;
     bool verifyUpdate = false;
     std::string exportProfile;
+    std::string importProfile;
     std::string preset; // --preset NAME: apply, save to offsets.json and exit
 };
 
@@ -50,6 +51,10 @@ bool parseFlags(int argc, char** argv, Flags& flags)
         else if (std::strcmp(argv[i], "--export-profile") == 0) {
             if (i + 1 >= argc) { std::printf("[flags] --export-profile needs a file path\n"); return false; }
             flags.exportProfile = argv[++i];
+        }
+        else if (std::strcmp(argv[i], "--import-profile") == 0) {
+            if (i + 1 >= argc) { std::printf("[flags] --import-profile needs a file path\n"); return false; }
+            flags.importProfile = argv[++i];
         }
         else if (std::strcmp(argv[i], "--preset") == 0) {
             if (i + 1 >= argc) { std::printf("[flags] --preset needs a name (legit, legit+, semi-rage, rage)\n"); return false; }
@@ -90,6 +95,7 @@ int runOverlay(wraith::Process& process, nf::Game& game, const std::string& conf
         static_cast<unsigned long>(process.pid()));
 
     std::thread worker(app::cheatLoop, std::ref(game));
+    app::startUpdateCheck(); // 1.13: one background lookup, result shown on the Info page
     // 1.7: background offsets freshness check. Only writes when Fortnite
     // patched since the last public dump; never blocks the overlay.
     std::thread offsetsWorker;
@@ -185,6 +191,28 @@ int main(int argc, char** argv)
         const bool ok = app::verifyUpdate(info, message);
         std::printf("[verify-update] %s\n", message.c_str());
         return ok ? 0 : 1;
+    }
+    if (!flags.importProfile.empty()) {
+        std::ifstream in(app::widen(flags.importProfile), std::ios::binary);
+        if (!in) {
+            std::printf("[profile] cannot read %s\n", flags.importProfile.c_str());
+            return 1;
+        }
+        std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+        nlohmann::json cfg;
+        if (loadConfig(configPath, cfg)) app::loadSettings(cfg);
+        std::string error;
+        if (!app::importProfileJsonText(text, error)) {
+            std::printf("[profile] %s\n", error.c_str());
+            return 1;
+        }
+        if (!app::saveSettings(configPath)) {
+            std::printf("[profile] could not save %s\n", configPath.c_str());
+            return 1;
+        }
+        std::printf("[profile] imported from %s and saved to offsets.json (detected: %s)\n",
+            flags.importProfile.c_str(), app::presetName(app::detectPreset()));
+        return 0;
     }
     if (!flags.exportProfile.empty()) {
         const nlohmann::json config = nlohmann::json::object();
