@@ -485,9 +485,26 @@ static void testOffsetsFeed()
 static void testSelfUpdate()
 {
     using namespace app;
-    CHECK(std::string(versionString()) == "1.14");
+    CHECK(std::string(versionString()) == "1.15");
     // 1.10: Simple / Advanced view defaults to Simple and round-trips through config.
     CHECK(app::gSet.advancedView.load() == false);
+    // 1.15: locked target HUD badge + target_hud persistence.
+    {
+        CHECK(nf::targetBadge("Bob", 27.4, false).empty());
+        CHECK(nf::targetBadge("Bob", 27.4, true) == "locked  Bob  27 m");
+        CHECK(nf::targetBadge("", 5.0, true) == "locked  target  5 m");
+        CHECK(nf::targetBadge("x", 0.0, true) == "locked  x  0 m");
+        CHECK(nf::targetBadge("x", -3.0, true) == "locked  x  0 m");
+        const std::string longName(30, 'a');
+        CHECK(nf::targetBadge(longName, 100.0, true) == "locked  aaaaaaaaaaaaaaa...  100 m");
+        app::gSet.targetHud = false;
+        const std::string bundle = app::exportProfileJson();
+        app::gSet.targetHud = true;
+        std::string error;
+        CHECK(app::importProfileJsonText(bundle, error));
+        CHECK(app::gSet.targetHud.load() == false);
+        app::gSet.targetHud = true;
+    }
     // 1.14: RGB accent hue wheel + rgb_accent persistence through profile bundle.
     {
         int r = 0, g = 0, b = 0;
@@ -577,7 +594,7 @@ static void testSelfUpdate()
         bool parsed = true;
         try { profile = nlohmann::json::parse(profileText); } catch (...) { parsed = false; }
         CHECK(parsed);
-        CHECK(profile.contains("version") && profile["version"] == "1.14");
+        CHECK(profile.contains("version") && profile["version"] == "1.15");
         CHECK(profile.contains("preset"));
         CHECK(profile.contains("settings") && profile["settings"].is_object());
         CHECK(profile["settings"].contains("aim_fov"));

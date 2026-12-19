@@ -222,7 +222,7 @@ const char* const kUndoFields[] = {
     "humanize", "aimPrediction", "aimToggle", "triggerRequireAim", "triggerHumanize", "headDot",
     "aimFov", "aimSmooth", "maxDistance", "triggerRadius", "radarSize", "radarRange",
     "humanizeJitter", "triggerDelay", "boxStyle", "humanizeCurve", "aimReactionMs", "aimHitbox",
-    "triggerHoldMs", "autoUpdateOffsets", "spectators", "lootEsp", "minDistance", "teamColors", "rgbAccent"
+    "triggerHoldMs", "autoUpdateOffsets", "spectators", "lootEsp", "minDistance", "teamColors", "rgbAccent", "targetHud"
 };
 
 std::string snapshotState()
@@ -251,6 +251,7 @@ std::string snapshotState()
     j["spectators"] = gSet.spectators.load(); j["lootEsp"] = gSet.lootEsp.load();
     j["minDistance"] = gSet.minDistance.load(); j["teamColors"] = gSet.teamColors.load();
     j["rgbAccent"] = gSet.rgbAccent.load();
+    j["targetHud"] = gSet.targetHud.load();
     return j.dump();
 }
 
@@ -281,6 +282,7 @@ void applySnapshotState(const std::string& state)
     flag("autoUpdateOffsets", gSet.autoUpdateOffsets);
     flag("spectators", gSet.spectators); flag("lootEsp", gSet.lootEsp); flag("teamColors", gSet.teamColors);
     flag("rgbAccent", gSet.rgbAccent);
+    flag("targetHud", gSet.targetHud);
     flt("minDistance", gSet.minDistance);
     flt("aimFov", gSet.aimFov); flt("aimSmooth", gSet.aimSmooth); flt("maxDistance", gSet.maxDistance);
     flt("triggerRadius", gSet.triggerRadius); flt("radarSize", gSet.radarSize); flt("radarRange", gSet.radarRange);
@@ -360,6 +362,7 @@ void drawHud(const State& state)
     }
 
     // 1.11: spectator count badge (top-left, below the status line).
+    float nextY = at.y + size.y + 26.f;
     if (gSet.spectators.load()) {
         int spectatorCount = -1;
         for (const auto& p : state.players) {
@@ -367,13 +370,43 @@ void drawHud(const State& state)
         }
         const std::string badge = nf::spectatorBadge(spectatorCount);
         if (!badge.empty()) {
-            const ImVec2 at2(at.x, at.y + size.y + 26.f);
+            const ImVec2 at2(at.x, nextY);
             const ImVec2 bs = ImGui::CalcTextSize(badge.c_str());
             draw->AddRectFilled(ImVec2(at2.x - 6.f, at2.y - 3.f),
                 ImVec2(at2.x + bs.x + 10.f, at2.y + bs.y + 3.f), IM_COL32(120, 20, 20, 170), 4.f);
             draw->AddRect(ImVec2(at2.x - 6.f, at2.y - 3.f),
                 ImVec2(at2.x + bs.x + 10.f, at2.y + bs.y + 3.f), IM_COL32(255, 120, 110, 200), 4.f, 0, 1.f);
             draw->AddText(at2, IM_COL32(255, 225, 220, 235), badge.c_str());
+            nextY += bs.y + 8.f;
+        }
+    }
+
+    // 1.15: locked target chip (aimbot tracking a player): name + distance.
+    if (gSet.targetHud.load() && gAimTarget.load() != 0) {
+        const uintptr_t lockedPawn = gAimTarget.load();
+        std::string targetName;
+        double targetDistance = 0.0;
+        bool locked = false;
+        for (const auto& p : state.players) {
+            if (!p.self && p.pawn == lockedPawn) {
+                targetName = p.name;
+                targetDistance = p.distance;
+                locked = true;
+                break;
+            }
+        }
+        const std::string badge = nf::targetBadge(targetName, targetDistance, locked);
+        if (!badge.empty()) {
+            const ImVec2 at3(at.x, nextY);
+            const ImVec2 bs = ImGui::CalcTextSize(badge.c_str());
+            const ImVec4 acc = theme::accent();
+            const ImU32 fill = IM_COL32(static_cast<int>(acc.x * 255), static_cast<int>(acc.y * 255), static_cast<int>(acc.z * 255), 60);
+            const ImU32 line = IM_COL32(static_cast<int>(acc.x * 255), static_cast<int>(acc.y * 255), static_cast<int>(acc.z * 255), 210);
+            draw->AddRectFilled(ImVec2(at3.x - 6.f, at3.y - 3.f),
+                ImVec2(at3.x + bs.x + 10.f, at3.y + bs.y + 3.f), fill, 4.f);
+            draw->AddRect(ImVec2(at3.x - 6.f, at3.y - 3.f),
+                ImVec2(at3.x + bs.x + 10.f, at3.y + bs.y + 3.f), line, 4.f, 0, 1.f);
+            draw->AddText(at3, IM_COL32(235, 232, 248, 240), badge.c_str());
         }
     }
 
@@ -1048,6 +1081,7 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
                     toggle("aimtoggle", "Aim toggle (latch)", gSet.aimToggle,
                         "Press the aim key once to latch aim on, again to release");
                 }
+                toggle("targethud", "Target HUD", gSet.targetHud, "Locked target name and distance chip in the top-left HUD");
                 toggle("fovcircle", "FOV circle", gSet.fovCircle, "Draw the aim radius around the crosshair");
             toggle("fovarrows", "FOV arrows", gSet.fovArrows,
                 "Arrows on the FOV circle pointing at off-screen players");

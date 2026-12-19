@@ -304,6 +304,17 @@ inline std::string spectatorBadge(int count)
     return "SPECTATORS " + std::to_string(count);
 }
 
+// 1.15: locked target badge for the HUD. Empty when nothing is locked.
+inline std::string targetBadge(const std::string& name, double distance, bool locked)
+{
+    if (!locked) return "";
+    std::string n = name.empty() ? std::string("target") : name;
+    if (n.size() > 18) n = n.substr(0, 15) + "...";
+    int d = static_cast<int>(distance + 0.5);
+    if (d < 0) d = 0;
+    return "locked  " + n + "  " + std::to_string(d) + " m";
+}
+
 // 1.14: HSV-ish hue wheel -> RGB 0..255 for the RGB accent cycle. phase wraps
 // every 1.0 (0 = red, 0.33 = green, 0.66 = blue). Pure, covered by tests.
 inline void hueRgb(float phase, int& r, int& g, int& b, float saturation = 0.70f, float value = 0.96f)
