@@ -2,28 +2,37 @@
   "meta": {
     "game": "Fortnite",
     "module": "FortniteClient-Win64-Shipping.exe",
-    "build": "Fortnite+Release-44.00-CL-61384392",
-    "source": "itsunderscores/Fortnite-Offsets (2026-12-09), keys remapped; run --update-offsets after every patch",
-    "note": "UWORLD is encrypted in this build, so the world comes from GEngine -> GameViewport -> World. Every number below is read at runtime; nothing is compiled in. Optional visibility heuristic: set player.MeshLastSubmit (public 44.x: 0x2E8) and player.MeshLastRender (public 44.x: 0x2F0) to enable Visible only; 0x0 keeps it off. Optional camera layout: set core.RotationLayout to \"spread\" with core.RotationB (0x20) and core.RotationC (0x1D0) for the public 44.x layout."
+    "build": "Fortnite+Release-44.10-CL-61568780",
+    "updated": "2026-12-19",
+    "source": "itsunderscores/Fortnite-Offsets (Fortnite+Release-44.10-CL-61568780, README last updated December 17, 2026)",
+    "note": "UWORLD is encrypted in current builds; the world comes from GEngine -> GameViewport -> World (viewport+0x78). Refresh at any time with --update-offsets (or automatically at startup when auto_update_offsets is on). Visibility uses the public 44.x method: UWorld.Seconds (core.Seconds) minus mesh LastRenderTime > 0.06 means hidden; public dumps list LastRenderTime as 0x328 (live SDK viewer, sihost) or 0x32C (itsunderscores), so both are read (LastRenderTimeAlt) and the plausible timestamp wins. Bones are component-space transforms composed with ComponentToWorld (0x1E0). bIsABot is a bitfield byte masked with player.bIsABotMask (0x08)."
   },
 
   "core": {
-    "gEngine": "0x1BDD1CC8",
-    "UWORLD": "0x1BDD0240",
+    "gEngine": "0x1C755308",
+    "UWORLD": "0x1C753820",
     "GameViewport": "0xB70",
     "ViewportWorld": "0x78",
-    "GameInstance": "0x248",
-    "GameState": "0x1D0",
-    "PersistentLevel": "0x40",
-    "Levels": "0x1E8",
-    "Actors": "0xA0",
+    "GameInstance": "0x250",
+    "GameState": "0x1D8",
+    "PersistentLevel": "0x38",
+    "Levels": "0x1F0",
+    "Actors": "0x40",
+    "PlayerArray": "0x290",
     "RootComponent": "0x1B0",
     "ComponentToWorld": "0x1E0",
     "BoneArray": "0x660",
+    "BoneArrayCache": "0x670",
     "LocationPointer": "0x178",
     "RotationPointer": "0x188",
+    "RotationLayout": "spread",
+    "RotationB": "0x20",
+    "RotationC": "0x1D0",
     "FOV": "0x37C",
-    "Seconds": "0x198"
+    "Seconds": "0x198",
+    "LastRenderTime": "0x328",
+    "LastRenderTimeAlt": "0x32C",
+    "ServerWorldTime": "0x2B0"
   },
 
   "player": {
@@ -35,17 +44,61 @@
     "Mesh": "0x2F8",
     "TeamIndex": "0x1001",
     "PlayerName": "0xA70",
+    "KillScore": "0x1018",
     "bIsDying": "0x738",
     "bIsDBNO": "0x8A8",
     "bIsABot": "0x282",
+    "bIsABotMask": "0x08",
+    "bIsCrouched": "0x440",
     "Platform": "0x408",
+    "HabaneroComponent": "0x9A0",
     "MeshLastSubmit": "0x0",
     "MeshLastRender": "0x0"
   },
 
   "aim": {
-    "TargetedFortPawn": "0x17B8",
-    "LocationUnderReticle": "0x2280"
+    "TargetedFortPawn": "0x17C8",
+    "LocationUnderReticle": "0x21A0",
+    "NetConnection": "0x4B0",
+    "RotationInput": "0x4B8",
+    "WeaponOffsetCorrection": "0x2360",
+    "WeaponRecoilOffset": "0x2348",
+    "PlayerAimOffset": "0x2330"
+  },
+
+  "weapon": {
+    "CurrentWeapon": "0x9F8",
+    "WeaponData": "0x6C0",
+    "ItemName": "0x38",
+    "AmmoCount": "0x1388",
+    "bIsReloadingWeapon": "0x3B9",
+    "LastFireTime": "0x127C",
+    "LastFireTimeVerified": "0x1284",
+    "LastDamagedTime": "0xE84",
+    "ProjectileSpeed": "0x2608",
+    "ProjectileGravity": "0x260C",
+    "ComponentVelocity": "0x180"
+  },
+
+  "loot": {
+    "SpawnSourceOverride": "0xBC8",
+    "SearchedFlags": "0xD32",
+    "SearchText": "0xD90",
+    "ChosenRandomUpgrade": "0xC14"
+  },
+
+  "pickup": {
+    "SimulatingTooLongLength": "0x298",
+    "PrimaryPickupItemEntry": "0x370",
+    "ItemEntryItemDefinition": "0x10",
+    "ItemDefinitionName": "0x38",
+    "ItemDefinitionDataList": "0x68",
+    "ItemEntryItemDataList": "0x28",
+    "WeaponDisplayTier": "0x296",
+    "RarityStruct": "0x197C4440",
+    "PickupFlags": "0x294",
+    "PickupExtendedFlags": "0x295",
+    "PickupLocationData": "0x418"
   },
 
   "bones": {
@@ -96,6 +149,7 @@
     "radar_size": 170.0,
     "radar_range": 150.0,
     "fov_circle": true,
-    "hud": true
+    "hud": true,
+    "auto_update_offsets": true
   }
 }

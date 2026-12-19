@@ -141,6 +141,66 @@ bool visiblePlayer(const nf::Player& p, int myTeam)
         p.distance, gSet.maxDistance.load(), p.visible, gSet.visibleOnly.load());
 }
 
+// 1.7: key bind row for the Config page: label on the left, animated pill on
+// the right that turns into "press a key..." while the capture slot is armed.
+void keybindRow(const char* key, const char* label, int slot, std::atomic<int>& binding)
+{
+    if (!widgets::matchesFilter(label, "key bind")) return;
+    ImGui::PushID(key);
+    const float width = widgets::rowWidth();
+    const ImVec2 pos = ImGui::GetCursorScreenPos();
+    ImDrawList* draw = ImGui::GetWindowDrawList();
+    const bool capturing = capture().slot == slot;
+    widgets::text(draw, theme::regularFont, 17.f, ImVec2(pos.x + 10.f, pos.y + 5.f), theme::textColor, label);
+    const std::string value = capturing ? "press a key..." : keyName(binding.load());
+    ImGui::SetCursorScreenPos(ImVec2(pos.x + width - 174.f, pos.y + 3.f));
+    if (widgets::pillButton("##bind", value.c_str(), false, capturing, 164.f, 28.f))
+        capture().slot = capturing ? -1 : slot;
+    ImGui::SetCursorScreenPos(ImVec2(pos.x, pos.y + 36.f));
+    ImGui::Dummy(ImVec2(std::max(1.f, width), 0.f));
+    ImGui::SetCursorScreenPos(ImVec2(pos.x, pos.y + 36.f));
+    ImGui::PopID();
+}
+
+// 1.7: key/value row for the Info page cards.
+void infoRow(const char* label, const std::string& value)
+{
+    if (!widgets::matchesFilter(label)) return;
+    const ImVec2 pos = ImGui::GetCursorScreenPos();
+    const float width = widgets::rowWidth();
+    ImDrawList* draw = ImGui::GetWindowDrawList();
+    widgets::text(draw, theme::regularFont, 17.f, ImVec2(pos.x + 10.f, pos.y), theme::mutedText, label);
+    const ImVec2 vs = widgets::textSize(theme::regularFont, 17.f, value.c_str());
+    widgets::text(draw, theme::regularFont, 17.f, ImVec2(pos.x + width - vs.x - 10.f, pos.y), theme::textColor,
+        value.c_str());
+    ImGui::SetCursorScreenPos(pos);
+    ImGui::Dummy(ImVec2(std::max(1.f, width), 24.f));
+    ImGui::SetCursorScreenPos(ImVec2(pos.x, pos.y + 27.f));
+}
+
+// 1.7: small caption line inside a card (own draw call so it gets the card padding).
+void noteLine(const char* textValue, const ImVec4& color = theme::mutedText)
+{
+    if (!widgets::matchesFilter(textValue)) return;
+    const ImVec2 pos = ImGui::GetCursorScreenPos();
+    const float width = widgets::rowWidth();
+    ImDrawList* draw = ImGui::GetWindowDrawList();
+    widgets::text(draw, theme::smallFont, 14.f, ImVec2(pos.x + 10.f, pos.y + 2.f), color, textValue);
+    ImGui::SetCursorScreenPos(pos);
+    ImGui::Dummy(ImVec2(std::max(1.f, width), 22.f));
+    ImGui::SetCursorScreenPos(ImVec2(pos.x, pos.y + 22.f));
+}
+
+ImVec4 offsetStatusColor()
+{
+    const std::string shortLabel = app::offsetsStatusShort();
+    if (shortLabel == "offsets current") return theme::success;
+    if (shortLabel == "offsets stale") return theme::warning;
+    if (shortLabel == "offsets refreshed") return theme::info;
+    if (shortLabel == "offsets check failed") return theme::danger;
+    return theme::mutedText;
+}
+
 } // namespace
 
 void drawHud(const State& state)
@@ -419,204 +479,353 @@ void drawRadar()
 
 void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen, bool& quit)
 {
-    if (!menuOpen) return;
+    if (!menuOpen) {
+        widgets::setFilter("");
+        return;
+    }
     pollKeyCapture();
 
     static std::string status;
-    ImGui::SetNextWindowSize(ImVec2(540, 630), ImGuiCond_FirstUseEver);
-    ImGui::Begin("nightfall", nullptr, ImGuiWindowFlags_NoCollapse);
-
+    static double statusAt = -100.0;
     static int page = 0;
-    const char* pages[] = { "Visuals", "Aimbot", "Radar", "Config", "Info" };
-    for (int i = 0; i < 5; ++i) {
-        if (i) ImGui::SameLine(0.f, 4.f);
-        widgets::tab("menu", pages[i], &page, i);
-    }
-    widgets::tabUnderline("menu", page);
-    ImGui::Dummy(ImVec2(0.f, 6.f));
-
-    ImGui::BeginChild("page", ImVec2(0.f, 455.f));
+    static char filterBuf[64]{};
+    static float lastDt = 1.f / 60.f;
     {
-        if (page == 0) {
-            bool esp = gSet.esp.load();
-            if (ImGui::Checkbox("ESP", &esp)) gSet.esp = esp;
-            bool box = gSet.box.load();
-            if (ImGui::Checkbox("Boxes", &box)) gSet.box = box;
-            bool skel = gSet.skeleton.load();
-            if (ImGui::Checkbox("Skeleton", &skel)) gSet.skeleton = skel;
-            bool names = gSet.names.load();
-            if (ImGui::Checkbox("Names", &names)) gSet.names = names;
-            bool dist = gSet.distance.load();
-            if (ImGui::Checkbox("Distance", &dist)) gSet.distance = dist;
-            bool snap = gSet.snaplines.load();
-            if (ImGui::Checkbox("Snaplines", &snap)) gSet.snaplines = snap;
-            bool headDot = gSet.headDot.load();
-            if (ImGui::Checkbox("Head dot", &headDot)) gSet.headDot = headDot;
-            if (ImGui::IsItemHovered()) ImGui::SetTooltip("Small dot on each visible player's head");
-            // 1.4: box style (full / corners / filled) and BOT / KNOCKED badges.
-            static const char* kBoxStyles[] = { "Full", "Corners", "Filled" };
-            int boxStyle = gSet.boxStyle.load();
-            if (boxStyle < 0 || boxStyle > 2) boxStyle = 0;
-            ImGui::TextUnformatted("Box style");
-            ImGui::SameLine(170.f);
-            if (ImGui::BeginCombo("##boxstyle", kBoxStyles[boxStyle])) {
-                for (int i = 0; i < 3; ++i)
-                    if (ImGui::Selectable(kBoxStyles[i], boxStyle == i)) gSet.boxStyle = i;
-                ImGui::EndCombo();
-            }
-            bool badges = gSet.badges.load();
-            if (ImGui::Checkbox("Badges (BOT / KNOCKED)", &badges)) gSet.badges = badges;
-            if (ImGui::IsItemHovered()) ImGui::SetTooltip("Small label above the box for bots and knocked players");
-            bool visibleOnly = gSet.visibleOnly.load();
-            if (ImGui::Checkbox("Visible only (heuristic)", &visibleOnly)) gSet.visibleOnly = visibleOnly;
-            if (ImGui::IsItemHovered()) ImGui::SetTooltip("Skip players whose mesh was not rendered recently (needs player.MeshLastSubmit / MeshLastRender in offsets.json)");
-            bool team = gSet.teamCheck.load();
-            if (ImGui::Checkbox("Team filter", &team)) gSet.teamCheck = team;
-            bool bots = gSet.showBots.load();
-            if (ImGui::Checkbox("Show bots", &bots)) gSet.showBots = bots;
-            bool dbno = gSet.showDbno.load();
-            if (ImGui::Checkbox("Show knocked", &dbno)) gSet.showDbno = dbno;
+        const float dt = ImGui::GetIO().DeltaTime;
+        lastDt = (dt > 0.f && dt < 0.1f) ? dt : 1.f / 60.f;
+    }
+    const auto setStatus = [&](const std::string& text) {
+        status = text;
+        statusAt = ImGui::GetTime();
+    };
+    const int forced = gMenuPageOverride.load();
+    if (forced >= 0 && forced < 5) page = forced;
+    static int lastPage = -1;
+    static float pillY = -1.f;
 
-            float maxDistance = gSet.maxDistance.load();
-            if (ImGui::SliderFloat("Max distance", &maxDistance, 0.f, 1000.f, "%.0f m"))
-                gSet.maxDistance = maxDistance;
-            ImGui::TextDisabled("0 means no limit");
+    ImGui::SetNextWindowSize(ImVec2(780.f, 680.f), ImGuiCond_FirstUseEver);
+    ImGui::SetNextWindowPos(ImVec2(140.f, 70.f), ImGuiCond_FirstUseEver);
+    ImGui::Begin("##nightfall", nullptr, ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize
+        | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse | ImGuiWindowFlags_NoCollapse);
+    const ImVec2 winPos = ImGui::GetWindowPos();
+    const ImVec2 winSize = ImGui::GetWindowSize();
+    ImDrawList* draw = ImGui::GetWindowDrawList();
+    const float headerH = 62.f, sidebarW = 188.f, footerH = 34.f;
+
+    // ---- header (also the drag surface) ----
+    ImGui::SetCursorScreenPos(winPos);
+    ImGui::InvisibleButton("##titlebar", ImVec2(winSize.x, headerH));
+    if (ImGui::IsItemActive() && ImGui::IsMouseDragging(ImGuiMouseButton_Left)) {
+        const ImVec2 delta = ImGui::GetIO().MouseDelta;
+        ImGui::SetWindowPos(ImVec2(winPos.x + delta.x, winPos.y + delta.y));
+    }
+    draw->AddRectFilled(winPos, ImVec2(winPos.x + winSize.x, winPos.y + headerH),
+        theme::col(theme::headerBackground), 15.f, ImDrawFlags_RoundCornersTop);
+    draw->AddLine(ImVec2(winPos.x, winPos.y + headerH), ImVec2(winPos.x + winSize.x, winPos.y + headerH),
+        theme::col(theme::strokeColor));
+
+    const float headerMid = winPos.y + headerH * 0.5f;
+    draw->AddCircleFilled(ImVec2(winPos.x + 24.f, headerMid), 5.f, theme::col(theme::accent), 16);
+    draw->AddCircle(ImVec2(winPos.x + 24.f, headerMid), 8.5f, theme::col(theme::accent, 0.35f), 20, 1.6f);
+    widgets::text(draw, theme::mediumFont, 21.f, ImVec2(winPos.x + 38.f, winPos.y + 15.f), theme::textColor, "nightfall");
+    const float logoW = widgets::textSize(theme::mediumFont, 21.f, "nightfall").x;
+    const std::string versionChip = std::string("v") + app::versionString();
+    widgets::drawChip(draw, ImVec2(winPos.x + 48.f + logoW, winPos.y + 19.f), versionChip.c_str(),
+        theme::accent, false, 22.f);
+
+    bool worldOk = false, listOk = false;
+    size_t playerCount = 0;
+    {
+        std::lock_guard<std::mutex> lock(gSnapshot.mtx);
+        worldOk = gSnapshot.state.world != 0;
+        listOk = gSnapshot.state.listOk;
+        playerCount = gSnapshot.state.players.size();
+    }
+    std::string matchLabel;
+    ImVec4 matchColor = theme::mutedText;
+    if (!worldOk) { matchLabel = "no world"; matchColor = theme::warning; }
+    else if (!listOk) { matchLabel = "list unreadable"; matchColor = theme::danger; }
+    else if (playerCount == 0) { matchLabel = "waiting for match"; matchColor = theme::mutedText; }
+    else { matchLabel = std::to_string(playerCount) + (playerCount == 1 ? " player" : " players"); matchColor = theme::success; }
+
+    const std::string offShort = app::offsetsStatusShort();
+    const ImVec4 offColor = offsetStatusColor();
+    char fpsText[32]{};
+    std::snprintf(fpsText, sizeof(fpsText), "%.0f fps", ImGui::GetIO().Framerate);
+
+    float chipX = winPos.x + winSize.x - 16.f;
+    const float chipY = winPos.y + 19.f;
+    const auto placeChip = [&](const char* label, const ImVec4& color, bool dot) {
+        const float w = 20.f + (dot ? 12.f : 0.f) + widgets::textSize(theme::smallFont, 14.f, label).x;
+        chipX -= w;
+        widgets::drawChip(draw, ImVec2(chipX, chipY), label, color, dot, 24.f);
+        chipX -= 8.f;
+    };
+    placeChip(fpsText, theme::mutedText, false);
+    placeChip(offShort.c_str(), offColor, true);
+    placeChip(matchLabel.c_str(), matchColor, true);
+
+    // ---- sidebar ----
+    const float contentY = winPos.y + headerH;
+    const float bodyBottom = winPos.y + winSize.y - footerH;
+    draw->AddRectFilled(ImVec2(winPos.x, contentY), ImVec2(winPos.x + sidebarW, bodyBottom),
+        theme::col(theme::sidebarBackground), 15.f, ImDrawFlags_RoundCornersBottomLeft);
+    draw->AddLine(ImVec2(winPos.x + sidebarW, contentY), ImVec2(winPos.x + sidebarW, bodyBottom),
+        theme::col(theme::strokeColor));
+
+    const char* pages[] = { "Visuals", "Aimbot", "Radar", "Config", "Info" };
+    const float itemTop0 = contentY + 16.f;
+    const float itemH = 42.f, itemGap = 6.f;
+    const float targetPillY = itemTop0 + page * (itemH + itemGap);
+    // page may have changed above (click / preview override): snap on the same frame.
+    if (page != lastPage) { pillY = targetPillY; lastPage = page; }
+    pillY += (targetPillY - pillY) * (1.f - std::exp(-18.f * lastDt));
+    if (std::fabs(targetPillY - pillY) < 0.15f) pillY = targetPillY;
+    // Sliding selection pill behind the nav items (drawn first).
+    draw->AddRectFilled(ImVec2(winPos.x + 12.f, pillY), ImVec2(winPos.x + sidebarW - 12.f, pillY + itemH),
+        theme::col(theme::accentDim), 10.f);
+    draw->AddRectFilled(ImVec2(winPos.x + 13.f, pillY + 10.f), ImVec2(winPos.x + 16.f, pillY + itemH - 10.f),
+        theme::col(theme::accent), 2.f);
+    for (int i = 0; i < 5; ++i) {
+        ImGui::PushID(i);
+        const ImVec2 itemPos(winPos.x + 12.f, itemTop0 + i * (itemH + itemGap));
+        const ImVec2 itemSize(sidebarW - 24.f, itemH);
+        const ImGuiID actId = ImGui::GetID("act");
+        const ImGuiID hovId = ImGui::GetID("hov");
+        ImGui::SetCursorScreenPos(itemPos);
+        ImGui::InvisibleButton("##nav", itemSize);
+        const bool hovered = ImGui::IsItemHovered();
+        const bool clicked = ImGui::IsItemClicked();
+        if (clicked) {
+            page = i;
+            filterBuf[0] = '\0';
+            widgets::setFilter("");
+        }
+        const bool active = page == i;
+        const float act = widgets::animate(actId, active ? 1.f : 0.f, 14.f);
+        const float hov = widgets::animate(hovId, hovered ? 1.f : 0.f, 16.f);
+        if (hov > 0.01f && !active)
+            draw->AddRectFilled(itemPos, ImVec2(itemPos.x + itemSize.x, itemPos.y + itemSize.y),
+                theme::col(theme::rowHover, hov), 10.f);
+        const ImVec4 iconBase = widgets::lerpColor(theme::mutedText, theme::accentBright, act);
+        const float nudge = 2.f * hov * (1.f - act);
+        widgets::drawIcon(draw, ImVec2(itemPos.x + 26.f + nudge, itemPos.y + itemSize.y * 0.5f), i,
+            widgets::lerpColor(iconBase, theme::textColor, hov), 0.95f);
+        const ImVec4 labelColor = widgets::lerpColor(
+            widgets::lerpColor(theme::mutedText, theme::textColor, hov), ImVec4(1.f, 1.f, 1.f, 1.f), act);
+        widgets::text(draw, theme::regularFont, 17.f, ImVec2(itemPos.x + 48.f + nudge * 0.6f, itemPos.y + 10.f), labelColor, pages[i]);
+        ImGui::PopID();
+    }
+    {
+        static const char* kPresetNames[] = { "Legit", "Legit+", "Semi-rage", "Rage" };
+        const int activePreset = detectPreset();
+        const float sx = winPos.x + 14.f;
+        const float pillW = sidebarW - 28.f;
+        float sy = bodyBottom - 14.f - 4.f * 32.f - 22.f;
+        widgets::text(draw, theme::smallFont, 14.f, ImVec2(sx + 10.f, sy), theme::mutedText, "PRESET");
+        sy += 22.f;
+        for (int i = 0; i < 4; ++i) {
+            ImGui::PushID(100 + i);
+            const ImVec2 ppos(sx, sy + i * 32.f);
+            ImGui::SetCursorScreenPos(ppos);
+            ImGui::InvisibleButton("##preset", ImVec2(pillW, 28.f));
+            const bool hovered = ImGui::IsItemHovered();
+            if (ImGui::IsItemClicked()) {
+                applyPreset(i);
+                setStatus(std::string("preset: ") + kPresetNames[i] + " (saved)");
+            }
+            const bool active = activePreset == i;
+            const float hov = widgets::animate(ImGui::GetID("phov"), hovered ? 1.f : 0.f, 18.f);
+            const ImVec2 pmin = ppos, pmax(ppos.x + pillW, ppos.y + 28.f);
+            if (active) {
+                draw->AddRectFilled(pmin, pmax, theme::col(theme::accentDim), 8.f);
+                draw->AddRect(pmin, pmax, theme::col(theme::accentLine), 8.f);
+                draw->AddRectFilled(ImVec2(pmin.x + 1.f, pmin.y + 7.f), ImVec2(pmin.x + 4.f, pmax.y - 7.f),
+                    theme::col(theme::accent), 2.f);
+            } else if (hov > 0.01f) {
+                draw->AddRectFilled(pmin, pmax, theme::col(theme::controlHover, 0.8f * hov), 8.f);
+            }
+            const ImVec4 textCol = active ? ImVec4(1.f, 1.f, 1.f, 1.f)
+                : widgets::lerpColor(theme::mutedText, theme::textColor, hov);
+            widgets::text(draw, theme::smallFont, 14.f, ImVec2(ppos.x + 14.f, ppos.y + 5.f), textCol, kPresetNames[i]);
+            ImGui::PopID();
+        }
+    }
+
+    // ---- content ----
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(20.f, 14.f));
+    ImGui::SetCursorScreenPos(ImVec2(winPos.x + sidebarW, contentY));
+    ImGui::BeginChild("##content", ImVec2(winSize.x - sidebarW, bodyBottom - contentY), false, ImGuiWindowFlags_None);
+    {
+        ImDrawList* cdraw = ImGui::GetWindowDrawList();
+        static const char* kPageTitles[] = { "Visuals", "Aimbot", "Radar", "Config", "Info" };
+        static const char* kPageSubs[] = {
+            "ESP drawing, filters and player visibility",
+            "Aim, trigger and humanization controls",
+            "2D radar blips, view cone and range",
+            "Key binds, offsets freshness and settings",
+            "Runtime state and build information"
+        };
+        const ImVec2 headPos = ImGui::GetCursorScreenPos();
+        const float contentW = ImGui::GetContentRegionAvail().x;
+        widgets::text(cdraw, theme::mediumFont, 21.f, ImVec2(headPos.x, headPos.y), theme::textColor, kPageTitles[page]);
+        widgets::text(cdraw, theme::smallFont, 14.f, ImVec2(headPos.x, headPos.y + 27.f), theme::mutedText, kPageSubs[page]);
+        ImGui::SetCursorScreenPos(ImVec2(headPos.x + contentW - 208.f, headPos.y + 3.f));
+        if (widgets::searchBox("##search", filterBuf, sizeof(filterBuf), 208.f))
+            widgets::setFilter(filterBuf);
+        {
+            const unsigned int hits = widgets::matchCount();
+            if (widgets::filterActive() && hits > 0) {
+                char caption[48]{};
+                std::snprintf(caption, sizeof(caption), hits == 1 ? "%u match" : "%u matches", hits);
+                const float cw = widgets::textSize(theme::smallFont, 14.f, caption).x;
+                widgets::text(cdraw, theme::smallFont, 14.f,
+                    ImVec2(headPos.x + contentW - cw, headPos.y + 36.f), theme::mutedText, caption);
+            }
+        }
+        ImGui::SetCursorScreenPos(ImVec2(headPos.x, headPos.y + 58.f));
+
+        const auto toggle = [](const char* key, const char* label, std::atomic<bool>& target, const char* desc = nullptr) {
+            bool value = target.load();
+            if (widgets::toggleRow(key, label, &value, desc)) target = value;
+        };
+
+        if (page == 0) {
+            {
+                widgets::Card card("esp", "ESP", "What the overlay draws on each visible player");
+                toggle("esp", "ESP overlay", gSet.esp, "Master switch for boxes, skeleton, names and markers");
+                toggle("box", "Boxes", gSet.box, "Foot-based box around the player");
+                static const char* kBoxStyles[] = { "Full", "Corners", "Filled" };
+                int style = gSet.boxStyle.load();
+                if (style < 0 || style > 2) style = 0;
+                if (widgets::comboRow("boxstyle", "Box style", &style, kBoxStyles, 3)) gSet.boxStyle = style;
+                toggle("skeleton", "Skeleton", gSet.skeleton, "Bone lines for the 16 tracked bones");
+                toggle("names", "Names", gSet.names, "Decrypted player names above the head");
+                toggle("distance", "Distance", gSet.distance, "Distance in metres below the box");
+                toggle("snaplines", "Snaplines", gSet.snaplines, "Line from the bottom of the screen");
+                toggle("headdot", "Head dot", gSet.headDot, "Small dot on each visible player's head");
+                toggle("badges", "Badges (BOT / KNOCKED)", gSet.badges, "Small label above the box for bots and knocked players");
+            }
+            {
+                widgets::Card card("filters", "Visibility & filters", "Who is drawn and at what range");
+                toggle("visibleOnly", "Visible only (heuristic)", gSet.visibleOnly,
+                    "Skip players whose mesh was not rendered recently (Seconds vs LastRenderTime)");
+                toggle("team", "Team filter", gSet.teamCheck, "Hide players on your own team");
+                toggle("bots", "Show bots", gSet.showBots);
+                toggle("dbno", "Show knocked", gSet.showDbno);
+                float maxDistance = gSet.maxDistance.load();
+                if (widgets::sliderRow("maxdist", "Max distance", &maxDistance, 0.f, 1000.f, "%.0f m", "0 means no limit"))
+                    gSet.maxDistance = maxDistance;
+            }
         }
 
         if (page == 1) {
-            static const char* kPresets[] = { "Legit", "Legit+", "Semi-rage", "Rage" };
-            const int activePreset = detectPreset();
-            ImGui::TextDisabled("Presets");
-            auto presetButton = [&](const char* label, int value, float width) {
-                const bool active = activePreset == value;
-                if (active) {
-                    ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.68f, 0.56f, 0.91f, 0.45f));
-                    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.68f, 0.56f, 0.91f, 0.65f));
-                }
-                const bool clicked = ImGui::Button(label, ImVec2(width, 0.f));
-                if (active) ImGui::PopStyleColor(2);
-                return clicked;
-            };
-            if (presetButton(kPresets[0], 0, 82.f)) { applyPreset(0); status = "preset: legit (saved)"; }
-            ImGui::SameLine();
-            if (presetButton(kPresets[1], 1, 88.f)) { applyPreset(1); status = "preset: legit+ (saved)"; }
-            ImGui::SameLine();
-            if (presetButton(kPresets[2], 2, 92.f)) { applyPreset(2); status = "preset: semi-rage (saved)"; }
-            ImGui::SameLine();
-            if (presetButton(kPresets[3], 3, 72.f)) { applyPreset(3); status = "preset: rage (saved)"; }
-            ImGui::SameLine();
-            if (activePreset >= 0)
-                ImGui::TextColored(ImVec4(0.68f, 0.56f, 0.91f, 1.f), "active: %s", kPresets[activePreset]);
-            else
-                ImGui::TextDisabled("custom");
-            ImGui::Separator();
-
-            bool aim = gSet.aimbot.load();
-            if (ImGui::Checkbox("Aimbot", &aim)) { gSet.aimbot = aim; if (!aim) gAimTarget = 0; }
-            bool aimToggle = gSet.aimToggle.load();
-            if (ImGui::Checkbox("Aim toggle (latch)", &aimToggle)) gSet.aimToggle = aimToggle;
-            if (ImGui::IsItemHovered()) ImGui::SetTooltip("Press the aim key once to latch aim on, again to release");
-            bool trig = gSet.triggerbot.load();
-            if (ImGui::Checkbox("Triggerbot", &trig)) gSet.triggerbot = trig;
-            bool trigAim = gSet.triggerRequireAim.load();
-            if (ImGui::Checkbox("Trigger only while aiming", &trigAim)) gSet.triggerRequireAim = trigAim;
-            if (ImGui::IsItemHovered()) ImGui::SetTooltip("Fire only while aim is active (key held or latched)");
-            bool circle = gSet.fovCircle.load();
-            if (ImGui::Checkbox("FOV circle", &circle)) gSet.fovCircle = circle;
-
-            float fov = gSet.aimFov.load();
-            if (ImGui::SliderFloat("FOV px", &fov, 10.f, 600.f, "%.0f")) gSet.aimFov = fov;
-            float smooth = gSet.aimSmooth.load();
-            if (ImGui::SliderFloat("Smoothing", &smooth, 1.f, 30.f, "%.1f")) gSet.aimSmooth = smooth;
-            float radius = gSet.triggerRadius.load();
-            if (ImGui::SliderFloat("Trigger radius", &radius, 1.f, 40.f, "%.1f"))
-                gSet.triggerRadius = radius;
-            int delay = gSet.triggerDelay.load();
-            if (ImGui::SliderInt("Trigger delay", &delay, 0, 1000, "%d ms"))
-                gSet.triggerDelay = delay;
-
-            ImGui::Separator();
-            ImGui::TextDisabled("Humanization");
-            bool humanize = gSet.humanize.load();
-            if (ImGui::Checkbox("Humanize aim", &humanize)) gSet.humanize = humanize;
-            if (ImGui::IsItemHovered()) ImGui::SetTooltip("Eased mouse curve + jitter + reaction delay");
-            float jitter = gSet.humanizeJitter.load();
-            if (ImGui::SliderFloat("Jitter px", &jitter, 0.f, 3.f, "%.2f")) gSet.humanizeJitter = jitter;
-            if (ImGui::IsItemHovered()) ImGui::SetTooltip("Max random offset added to each aim step");
-            static const char* kCurves[] = { "Linear", "Ease-out", "Ease-in-out" };
-            int curve = gSet.humanizeCurve.load();
-            if (curve < 0 || curve > 2) curve = 1;
-            if (ImGui::BeginCombo("Curve", kCurves[curve])) {
-                for (int i = 0; i < 3; ++i) {
-                    if (ImGui::Selectable(kCurves[i], curve == i)) gSet.humanizeCurve = i;
-                }
-                ImGui::EndCombo();
+            {
+                widgets::Card card("live", "Match", "Live snapshot from the read-only worker");
+                char worldHex[32]{}, pawnHex[32]{}, fps[24]{};
+                uintptr_t snapWorld = 0, snapPawn = 0;
+                { std::lock_guard<std::mutex> lock(gSnapshot.mtx); snapWorld = gSnapshot.state.world; snapPawn = gSnapshot.state.localPawn; }
+                std::snprintf(worldHex, sizeof(worldHex), "0x%llX", static_cast<unsigned long long>(snapWorld));
+                std::snprintf(pawnHex, sizeof(pawnHex), "0x%llX", static_cast<unsigned long long>(snapPawn));
+                std::snprintf(fps, sizeof(fps), "%.0f fps", ImGui::GetIO().Framerate);
+                infoRow("World", worldHex);
+                infoRow("Local pawn", pawnHex);
+                infoRow("Players", std::to_string(playerCount));
+                infoRow("Aim target", gAimTarget.load() ? "locked" : "none");
+                infoRow("Frame rate", fps);
             }
-            if (ImGui::IsItemHovered()) ImGui::SetTooltip("Ease-out: fast start, slow settle");
-            int reaction = gSet.aimReactionMs.load();
-            if (ImGui::SliderInt("Reaction ms", &reaction, 0, 600, "%d ms")) gSet.aimReactionMs = reaction;
-            if (ImGui::IsItemHovered()) ImGui::SetTooltip("Delay before aim starts on a new target");
-            static const char* kHitboxes[] = { "Head", "Neck", "Chest" };
-            int hitbox = gSet.aimHitbox.load();
-            if (hitbox < 0 || hitbox > 2) hitbox = 0;
-            if (ImGui::BeginCombo("Hitbox", kHitboxes[hitbox])) {
-                for (int i = 0; i < 3; ++i) {
-                    if (ImGui::Selectable(kHitboxes[i], hitbox == i)) gSet.aimHitbox = i;
+            {
+                widgets::Card card("aimbot", "Aimbot", "Humanized mouse movement with relative SendInput");
+                bool aim = gSet.aimbot.load();
+                if (widgets::toggleRow("aimbot", "Aimbot", &aim, "Master switch for aim assistance")) {
+                    gSet.aimbot = aim;
+                    if (!aim) gAimTarget = 0;
                 }
-                ImGui::EndCombo();
+                toggle("aimtoggle", "Aim toggle (latch)", gSet.aimToggle,
+                    "Press the aim key once to latch aim on, again to release");
+                toggle("fovcircle", "FOV circle", gSet.fovCircle, "Draw the aim radius around the crosshair");
+                float fov = gSet.aimFov.load();
+                if (widgets::sliderRow("fov", "FOV px", &fov, 10.f, 600.f, "%.0f px")) gSet.aimFov = fov;
+                float smooth = gSet.aimSmooth.load();
+                if (widgets::sliderRow("smooth", "Smoothing", &smooth, 1.f, 30.f, "%.1f")) gSet.aimSmooth = smooth;
+                static const char* kHitboxes[] = { "Head", "Neck", "Chest" };
+                int hitbox = gSet.aimHitbox.load();
+                if (hitbox < 0 || hitbox > 2) hitbox = 0;
+                if (widgets::comboRow("hitbox", "Hitbox", &hitbox, kHitboxes, 3)) gSet.aimHitbox = hitbox;
+                toggle("prediction", "Prediction", gSet.aimPrediction, "Lead targets that are moving");
+                float sticky = gSet.aimSticky.load();
+                if (widgets::sliderRow("sticky", "Sticky px", &sticky, 0.f, 400.f, "%.0f px",
+                        "Bonus distance to stay on the current target"))
+                    gSet.aimSticky = sticky;
             }
-            bool prediction = gSet.aimPrediction.load();
-            if (ImGui::Checkbox("Prediction", &prediction)) gSet.aimPrediction = prediction;
-            if (ImGui::IsItemHovered()) ImGui::SetTooltip("Lead targets that are moving");
-            float sticky = gSet.aimSticky.load();
-            if (ImGui::SliderFloat("Sticky px", &sticky, 0.f, 400.f, "%.0f")) gSet.aimSticky = sticky;
-            if (ImGui::IsItemHovered()) ImGui::SetTooltip("Bonus distance to stay on the current target");
-            bool trigHuman = gSet.triggerHumanize.load();
-            if (ImGui::Checkbox("Humanize trigger", &trigHuman)) gSet.triggerHumanize = trigHuman;
-            if (ImGui::IsItemHovered()) ImGui::SetTooltip("Randomized click delay and hold time");
-            int hold = gSet.triggerHoldMs.load();
-            if (ImGui::SliderInt("Hold ms", &hold, 15, 300, "%d ms")) gSet.triggerHoldMs = hold;
-
-            ImGui::Separator();
-            ImGui::Text("Aim key: %s", keyName(gSet.aimKey.load()));
-            ImGui::Text("Trigger key: %s", keyName(gSet.triggerKey.load()));
-            ImGui::TextDisabled("Bind them in the Config tab. Aim moves the mouse (SendInput).");
+            {
+                widgets::Card card("humanize", "Humanization", "Natural aim curve, jitter and reaction delay");
+                toggle("humanize", "Humanize aim", gSet.humanize, "Eased mouse curve + jitter + reaction delay");
+                float jitter = gSet.humanizeJitter.load();
+                if (widgets::sliderRow("jitter", "Jitter px", &jitter, 0.f, 3.f, "%.2f px",
+                        "Max random offset added to each aim step"))
+                    gSet.humanizeJitter = jitter;
+                static const char* kCurves[] = { "Linear", "Ease-out", "Ease-in-out" };
+                int curve = gSet.humanizeCurve.load();
+                if (curve < 0 || curve > 2) curve = 1;
+                if (widgets::comboRow("curve", "Curve", &curve, kCurves, 3, "Ease-out: fast start, slow settle"))
+                    gSet.humanizeCurve = curve;
+                int reaction = gSet.aimReactionMs.load();
+                if (widgets::sliderIntRow("reaction", "Reaction ms", &reaction, 0, 600, "%d ms",
+                        "Delay before aim starts on a new target"))
+                    gSet.aimReactionMs = reaction;
+            }
+            {
+                widgets::Card card("trigger", "Triggerbot", "Fires while a target is inside the trigger radius");
+                toggle("triggerbot", "Triggerbot", gSet.triggerbot, "Hold the trigger key while a target is in range");
+                toggle("trigAim", "Trigger only while aiming", gSet.triggerRequireAim,
+                    "Fire only while aim is active (key held or latched)");
+                toggle("trigHuman", "Humanize trigger", gSet.triggerHumanize,
+                    "Randomized click delay and hold time");
+                float radius = gSet.triggerRadius.load();
+                if (widgets::sliderRow("tradius", "Trigger radius", &radius, 1.f, 40.f, "%.1f px"))
+                    gSet.triggerRadius = radius;
+                int delay = gSet.triggerDelay.load();
+                if (widgets::sliderIntRow("tdelay", "Trigger delay", &delay, 0, 1000, "%d ms"))
+                    gSet.triggerDelay = delay;
+                int hold = gSet.triggerHoldMs.load();
+                if (widgets::sliderIntRow("thold", "Hold ms", &hold, 15, 300, "%d ms"))
+                    gSet.triggerHoldMs = hold;
+                const std::string kAimName = keyName(gSet.aimKey.load());
+                const std::string kTrigName = keyName(gSet.triggerKey.load());
+                noteLine(("Aim key: " + kAimName + "  \u00b7  Trigger key: " + kTrigName + "  \u00b7  bind them in Config").c_str());
+            }
         }
 
         if (page == 2) {
-            bool radar = gSet.radar.load();
-            if (ImGui::Checkbox("Radar", &radar)) gSet.radar = radar;
-            bool cone = gSet.radarCone.load();
-            if (ImGui::Checkbox("View cone", &cone)) gSet.radarCone = cone;
+            widgets::Card card("radar", "Radar", "Top-down blips rotated by your camera yaw");
+            toggle("radar", "Radar", gSet.radar, "Show the radar in the bottom-left corner");
+            toggle("cone", "View cone", gSet.radarCone, "Shade the area your camera is looking at");
             float size = gSet.radarSize.load();
-            if (ImGui::SliderFloat("Size", &size, 80.f, 360.f, "%.0f")) gSet.radarSize = size;
+            if (widgets::sliderRow("rsize", "Size", &size, 80.f, 360.f, "%.0f px")) gSet.radarSize = size;
             float range = gSet.radarRange.load();
-            if (ImGui::SliderFloat("Range m", &range, 20.f, 400.f, "%.0f")) gSet.radarRange = range;
-            ImGui::TextDisabled("Rotates with your own yaw, needs only world positions");
+            if (widgets::sliderRow("rrange", "Range", &range, 20.f, 400.f, "%.0f m")) gSet.radarRange = range;
+            noteLine("Blips beyond range sit on the rim (circular clamp). Needs only world positions.");
         }
 
         if (page == 3) {
-            rebindRow("Menu key", 0, gSet.menuKey);
-            rebindRow("Aim key", 1, gSet.aimKey);
-            rebindRow("Trigger key", 2, gSet.triggerKey);
-            rebindRow("Panic key", 3, gSet.panicKey);
-            rebindRow("ESP toggle key", 4, gSet.espToggleKey);
-            rebindRow("Aimbot toggle key", 5, gSet.aimBotToggleKey);
             {
-                // 1.5: warn when two actions share the same key (keyConflictCount).
+                widgets::Card card("keys", "Key binds", "Click a pill, then press the new key (Esc cancels)");
+                keybindRow("menu", "Menu key", 0, gSet.menuKey);
+                keybindRow("aim", "Aim key", 1, gSet.aimKey);
+                keybindRow("trigger", "Trigger key", 2, gSet.triggerKey);
+                keybindRow("panic", "Panic key", 3, gSet.panicKey);
+                keybindRow("espkey", "ESP toggle key", 4, gSet.espToggleKey);
+                keybindRow("aimkey", "Aimbot toggle key", 5, gSet.aimBotToggleKey);
                 const int bound[] = { gSet.menuKey.load(), gSet.aimKey.load(), gSet.triggerKey.load(),
                     gSet.panicKey.load(), gSet.espToggleKey.load(), gSet.aimBotToggleKey.load() };
                 const int conflicts = nf::keyConflictCount(bound, 6);
                 if (conflicts > 0)
-                    ImGui::TextColored(ImVec4(1.f, 0.72f, 0.32f, 1.f), "key conflict: %d shared binding(s)", conflicts);
+                    noteLine(("key conflict: " + std::to_string(conflicts) + " shared binding(s)").c_str(), theme::warning);
+                noteLine("Panic hides the overlay and stops aim. Toggle keys flip ESP / aimbot without the menu.");
             }
-            ImGui::TextDisabled("Panic hides the overlay and stops aim. Press it again to restore.");
-            ImGui::TextDisabled("ESP and Aimbot toggle keys flip those switches without the menu.");
             {
-                // 1.6: cache the offsets.json mtime and build string. The old
-                // code opened and parsed the file on every frame while the
-                // Config tab was visible; now it refreshes at most once a second
-                // (or immediately when the file mtime changed).
+                widgets::Card card("offsets", "Offsets", "Public dump merged from itsunderscores/Fortnite-Offsets");
                 WIN32_FILE_ATTRIBUTE_DATA info{};
                 const std::string offsetsPath = configPath.empty() ? std::string("offsets.json") : configPath;
                 const std::wstring widePath = widen(offsetsPath);
@@ -648,54 +857,115 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
                     }
                 }
                 const long long now = static_cast<long long>(std::time(nullptr));
-                ImGui::TextDisabled("%s", app::offsetsAgeText(mtime, now, cachedBuild).c_str());
+                noteLine(app::offsetsAgeText(mtime, now, cachedBuild).c_str(), theme::textColor);
+                noteLine(app::offsetsStatusText().c_str(), offsetStatusColor());
+                toggle("autoupd", "Auto-update at startup", gSet.autoUpdateOffsets,
+                    "Check the public dump once at launch and pull it only when the build changed");
+                if (widgets::actionButton("Update offsets now", false, 190.f, 32.f))
+                    setStatus(app::updateOffsets(configPath) ? "offsets updated - restart to apply" : "offset update failed");
             }
-            ImGui::Separator();
-            if (ImGui::Button("Reset keys", ImVec2(110.f, 0.f))) {
-                gSet.menuKey = VK_INSERT;
-                gSet.aimKey = VK_RBUTTON;
-                gSet.triggerKey = VK_XBUTTON2;
-                gSet.panicKey = VK_END;
-                gSet.espToggleKey = VK_INSERT;
-                gSet.aimBotToggleKey = VK_DELETE;
-                status = "keys reset to defaults";
+            {
+                widgets::Card card("settings", "Settings", "Stored in offsets.json next to the exe");
+                if (widgets::actionButton("Save settings", true, 150.f, 32.f))
+                    setStatus(app::saveSettings(configPath) ? "settings saved" : "save failed");
+                ImGui::SameLine();
+                if (widgets::actionButton("Reset keys", false, 130.f, 32.f)) {
+                    gSet.menuKey = VK_INSERT;
+                    gSet.aimKey = VK_RBUTTON;
+                    gSet.triggerKey = VK_XBUTTON2;
+                    gSet.panicKey = VK_END;
+                    gSet.espToggleKey = VK_INSERT;
+                    gSet.aimBotToggleKey = VK_DELETE;
+                    setStatus("keys reset to defaults");
+                }
+                noteLine(configPath.c_str());
             }
-            if (ImGui::IsItemHovered()) ImGui::SetTooltip("INSERT menu/ESP, MOUSE2 aim, MOUSE5 trigger, END panic, DELETE aimbot");
-            ImGui::SameLine();
-            if (ImGui::Button("Save settings", ImVec2(150.f, 0.f)))
-                status = app::saveSettings(configPath) ? "settings saved" : "save failed";
-            ImGui::SameLine();
-            ImGui::TextDisabled("%s", configPath.c_str());
-            ImGui::Separator();
-            if (ImGui::Button("Update offsets", ImVec2(150.f, 0.f)))
-                status = app::updateOffsets(configPath) ? "offsets updated - restart in a match" : "offset update failed";
         }
 
         if (page == 4) {
-            ImGui::Text("world 0x%llX", static_cast<unsigned long long>(game.world()));
-            ImGui::Text("local pawn 0x%llX", static_cast<unsigned long long>(game.localPawn()));
-            ImGui::Text("controller 0x%llX", static_cast<unsigned long long>(game.controller()));
-            ImGui::Text("game state 0x%llX", static_cast<unsigned long long>(game.gameState()));
+            std::string players;
+            bool cameraOk = false;
             {
                 std::lock_guard<std::mutex> lock(gSnapshot.mtx);
-                ImGui::Text("players %zu", gSnapshot.state.players.size());
-                ImGui::Text("camera %s", gSnapshot.state.camera.valid ? "ok" : "none");
+                players = std::to_string(gSnapshot.state.players.size());
+                cameraOk = gSnapshot.state.camera.valid;
             }
-            ImGui::Text("aim target 0x%llX", static_cast<unsigned long long>(gAimTarget.load()));
-            ImGui::Text("panic: %s", gPanic.load() ? "on" : "off");
-            ImGui::Text("fps %.0f", ImGui::GetIO().Framerate);
-            ImGui::Text("nightfall %s", app::versionString());
-            ImGui::Text("config %s", configPath.c_str());
-            ImGui::Separator();
-            if (ImGui::Button("Quit", ImVec2(120.f, 0.f))) quit = true;
+            char worldHex[32]{}, pawnHex[32]{}, ctrlHex[32]{}, stateHex[32]{}, targetHex[32]{}, fps[24]{};
+            uintptr_t snapWorld = 0, snapPawn = 0, snapState = 0;
+            { std::lock_guard<std::mutex> lock(gSnapshot.mtx); snapWorld = gSnapshot.state.world; snapPawn = gSnapshot.state.localPawn; snapState = gSnapshot.state.gameState; }
+            std::snprintf(worldHex, sizeof(worldHex), "0x%llX", static_cast<unsigned long long>(snapWorld));
+            std::snprintf(pawnHex, sizeof(pawnHex), "0x%llX", static_cast<unsigned long long>(snapPawn));
+            std::snprintf(ctrlHex, sizeof(ctrlHex), "0x%llX", static_cast<unsigned long long>(game.controller()));
+            std::snprintf(stateHex, sizeof(stateHex), "0x%llX", static_cast<unsigned long long>(snapState));
+            std::snprintf(targetHex, sizeof(targetHex), "0x%llX", static_cast<unsigned long long>(gAimTarget.load()));
+            std::snprintf(fps, sizeof(fps), "%.0f fps", ImGui::GetIO().Framerate);
+            {
+                widgets::Card card("runtime", "Runtime", "Live snapshot from the read-only worker");
+                infoRow("World", worldHex);
+                infoRow("Local pawn", pawnHex);
+                infoRow("Controller", ctrlHex);
+                infoRow("Game state", stateHex);
+                infoRow("Players", players);
+                infoRow("Camera", cameraOk ? "ok" : "none");
+                infoRow("Aim target", targetHex);
+                infoRow("Panic", gPanic.load() ? "on" : "off");
+                infoRow("Frame rate", fps);
+            }
+            {
+                widgets::Card card("about", "About", "nightfall 1.7 - read-only external overlay");
+                infoRow("Version", app::versionString());
+                infoRow("Offsets", app::offsetsStatusText());
+                infoRow("Config", configPath);
+                if (widgets::actionButton("Quit nightfall", false, 160.f, 32.f)) quit = true;
+            }
+        }
+
+        {
+            const unsigned int hits = widgets::matchCount();
+            if (widgets::filterActive() && hits == 0) {
+                const ImVec2 hintPos = ImGui::GetCursorScreenPos();
+                const float w = widgets::rowWidth();
+                const std::string msg = std::string("no matches for \"") + filterBuf + "\"";
+                const float tw = widgets::textSize(theme::regularFont, 17.f, msg.c_str()).x;
+                ImDrawList* hdraw = ImGui::GetWindowDrawList();
+                hdraw->AddRectFilled(hintPos, ImVec2(hintPos.x + w, hintPos.y + 74.f),
+                    theme::col(theme::cardBackground), 12.f);
+                widgets::drawIcon(hdraw, ImVec2(hintPos.x + w * 0.5f, hintPos.y + 26.f), 4, theme::mutedText, 1.1f);
+                widgets::text(hdraw, theme::regularFont, 17.f,
+                    ImVec2(hintPos.x + (w - tw) * 0.5f, hintPos.y + 44.f), theme::mutedText, msg.c_str());
+                ImGui::Dummy(ImVec2(1.f, 0.f));
+            }
         }
     }
     ImGui::EndChild();
+    ImGui::PopStyleVar();
 
-    if (!status.empty()) {
-        ImGui::Separator();
-        ImGui::TextDisabled("%s", status.c_str());
+    // ---- footer ----
+    const float footerY = winPos.y + winSize.y - footerH;
+    draw->AddRectFilled(ImVec2(winPos.x, footerY), ImVec2(winPos.x + winSize.x, winPos.y + winSize.y),
+        theme::col(theme::headerBackground), 15.f, ImDrawFlags_RoundCornersBottom);
+    draw->AddLine(ImVec2(winPos.x, footerY), ImVec2(winPos.x + winSize.x, footerY), theme::col(theme::strokeColor));
+    const float footerTextY = footerY + (footerH - 14.f * 1.35f) * 0.5f - 1.f;
+    const double statusAge = ImGui::GetTime() - statusAt;
+    if (!status.empty() && statusAge < 4.0) {
+        // Fade in over 0.15 s, out over the last 0.4 s of a 4 s window.
+        const float alpha = static_cast<float>(std::min(1.0, std::min(statusAge / 0.15, (4.0 - statusAge) / 0.4)));
+        const ImVec4 statusColor = status.find("failed") != std::string::npos ? theme::danger
+            : (status.find("offsets updated") != std::string::npos ? theme::success : theme::accentBright);
+        widgets::text(draw, theme::smallFont, 14.f, ImVec2(winPos.x + 18.f, footerTextY),
+            ImVec4(statusColor.x, statusColor.y, statusColor.z, alpha), status.c_str());
+    } else {
+        const std::string kMenu = keyName(gSet.menuKey.load());
+        const std::string kPanic = keyName(gSet.panicKey.load());
+        const std::string kEsp = keyName(gSet.espToggleKey.load());
+        const std::string hint = "menu " + kMenu + "  \u00b7  panic " + kPanic + "  \u00b7  esp toggle " + kEsp;
+        widgets::text(draw, theme::smallFont, 14.f, ImVec2(winPos.x + 18.f, footerTextY), theme::mutedText, hint.c_str());
     }
+    const std::string rightText = std::string("nightfall ") + app::versionString() + "  \u00b7  read-only";
+    const float rightW = widgets::textSize(theme::smallFont, 14.f, rightText.c_str()).x;
+    widgets::text(draw, theme::smallFont, 14.f, ImVec2(winPos.x + winSize.x - rightW - 16.f, footerTextY),
+        theme::mutedText, rightText.c_str());
+
     ImGui::End();
 }
 

@@ -16,9 +16,40 @@ std::atomic<bool> gMenuOpen{ false };
 std::atomic<bool> gPanic{ false };
 std::atomic<unsigned long> gGamePid{ 0 };
 std::atomic<uintptr_t> gAimTarget{ 0 };
+std::atomic<int> gMenuPageOverride{ -1 };
 
 Settings gSet;
 Snapshot gSnapshot;
+std::mutex gConfigFileMtx;
+
+namespace {
+std::mutex gOffsetsStatusMtx;
+std::string gOffsetsStatus = "offsets check pending";
+} // namespace
+
+void setOffsetsStatus(const std::string& text)
+{
+    std::lock_guard<std::mutex> lock(gOffsetsStatusMtx);
+    gOffsetsStatus = text;
+}
+
+std::string offsetsStatusText()
+{
+    std::lock_guard<std::mutex> lock(gOffsetsStatusMtx);
+    return gOffsetsStatus;
+}
+
+std::string offsetsStatusShort()
+{
+    const std::string full = offsetsStatusText();
+    if (full.find("up to date") != std::string::npos) return "offsets current";
+    if (full.find("update available") != std::string::npos) return "offsets stale";
+    if (full.find("updated to") != std::string::npos) return "offsets refreshed";
+    if (full.find("failed") != std::string::npos || full.find("rejected") != std::string::npos)
+        return "offsets check failed";
+    if (full.find("pending") != std::string::npos) return "checking offsets";
+    return "offsets ready";
+}
 
 // ---- util ------------------------------------------------------------------
 
@@ -141,10 +172,12 @@ void loadSettings(const nlohmann::json& j)
     gSet.headDot = jsonBool(s, "head_dot", gSet.headDot.load());
     gSet.espToggleKey = clampInt(jsonInt(s, "esp_toggle_key", gSet.espToggleKey.load()), 1, 255);
     gSet.aimBotToggleKey = clampInt(jsonInt(s, "aim_toggle_key", gSet.aimBotToggleKey.load()), 1, 255);
+    gSet.autoUpdateOffsets = jsonBool(s, "auto_update_offsets", gSet.autoUpdateOffsets.load());
 }
 
 bool saveSettings(const std::string& path)
 {
+    std::lock_guard<std::mutex> lock(gConfigFileMtx);
     std::ifstream in(path);
     if (!in) return false;
     nlohmann::json j;
@@ -198,13 +231,26 @@ bool saveSettings(const std::string& path)
         { "trigger_require_aim", gSet.triggerRequireAim.load() },
         { "head_dot", gSet.headDot.load() },
         { "esp_toggle_key", gSet.espToggleKey.load() },
-        { "aim_toggle_key", gSet.aimBotToggleKey.load() }
+        { "aim_toggle_key", gSet.aimBotToggleKey.load() },
+        { "auto_update_offsets", gSet.autoUpdateOffsets.load() }
     };
 
-    std::ofstream out(path);
-    if (!out) return false;
-    out << j.dump(2);
-    return true;
+    // 1.7: atomic save (temp + MoveFileExW replace) so a crash or a concurrent
+    // offsets refresh can never leave a half-written offsets.json.
+    const std::string text = j.dump(2) + "\n";
+    const std::string temp = path + ".tmp";
+    const std::wstring wideTemp = widen(temp);
+    HANDLE file = CreateFileW(wideTemp.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS,
+        FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (file == INVALID_HANDLE_VALUE) return false;
+    DWORD written = 0;
+    const bool wrote = WriteFile(file, text.data(), static_cast<DWORD>(text.size()), &written, nullptr)
+        && written == text.size();
+    if (wrote) FlushFileBuffers(file);
+    CloseHandle(file);
+    if (!wrote) { DeleteFileW(wideTemp.c_str()); return false; }
+    return MoveFileExW(wideTemp.c_str(), widen(path).c_str(),
+        MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) != 0;
 }
 
 

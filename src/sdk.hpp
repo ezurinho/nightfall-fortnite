@@ -53,6 +53,60 @@ struct Mat4 {
     float m[4][4]{};
 };
 
+// 1.7: bone transforms are component-space in current builds. FTransform is
+// 0x60 bytes: FQuat (double x,y,z,w) at +0x00, translation at +0x20, scale at
+// +0x40. The public recipe composes each bone with the mesh ComponentToWorld
+// (mesh + core.ComponentToWorld, 0x1E0 in 44.10) using ToMatrixWithScale.
+// Row-vector convention, matching the public Matrix.h helpers.
+struct RawTransform {
+    double q[4]{ 0.0, 0.0, 0.0, 1.0 }; // x, y, z, w
+    double tx = 0.0, ty = 0.0, tz = 0.0;
+    double pad0 = 0.0;
+    double sx = 1.0, sy = 1.0, sz = 1.0;
+    double pad1 = 0.0;
+};
+static_assert(sizeof(RawTransform) == 0x60, "FTransform must be 0x60 bytes");
+
+inline bool transformValid(const RawTransform& t)
+{
+    if (!std::isfinite(t.q[0]) || !std::isfinite(t.q[1]) || !std::isfinite(t.q[2]) || !std::isfinite(t.q[3]))
+        return false;
+    if (!std::isfinite(t.tx) || !std::isfinite(t.ty) || !std::isfinite(t.tz)) return false;
+    if (!std::isfinite(t.sx) || !std::isfinite(t.sy) || !std::isfinite(t.sz)) return false;
+    const double norm = t.q[0] * t.q[0] + t.q[1] * t.q[1] + t.q[2] * t.q[2] + t.q[3] * t.q[3];
+    return norm > 0.25 && norm < 4.0;
+}
+
+// Transforms a component-space point by a ComponentToWorld transform.
+inline Vec3 transformPoint(const RawTransform& t, double px, double py, double pz)
+{
+    const double sx = t.sx == 0.0 ? 1.0 : t.sx;
+    const double sy = t.sy == 0.0 ? 1.0 : t.sy;
+    const double sz = t.sz == 0.0 ? 1.0 : t.sz;
+    const double qx = t.q[0], qy = t.q[1], qz = t.q[2], qw = t.q[3];
+    const double x2 = qx + qx, y2 = qy + qy, z2 = qz + qz;
+    const double xx2 = qx * x2, yy2 = qy * y2, zz2 = qz * z2;
+    const double yz2 = qy * z2, wx2 = qw * x2, xy2 = qx * y2;
+    const double wz2 = qw * z2, xz2 = qx * z2, wy2 = qw * y2;
+
+    const double x11 = (1.0 - (yy2 + zz2)) * sx;
+    const double x21 = (xy2 - wz2) * sy;
+    const double x31 = (xz2 + wy2) * sz;
+    const double x12 = (xy2 + wz2) * sx;
+    const double x22 = (1.0 - (xx2 + zz2)) * sy;
+    const double x32 = (yz2 - wx2) * sz;
+    const double x13 = (xz2 - wy2) * sx;
+    const double x23 = (yz2 + wx2) * sy;
+    const double x33 = (1.0 - (xx2 + yy2)) * sz;
+
+    // row vector * matrix (translation lives in row 3 = WPlane)
+    Vec3 out;
+    out.x = px * x11 + py * x21 + pz * x31 + t.tx;
+    out.y = px * x12 + py * x22 + pz * x32 + t.ty;
+    out.z = px * x13 + py * x23 + pz * x33 + t.tz;
+    return out;
+}
+
 // Rotation -> basis matrix, same layout the public dump's world-to-screen uses:
 // row 0 is forward, row 1 is right, row 2 is up.
 inline Mat4 rotationMatrix(const Vec3& rot)
@@ -161,21 +215,29 @@ struct Offsets {
     // core
     uintptr_t gEngine = 0, uworldStatic = 0, gameViewport = 0, viewportWorld = 0;
     uintptr_t gameInstance = 0, gameState = 0, playerArray = 0;
-    uintptr_t rootComponent = 0, componentToWorld = 0, boneArray = 0;
+    uintptr_t rootComponent = 0, componentToWorld = 0, boneArray = 0, boneArrayCache = 0;
     uintptr_t locationPointer = 0, rotationPointer = 0, fov = 0;
     uintptr_t persistentLevel = 0, levels = 0, actors = 0;
+    // 1.7: public 44.x visibility pair: UWorld.Seconds vs mesh LastRenderTime.
+    // LastRenderTimeAlt is the secondary candidate when public dumps disagree
+    // (44.10: 0x328 in the live SDK viewer and sihost, 0x32C in itsunderscores);
+    // the reader picks whichever value looks like a render timestamp.
+    uintptr_t seconds = 0, lastRenderTime = 0, lastRenderTimeAlt = 0;
     // 1.4: camera rotation layout. Public 44.x dumps use a spread layout
     // (a @ +0x00, b @ +0x20, c @ +0x1D0 relative to RotationPointer); older
     // builds used three contiguous doubles starting at +0x00. The offsets.json
     // `core.RotationLayout` / `core.RotationB` / `core.RotationC` keys choose it
     // and both are covered by the fixture tests.
-    std::string rotationLayout = "contiguous";
+    // 1.7: default to the 44.x spread layout; readRotation still falls back to
+    // contiguous when the spread values are not a valid unit rotation.
+    std::string rotationLayout = "spread";
     uintptr_t rotationB = 0x20, rotationC = 0x1D0;
 
     // player
     uintptr_t localPlayers = 0, playerController = 0, localPawn = 0, playerState = 0;
     uintptr_t pawnPrivate = 0, mesh = 0, teamIndex = 0, playerName = 0;
     uintptr_t bIsDying = 0, bIsDBNO = 0, bIsABot = 0, platform = 0;
+    uintptr_t botMask = 0x08; // 44.x bIsABot is a bitfield byte (old dump mask 0x8)
     // 1.5: optional visibility heuristic offsets on the mesh (0 = disabled).
     uintptr_t meshLastSubmit = 0, meshLastRender = 0;
 
@@ -221,12 +283,16 @@ struct Offsets {
         rootComponent = jsonHex(c, "RootComponent", rootComponent);
         componentToWorld = jsonHex(c, "ComponentToWorld", componentToWorld);
         boneArray = jsonHex(c, "BoneArray", boneArray);
+        boneArrayCache = jsonHex(c, "BoneArrayCache", boneArrayCache);
         locationPointer = jsonHex(c, "LocationPointer", locationPointer);
         rotationPointer = jsonHex(c, "RotationPointer", rotationPointer);
         fov = jsonHex(c, "FOV", fov);
         persistentLevel = jsonHex(c, "PersistentLevel", persistentLevel);
         levels = jsonHex(c, "Levels", levels);
         actors = jsonHex(c, "Actors", actors);
+        seconds = jsonHex(c, "Seconds", seconds);
+        lastRenderTime = jsonHex(c, "LastRenderTime", lastRenderTime);
+        lastRenderTimeAlt = jsonHex(c, "LastRenderTimeAlt", lastRenderTimeAlt);
         if (c.contains("RotationLayout") && c["RotationLayout"].is_string())
             rotationLayout = c["RotationLayout"].get<std::string>();
         rotationB = jsonHex(c, "RotationB", rotationB);
@@ -244,6 +310,10 @@ struct Offsets {
         bIsDying = jsonHex(p, "bIsDying", bIsDying);
         bIsDBNO = jsonHex(p, "bIsDBNO", bIsDBNO);
         bIsABot = jsonHex(p, "bIsABot", bIsABot);
+        if (p.contains("bIsABotMask")) {
+            const uintptr_t loadedMask = jsonHex(p, "bIsABotMask", 0x08);
+            if (loadedMask > 0 && loadedMask <= 0xFF) botMask = loadedMask;
+        }
         platform = jsonHex(p, "Platform", platform);
         meshLastSubmit = jsonHex(p, "MeshLastSubmit", meshLastSubmit);
         meshLastRender = jsonHex(p, "MeshLastRender", meshLastRender);
@@ -322,6 +392,8 @@ struct Player {
     bool hasHead = false;
     bool hasRoot = false;
     bool visible = true; // 1.5: render-time visibility heuristic (true when no offsets)
+    float renderPrimary = 0.f; // 1.7: raw visibility readouts for --verify
+    float renderAlt = 0.f;
     Vec3 head{};
     Vec3 root{};
     Vec3 bones[kBoneSlots]{};
@@ -411,6 +483,9 @@ public:
         const uintptr_t localState = wraith::Process::plausible(controller_)
             ? pm_.readOr<uintptr_t>(controller_ + off_.playerState, 0)
             : 0;
+        // 1.7: world clock for the public visibility check (read once per list).
+        const double worldSeconds = (off_.seconds != 0 && off_.lastRenderTime != 0)
+            ? pm_.readOr<double>(world_ + off_.seconds, 0.0) : 0.0;
 
         for (uintptr_t statePtr : states) {
             if (!wraith::Process::plausible(statePtr)) continue;
@@ -422,12 +497,14 @@ public:
 
             p.self = (statePtr == localState) || (p.pawn == localPawn_);
             p.team = pm_.readOr<int32_t>(statePtr + off_.teamIndex, 0);
-            p.bot = pm_.readOr<uint8_t>(statePtr + off_.bIsABot, 0) != 0;
+            // 1.7: bIsABot is a bitfield byte; mask it (default 0x08 for 44.x).
+            const uint8_t botFlags = pm_.readOr<uint8_t>(statePtr + off_.bIsABot, 0);
+            p.bot = (botFlags & static_cast<uint8_t>(off_.botMask)) != 0;
             p.dying = pm_.readOr<uint8_t>(statePtr + off_.bIsDying, 0) != 0;
             p.dbno = pm_.readOr<uint8_t>(statePtr + off_.bIsDBNO, 0) != 0;
             p.name = readName(statePtr);
 
-            readBones(p);
+            readBones(p, worldSeconds);
             if (!p.hasHead && p.hasBone[kBonePelvis]) {
                 p.head = p.bones[kBonePelvis];
                 p.hasHead = true;
@@ -466,13 +543,17 @@ private:
     {
         if (off_.rotationLayout == "spread") {
             double a = 0.0, b = 0.0, c = 0.0;
-            if (!pm_.readT(rotPtr, a) || !pm_.readT(rotPtr + off_.rotationB, b)
-                || !pm_.readT(rotPtr + off_.rotationC, c))
-                return false;
-            rot.a = a;
-            rot.b = b;
-            rot.c = c;
-            return true;
+            if (pm_.readT(rotPtr, a) && pm_.readT(rotPtr + off_.rotationB, b)
+                && pm_.readT(rotPtr + off_.rotationC, c)
+                && std::isfinite(a) && std::isfinite(b) && std::isfinite(c)
+                && c >= -1.0001 && c <= 1.0001) {
+                rot.a = a;
+                rot.b = b;
+                rot.c = c;
+                return true;
+            }
+            // 1.7: fall back to the contiguous layout when the spread slots do
+            // not hold a unit rotation (older builds or a layout change).
         }
         return pm_.readT(rotPtr, rot);
     }
@@ -495,10 +576,9 @@ private:
         uintptr_t world = 0;
         if (wraith::Process::plausible(viewport_))
             world = pm_.readOr<uintptr_t>(viewport_ + off_.viewportWorld, 0);
-        // UWORLD is encrypted in current builds; the static is only a fallback
-        // for builds where the gEngine chain is unavailable.
-        if (!wraith::Process::plausible(world))
-            world = pm_.readOr<uintptr_t>(pm_.base() + off_.uworldStatic, 0);
+        // 1.7: no static UWORLD fallback. The static at base + core.UWORLD holds
+        // encrypted ciphertext in 44.x; reading it as a pointer can only yield
+        // garbage. The GEngine -> GameViewport -> World chain is the public way.
 
         if (!wraith::Process::plausible(world)) {
             world_ = 0;
@@ -547,24 +627,57 @@ private:
         return decryptName(chars, length);
     }
 
-    void readBones(Player& p) const
+    void readBones(Player& p, double worldSeconds) const
     {
         const uintptr_t meshPtr = pm_.readOr<uintptr_t>(p.pawn + off_.mesh, 0);
         if (!wraith::Process::plausible(meshPtr)) return;
 
-        // 1.5: render-time visibility heuristic when both optional offsets are set.
-        if (off_.meshLastSubmit != 0 && off_.meshLastRender != 0) {
+        // 1.7: public 44.x visibility check first (UWorld.Seconds - mesh
+        // LastRenderTime <= 0.06). Two candidate render-time offsets are read
+        // (core.LastRenderTime and core.LastRenderTimeAlt) and the one that
+        // looks like a real render timestamp wins. The older lastSubmit /
+        // lastRender pair stays as a fallback for builds without these keys.
+        if (off_.seconds != 0 && (off_.lastRenderTime != 0 || off_.lastRenderTimeAlt != 0)) {
+            const float primary = off_.lastRenderTime != 0
+                ? pm_.readOr<float>(meshPtr + off_.lastRenderTime, 0.f) : 0.f;
+            const float alt = off_.lastRenderTimeAlt != 0
+                ? pm_.readOr<float>(meshPtr + off_.lastRenderTimeAlt, 0.f) : 0.f;
+            p.renderPrimary = primary;
+            p.renderAlt = alt;
+            p.visible = renderVisibleAt(worldSeconds, pickRenderTime(worldSeconds, primary, alt));
+        } else if (off_.meshLastSubmit != 0 && off_.meshLastRender != 0) {
             const float lastSubmit = pm_.readOr<float>(meshPtr + off_.meshLastSubmit, 0.f);
             const float lastRender = pm_.readOr<float>(meshPtr + off_.meshLastRender, 0.f);
             p.visible = renderVisible(lastSubmit, lastRender);
         }
 
+        // Bone array: 0x660 TArray in 44.10, with 0x670 as the documented
+        // cache fallback when the primary pointer is null.
         uintptr_t boneData = 0;
         int32_t boneCount = 0;
-        if (!pm_.readT(meshPtr + off_.boneArray, boneData) || !wraith::Process::plausible(boneData))
-            return;
-        if (!pm_.readT(meshPtr + off_.boneArray + 8, boneCount)) return;
-        if (boneCount <= 0 || boneCount > off_.boneCount + 64) return;
+        bool haveCount = false;
+        if (off_.boneArray != 0)
+            pm_.readT(meshPtr + off_.boneArray, boneData);
+        if (wraith::Process::plausible(boneData)) {
+            if (pm_.readT(meshPtr + off_.boneArray + 8, boneCount)) haveCount = true;
+        } else if (off_.boneArrayCache != 0) {
+            boneData = 0;
+            if (pm_.readT(meshPtr + off_.boneArrayCache, boneData) && wraith::Process::plausible(boneData))
+                haveCount = false; // cache pointer has no count header: use the fixed bone table
+        }
+        if (!wraith::Process::plausible(boneData)) return;
+        if (haveCount && (boneCount <= 0 || boneCount > off_.boneCount + 64)) return;
+        if (!haveCount) boneCount = off_.boneCount;
+
+        // 1.7: compose component-space bones with the mesh ComponentToWorld
+        // (mesh + core.ComponentToWorld). Falls back to raw translations when
+        // the transform is unreadable for this mesh.
+        RawTransform c2w{};
+        bool compose = false;
+        if (off_.componentToWorld != 0
+            && pm_.readT(meshPtr + off_.componentToWorld, c2w) && transformValid(c2w)) {
+            compose = true;
+        }
 
         const int ids[kBoneSlots] = {
             off_.boneHead, off_.boneNeck, off_.boneSpine, off_.bonePelvis,
@@ -576,9 +689,19 @@ private:
         for (int slot = 0; slot < kBoneSlots; ++slot) {
             const int id = ids[slot];
             if (id < 0 || id >= boneCount) continue;
-            const uintptr_t address = boneData + static_cast<uintptr_t>(id) * off_.boneStride + off_.boneTranslation;
+            const uintptr_t address = boneData + static_cast<uintptr_t>(id) * off_.boneStride;
+            RawTransform bone{};
             Vec3 location{};
-            if (pm_.readT(address, location) && plausibleVec(location)) {
+            bool ok = false;
+            if (compose && off_.boneTranslation == 0x20 && off_.boneStride == 0x60) {
+                if (pm_.readT(address, bone)) {
+                    location = transformPoint(c2w, bone.tx, bone.ty, bone.tz);
+                    ok = plausibleVec(location);
+                }
+            } else {
+                if (pm_.readT(address + off_.boneTranslation, location)) ok = plausibleVec(location);
+            }
+            if (ok) {
                 p.bones[slot] = location;
                 p.hasBone[slot] = true;
             }

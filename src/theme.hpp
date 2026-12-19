@@ -4,10 +4,11 @@
 
 #include <imgui.h>
 
-// Ported from the LianFlow ImGui kit: purple accent, deep neutral surfaces,
-// 20 px window rounding and 2 px frames, plus Poppins 17/21 embedded as raw
-// TTF bytes in fonts_poppins.cpp. The kit's own custom widgets and example
-// folder are not used.
+// Based on the LianFlow ImGui kit palette (purple accent, deep neutral
+// surfaces) and refined for nightfall 1.7: cooler surfaces, a readable
+// typography scale (Poppins 14/17/21 embedded as raw TTF bytes in
+// fonts_poppins.cpp), 12 px cards, a 6 px scrollbar and a single accent colour
+// shared by every control. No imgui_internal.h, public ImGui API only.
 namespace theme {
 
 inline ImVec4 rgba(int r, int g, int b, float a)
@@ -16,86 +17,113 @@ inline ImVec4 rgba(int r, int g, int b, float a)
         static_cast<float>(b) / 255.f, a);
 }
 
-// Kit palette.
+// Kit palette (kept for compatibility with the 1.6 names).
 inline const ImVec4 mainColor = rgba(173, 143, 233, 1.f);
 inline const ImVec4 secondColor = rgba(100, 92, 122, 1.f);
 inline const ImVec4 backgroundColor = rgba(20, 20, 20, 0.5f);
-inline const ImVec4 windowBackground = rgba(22, 22, 22, 0.71f);
-inline const ImVec4 childBackground = rgba(60, 60, 60, 0.25f);
-inline const ImVec4 pageBackground = rgba(16, 17, 18, 1.f);
-inline const ImVec4 textColor = rgba(222, 222, 226, 1.f);
-inline const ImVec4 mutedText = rgba(150, 162, 205, 0.65f);
+inline const ImVec4 windowBackground = rgba(15, 16, 19, 0.96f);
+inline const ImVec4 childBackground = rgba(255, 255, 255, 0.035f);
+inline const ImVec4 pageBackground = rgba(11, 12, 14, 1.f);
+inline const ImVec4 textColor = rgba(236, 237, 243, 1.f);
+inline const ImVec4 mutedText = rgba(150, 154, 172, 1.f);
 
+// 1.7 semantic palette.
+inline const ImVec4 accent = rgba(173, 143, 233, 1.f);
+inline const ImVec4 accentBright = rgba(202, 181, 250, 1.f);
+inline const ImVec4 accentDim = rgba(173, 143, 233, 0.16f);
+inline const ImVec4 accentLine = rgba(173, 143, 233, 0.55f);
+inline const ImVec4 sidebarBackground = rgba(19, 20, 24, 0.98f);
+inline const ImVec4 headerBackground = rgba(20, 21, 26, 0.90f);
+inline const ImVec4 cardBackground = rgba(255, 255, 255, 0.035f);
+inline const ImVec4 cardHover = rgba(255, 255, 255, 0.06f);
+inline const ImVec4 rowHover = rgba(255, 255, 255, 0.045f);
+inline const ImVec4 strokeColor = rgba(255, 255, 255, 0.075f);
+inline const ImVec4 controlBackground = rgba(255, 255, 255, 0.06f);
+inline const ImVec4 controlHover = rgba(255, 255, 255, 0.10f);
+inline const ImVec4 success = rgba(110, 222, 162, 1.f);
+inline const ImVec4 warning = rgba(255, 198, 96, 1.f);
+inline const ImVec4 danger = rgba(255, 112, 112, 1.f);
+inline const ImVec4 info = rgba(122, 186, 255, 1.f);
+
+inline ImFont* smallFont = nullptr;
+inline ImFont* regularFont = nullptr;
 inline ImFont* mediumFont = nullptr;
+
+inline ImU32 col(const ImVec4& c, float alphaMul = 1.f)
+{
+    return ImGui::GetColorU32(ImVec4(c.x, c.y, c.z, c.w * alphaMul));
+}
 
 inline void applyStyle()
 {
     ImGuiStyle& s = ImGui::GetStyle();
-    s.FramePadding = ImVec2(18, 10);
-    s.ItemSpacing = ImVec2(4, 10);
-    s.FrameRounding = 2.f;
-    s.WindowRounding = 20.f;
-    s.WindowBorderSize = 0.f;
-    s.PopupBorderSize = 0.f;
-    s.WindowPadding = ImVec2(20, 20);
+    s.FramePadding = ImVec2(12, 7);
+    s.ItemSpacing = ImVec2(8, 6);
+    s.ItemInnerSpacing = ImVec2(8, 6);
+    s.FrameRounding = 8.f;
+    s.WindowRounding = 16.f;
+    s.WindowBorderSize = 1.f;
+    s.WindowPadding = ImVec2(0, 0);
+    s.PopupRounding = 10.f;
+    s.PopupBorderSize = 1.f;
+    s.ChildRounding = 12.f;
     s.ChildBorderSize = 1.f;
-    s.PopupRounding = 5.f;
-    s.GrabRounding = 2.f;
-    s.TabRounding = 2.f;
-    s.ScrollbarRounding = 2.f;
-    s.ScrollbarSize = 1.f;
-    s.SeparatorTextPadding = ImVec2(10, 10);
+    s.GrabRounding = 6.f;
+    s.TabRounding = 8.f;
+    s.ScrollbarRounding = 6.f;
+    s.ScrollbarSize = 6.f;
+    s.SeparatorTextPadding = ImVec2(0, 8);
     s.SeparatorTextBorderSize = 1.f;
+    s.DisabledAlpha = 0.55f;
 
     ImVec4* c = s.Colors;
     c[ImGuiCol_Text] = textColor;
-    c[ImGuiCol_TextDisabled] = mutedText;
+    c[ImGuiCol_TextDisabled] = rgba(150, 154, 172, 0.62f);
     c[ImGuiCol_WindowBg] = windowBackground;
-    c[ImGuiCol_ChildBg] = childBackground;
-    c[ImGuiCol_PopupBg] = rgba(16, 17, 18, 0.96f);
-    c[ImGuiCol_Border] = rgba(0, 0, 0, 0);
+    c[ImGuiCol_ChildBg] = ImVec4(0, 0, 0, 0);
+    c[ImGuiCol_PopupBg] = rgba(22, 23, 28, 0.98f);
+    c[ImGuiCol_Border] = strokeColor;
     c[ImGuiCol_BorderShadow] = rgba(0, 0, 0, 0);
-    c[ImGuiCol_FrameBg] = childBackground;
-    c[ImGuiCol_FrameBgHovered] = rgba(173, 143, 233, 0.25f);
-    c[ImGuiCol_FrameBgActive] = rgba(173, 143, 233, 0.35f);
+    c[ImGuiCol_FrameBg] = controlBackground;
+    c[ImGuiCol_FrameBgHovered] = controlHover;
+    c[ImGuiCol_FrameBgActive] = accentDim;
     c[ImGuiCol_TitleBg] = pageBackground;
     c[ImGuiCol_TitleBgActive] = pageBackground;
     c[ImGuiCol_TitleBgCollapsed] = pageBackground;
     c[ImGuiCol_MenuBarBg] = backgroundColor;
     c[ImGuiCol_ScrollbarBg] = rgba(0, 0, 0, 0);
-    c[ImGuiCol_ScrollbarGrab] = secondColor;
-    c[ImGuiCol_ScrollbarGrabHovered] = mainColor;
+    c[ImGuiCol_ScrollbarGrab] = rgba(255, 255, 255, 0.14f);
+    c[ImGuiCol_ScrollbarGrabHovered] = rgba(255, 255, 255, 0.24f);
     c[ImGuiCol_ScrollbarGrabActive] = mainColor;
     c[ImGuiCol_CheckMark] = mainColor;
     c[ImGuiCol_SliderGrab] = mainColor;
-    c[ImGuiCol_SliderGrabActive] = rgba(200, 175, 250, 1.f);
-    c[ImGuiCol_Button] = childBackground;
-    c[ImGuiCol_ButtonHovered] = rgba(173, 143, 233, 0.35f);
-    c[ImGuiCol_ButtonActive] = rgba(173, 143, 233, 0.5f);
-    c[ImGuiCol_Header] = rgba(173, 143, 233, 0.25f);
-    c[ImGuiCol_HeaderHovered] = rgba(173, 143, 233, 0.35f);
-    c[ImGuiCol_HeaderActive] = rgba(173, 143, 233, 0.45f);
-    c[ImGuiCol_Separator] = rgba(255, 255, 255, 0.2f);
-    c[ImGuiCol_SeparatorHovered] = mainColor;
+    c[ImGuiCol_SliderGrabActive] = accentBright;
+    c[ImGuiCol_Button] = controlBackground;
+    c[ImGuiCol_ButtonHovered] = controlHover;
+    c[ImGuiCol_ButtonActive] = accentDim;
+    c[ImGuiCol_Header] = rgba(173, 143, 233, 0.18f);
+    c[ImGuiCol_HeaderHovered] = rgba(173, 143, 233, 0.28f);
+    c[ImGuiCol_HeaderActive] = rgba(173, 143, 233, 0.38f);
+    c[ImGuiCol_Separator] = strokeColor;
+    c[ImGuiCol_SeparatorHovered] = accentLine;
     c[ImGuiCol_SeparatorActive] = mainColor;
-    c[ImGuiCol_ResizeGrip] = rgba(0, 0, 0, 0);
-    c[ImGuiCol_ResizeGripHovered] = mainColor;
+    c[ImGuiCol_ResizeGrip] = rgba(255, 255, 255, 0.06f);
+    c[ImGuiCol_ResizeGripHovered] = accentLine;
     c[ImGuiCol_ResizeGripActive] = mainColor;
-    c[ImGuiCol_Tab] = childBackground;
-    c[ImGuiCol_TabHovered] = rgba(173, 143, 233, 0.35f);
-    c[ImGuiCol_TabActive] = rgba(173, 143, 233, 0.25f);
-    c[ImGuiCol_TabUnfocused] = childBackground;
-    c[ImGuiCol_TabUnfocusedActive] = rgba(173, 143, 233, 0.15f);
+    c[ImGuiCol_Tab] = controlBackground;
+    c[ImGuiCol_TabHovered] = accentDim;
+    c[ImGuiCol_TabActive] = accentDim;
+    c[ImGuiCol_TabUnfocused] = controlBackground;
+    c[ImGuiCol_TabUnfocusedActive] = accentDim;
     c[ImGuiCol_PlotLines] = mainColor;
     c[ImGuiCol_PlotHistogram] = mainColor;
-    c[ImGuiCol_TextSelectedBg] = rgba(173, 143, 233, 0.35f);
+    c[ImGuiCol_TextSelectedBg] = rgba(173, 143, 233, 0.32f);
     c[ImGuiCol_NavHighlight] = mainColor;
-    c[ImGuiCol_ModalWindowDimBg] = rgba(0, 0, 0, 0.45f);
+    c[ImGuiCol_ModalWindowDimBg] = rgba(0, 0, 0, 0.5f);
 }
 
-// Poppins 17 becomes the default font; Poppins 21 is kept for the HUD line and
-// any heading that wants weight. Both live in fonts_poppins.cpp and outlive the
-// atlas, which only borrows them.
+// Poppins 17 is the body font, Poppins 14 the caption font and Poppins 21 the
+// heading font. All three borrow the same embedded TTF bytes.
 inline void loadFonts()
 {
     ImGuiIO& io = ImGui::GetIO();
@@ -106,14 +134,15 @@ inline void loadFonts()
     cfg.OversampleV = 1;
     cfg.PixelSnapH = true;
 
-    // ImGui's "compressed" path is stb's own format, not zlib, so the TTF bytes
-    // go in raw and the atlas borrows them.
-    ImFont* regular = io.Fonts->AddFontFromMemoryTTF(const_cast<unsigned char*>(kPoppinsRegular),
-        static_cast<int>(kPoppinsRegularSize), 17.f, &cfg, io.Fonts->GetGlyphRangesDefault());
+    const ImWchar* ranges = io.Fonts->GetGlyphRangesDefault();
+    smallFont = io.Fonts->AddFontFromMemoryTTF(const_cast<unsigned char*>(kPoppinsRegular),
+        static_cast<int>(kPoppinsRegularSize), 14.f, &cfg, ranges);
+    regularFont = io.Fonts->AddFontFromMemoryTTF(const_cast<unsigned char*>(kPoppinsRegular),
+        static_cast<int>(kPoppinsRegularSize), 17.f, &cfg, ranges);
     mediumFont = io.Fonts->AddFontFromMemoryTTF(const_cast<unsigned char*>(kPoppinsMedium),
-        static_cast<int>(kPoppinsMediumSize), 21.f, &cfg, io.Fonts->GetGlyphRangesDefault());
+        static_cast<int>(kPoppinsMediumSize), 21.f, &cfg, ranges);
 
-    if (regular) io.FontDefault = regular;
+    if (regularFont) io.FontDefault = regularFont;
 }
 
 } // namespace theme
