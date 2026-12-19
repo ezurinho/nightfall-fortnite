@@ -613,34 +613,55 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
             ImGui::TextDisabled("Panic hides the overlay and stops aim. Press it again to restore.");
             ImGui::TextDisabled("ESP and Aimbot toggle keys flip those switches without the menu.");
             {
+                // 1.6: cache the offsets.json mtime and build string. The old
+                // code opened and parsed the file on every frame while the
+                // Config tab was visible; now it refreshes at most once a second
+                // (or immediately when the file mtime changed).
                 WIN32_FILE_ATTRIBUTE_DATA info{};
                 const std::string offsetsPath = configPath.empty() ? std::string("offsets.json") : configPath;
                 const std::wstring widePath = widen(offsetsPath);
                 long long mtime = 0;
                 if (GetFileAttributesExW(widePath.c_str(), GetFileExInfoStandard, &info)) {
-                    const ULARGE_INTEGER created{}, unused{};
-                    (void)created; (void)unused;
                     const ULARGE_INTEGER stamp{ { info.ftLastWriteTime.dwLowDateTime, info.ftLastWriteTime.dwHighDateTime } };
                     mtime = static_cast<long long>((stamp.QuadPart - 116444736000000000ULL) / 10000000ULL);
                 }
-                std::string build = "fortnite";
-                std::ifstream offsetsFile(offsetsPath);
-                if (offsetsFile) {
-                    std::string line;
-                    while (std::getline(offsetsFile, line)) {
-                        const size_t key = line.find("\"build\"");
-                        if (key == std::string::npos) continue;
-                        const size_t first = line.find('"', key + 7);
-                        const size_t second = first == std::string::npos ? std::string::npos : line.find('"', first + 1);
-                        if (first != std::string::npos && second != std::string::npos)
-                            build = line.substr(first + 1, second - first - 1);
-                        break;
+                static long long cachedMtime = -1;
+                static std::string cachedBuild;
+                static double lastCheck = -10.0;
+                const double nowTime = ImGui::GetTime();
+                if (mtime != cachedMtime || nowTime - lastCheck > 1.0) {
+                    cachedMtime = mtime;
+                    lastCheck = nowTime;
+                    cachedBuild = "fortnite";
+                    std::ifstream offsetsFile(offsetsPath);
+                    if (offsetsFile) {
+                        std::string line;
+                        while (std::getline(offsetsFile, line)) {
+                            const size_t key = line.find("\"build\"");
+                            if (key == std::string::npos) continue;
+                            const size_t first = line.find('"', key + 7);
+                            const size_t second = first == std::string::npos ? std::string::npos : line.find('"', first + 1);
+                            if (first != std::string::npos && second != std::string::npos)
+                                cachedBuild = line.substr(first + 1, second - first - 1);
+                            break;
+                        }
                     }
                 }
                 const long long now = static_cast<long long>(std::time(nullptr));
-                ImGui::TextDisabled("%s", app::offsetsAgeText(mtime, now, build).c_str());
+                ImGui::TextDisabled("%s", app::offsetsAgeText(mtime, now, cachedBuild).c_str());
             }
             ImGui::Separator();
+            if (ImGui::Button("Reset keys", ImVec2(110.f, 0.f))) {
+                gSet.menuKey = VK_INSERT;
+                gSet.aimKey = VK_RBUTTON;
+                gSet.triggerKey = VK_XBUTTON2;
+                gSet.panicKey = VK_END;
+                gSet.espToggleKey = VK_INSERT;
+                gSet.aimBotToggleKey = VK_DELETE;
+                status = "keys reset to defaults";
+            }
+            if (ImGui::IsItemHovered()) ImGui::SetTooltip("INSERT menu/ESP, MOUSE2 aim, MOUSE5 trigger, END panic, DELETE aimbot");
+            ImGui::SameLine();
             if (ImGui::Button("Save settings", ImVec2(150.f, 0.f)))
                 status = app::saveSettings(configPath) ? "settings saved" : "save failed";
             ImGui::SameLine();
