@@ -2,6 +2,7 @@
 #include "espmodel.hpp"
 #include "selfupdate.hpp"
 #include "theme.hpp"
+#include "undostack.hpp"
 #include "widgets.hpp"
 
 #include <imgui.h>
@@ -199,6 +200,84 @@ ImVec4 offsetStatusColor()
     if (shortLabel == "offsets refreshed") return theme::info;
     if (shortLabel == "offsets check failed") return theme::danger;
     return theme::mutedText;
+}
+
+// 1.7: Ctrl+Z / Ctrl+Y undo stack for settings changes. A snapshot is the
+// settings value list, so adding a setting means adding it to one list.
+const char* const kUndoFields[] = {
+    "menuKey", "aimKey", "triggerKey", "panicKey", "espToggleKey", "aimBotToggleKey",
+    "esp", "box", "snaplines", "names", "distance", "skeleton", "teamCheck", "showBots", "showDbno",
+    "aimbot", "triggerbot", "badges", "visibleOnly", "radar", "radarCone", "fovCircle", "hud",
+    "humanize", "aimPrediction", "aimToggle", "triggerRequireAim", "triggerHumanize", "headDot",
+    "aimFov", "aimSmooth", "maxDistance", "triggerRadius", "radarSize", "radarRange",
+    "humanizeJitter", "triggerDelay", "boxStyle", "humanizeCurve", "aimReactionMs", "aimHitbox",
+    "triggerHoldMs", "autoUpdateOffsets"
+};
+
+std::string snapshotState()
+{
+    nlohmann::json j;
+    j["menuKey"] = gSet.menuKey.load(); j["aimKey"] = gSet.aimKey.load();
+    j["triggerKey"] = gSet.triggerKey.load(); j["panicKey"] = gSet.panicKey.load();
+    j["espToggleKey"] = gSet.espToggleKey.load(); j["aimBotToggleKey"] = gSet.aimBotToggleKey.load();
+    j["esp"] = gSet.esp.load(); j["box"] = gSet.box.load(); j["snaplines"] = gSet.snaplines.load();
+    j["names"] = gSet.names.load(); j["distance"] = gSet.distance.load(); j["skeleton"] = gSet.skeleton.load();
+    j["teamCheck"] = gSet.teamCheck.load(); j["showBots"] = gSet.showBots.load(); j["showDbno"] = gSet.showDbno.load();
+    j["aimbot"] = gSet.aimbot.load(); j["triggerbot"] = gSet.triggerbot.load(); j["badges"] = gSet.badges.load();
+    j["visibleOnly"] = gSet.visibleOnly.load(); j["radar"] = gSet.radar.load(); j["radarCone"] = gSet.radarCone.load();
+    j["fovCircle"] = gSet.fovCircle.load(); j["hud"] = gSet.hud.load();
+    j["humanize"] = gSet.humanize.load(); j["aimPrediction"] = gSet.aimPrediction.load();
+    j["aimToggle"] = gSet.aimToggle.load(); j["triggerRequireAim"] = gSet.triggerRequireAim.load();
+    j["triggerHumanize"] = gSet.triggerHumanize.load(); j["headDot"] = gSet.headDot.load();
+    j["aimFov"] = gSet.aimFov.load(); j["aimSmooth"] = gSet.aimSmooth.load();
+    j["maxDistance"] = gSet.maxDistance.load(); j["triggerRadius"] = gSet.triggerRadius.load();
+    j["radarSize"] = gSet.radarSize.load(); j["radarRange"] = gSet.radarRange.load();
+    j["humanizeJitter"] = gSet.humanizeJitter.load(); j["triggerDelay"] = gSet.triggerDelay.load();
+    j["boxStyle"] = gSet.boxStyle.load(); j["humanizeCurve"] = gSet.humanizeCurve.load();
+    j["aimReactionMs"] = gSet.aimReactionMs.load(); j["aimHitbox"] = gSet.aimHitbox.load();
+    j["triggerHoldMs"] = gSet.triggerHoldMs.load(); j["autoUpdateOffsets"] = gSet.autoUpdateOffsets.load();
+    return j.dump();
+}
+
+void applySnapshotState(const std::string& state)
+{
+    nlohmann::json j;
+    try { j = nlohmann::json::parse(state); } catch (const std::exception&) { return; }
+    const auto flag = [&](const char* key, std::atomic<bool>& target) {
+        if (j.contains(key) && j[key].is_boolean()) target = j[key].get<bool>();
+    };
+    const auto num = [&](const char* key, std::atomic<int>& target) {
+        if (j.contains(key) && j[key].is_number()) target = j[key].get<int>();
+    };
+    const auto flt = [&](const char* key, std::atomic<float>& target) {
+        if (j.contains(key) && j[key].is_number()) target = j[key].get<float>();
+    };
+    num("menuKey", gSet.menuKey); num("aimKey", gSet.aimKey); num("triggerKey", gSet.triggerKey);
+    num("panicKey", gSet.panicKey); num("espToggleKey", gSet.espToggleKey); num("aimBotToggleKey", gSet.aimBotToggleKey);
+    flag("esp", gSet.esp); flag("box", gSet.box); flag("snaplines", gSet.snaplines); flag("names", gSet.names);
+    flag("distance", gSet.distance); flag("skeleton", gSet.skeleton); flag("teamCheck", gSet.teamCheck);
+    flag("showBots", gSet.showBots); flag("showDbno", gSet.showDbno); flag("aimbot", gSet.aimbot);
+    flag("triggerbot", gSet.triggerbot); flag("badges", gSet.badges); flag("visibleOnly", gSet.visibleOnly);
+    flag("radar", gSet.radar); flag("radarCone", gSet.radarCone); flag("fovCircle", gSet.fovCircle);
+    flag("hud", gSet.hud); flag("humanize", gSet.humanize); flag("aimPrediction", gSet.aimPrediction);
+    flag("aimToggle", gSet.aimToggle); flag("triggerRequireAim", gSet.triggerRequireAim);
+    flag("triggerHumanize", gSet.triggerHumanize); flag("headDot", gSet.headDot);
+    flag("autoUpdateOffsets", gSet.autoUpdateOffsets);
+    flt("aimFov", gSet.aimFov); flt("aimSmooth", gSet.aimSmooth); flt("maxDistance", gSet.maxDistance);
+    flt("triggerRadius", gSet.triggerRadius); flt("radarSize", gSet.radarSize); flt("radarRange", gSet.radarRange);
+    flt("humanizeJitter", gSet.humanizeJitter);
+    num("triggerDelay", gSet.triggerDelay); num("boxStyle", gSet.boxStyle); num("humanizeCurve", gSet.humanizeCurve);
+    num("aimReactionMs", gSet.aimReactionMs); num("aimHitbox", gSet.aimHitbox); num("triggerHoldMs", gSet.triggerHoldMs);
+}
+
+// Undo stack (pure logic in undostack.hpp so it is unit tested).
+undo::Stack gUndo;
+
+bool undoStep(std::string& current, bool redo)
+{
+    if (!gUndo.step(current, redo)) return false;
+    applySnapshotState(current);
+    return true;
 }
 
 } // namespace
@@ -484,6 +563,9 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
         return;
     }
     pollKeyCapture();
+
+    static bool undoInit = false;
+    if (!undoInit) { gUndo.reset(snapshotState()); undoInit = true; }
 
     static std::string status;
     static double statusAt = -100.0;
@@ -965,6 +1047,24 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
     const float rightW = widgets::textSize(theme::smallFont, 14.f, rightText.c_str()).x;
     widgets::text(draw, theme::smallFont, 14.f, ImVec2(winPos.x + winSize.x - rightW - 16.f, footerTextY),
         theme::mutedText, rightText.c_str());
+
+    // 1.7: undo / redo for settings (Ctrl+Z / Ctrl+Y), committed after the frame.
+    {
+        std::string afterFrame = snapshotState();
+        // PollGetKeyState edge-detect: this vendored ImGui predates IsKeyChordPressed.
+        static bool prevZ = false, prevY = false;
+        const bool ctrl = keyDown(VK_CONTROL);
+        const bool zDown = keyDown('Z'), yDown = keyDown('Y');
+        const bool zEdge = zDown && !prevZ, yEdge = yDown && !prevY;
+        prevZ = zDown; prevY = yDown;
+        if (ctrl && zEdge) {
+            if (undoStep(afterFrame, false)) setStatus("undo");
+        } else if (ctrl && yEdge) {
+            if (undoStep(afterFrame, true)) setStatus("redo");
+        } else {
+            gUndo.commit(afterFrame);
+        }
+    }
 
     ImGui::End();
 }

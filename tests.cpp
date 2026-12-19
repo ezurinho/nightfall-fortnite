@@ -5,6 +5,7 @@
 #include "selfupdate.hpp"
 #include "espmodel.hpp"
 #include "offsetsfeed.hpp"
+#include "undostack.hpp"
 
 #include <cmath>
 #include <cstdio>
@@ -629,6 +630,45 @@ static void testEspModelAndHumanize14()
     }
 }
 
+void testUndoStack()
+{
+    undo::Stack st;
+    st.reset("A");
+    CHECK(st.undoStates.empty() && st.redoStates.empty());
+    st.commit("A");
+    CHECK(st.undoStates.empty());
+    st.commit("B");
+    CHECK(st.undoStates.size() == 1 && st.undoStates[0] == "A");
+    st.commit("C");
+    CHECK(st.undoStates.size() == 2);
+    std::string cur = "C";
+    CHECK(st.step(cur, false) && cur == "B");
+    CHECK(st.step(cur, false) && cur == "A");
+    CHECK(!st.step(cur, false) && cur == "A");
+    CHECK(st.step(cur, true) && cur == "B");
+    CHECK(st.step(cur, true) && cur == "C");
+    CHECK(!st.step(cur, true) && cur == "C");
+    // New edit after undo clears the redo branch.
+    CHECK(st.step(cur, false) && cur == "B");
+    cur = "D"; // a real edit changes the serialized state, so the next frame differs
+    st.commit(cur);
+    CHECK(st.redoStates.empty());
+    CHECK(!st.step(cur, true) && cur == "D");
+    // Limit trims the oldest states.
+    undo::Stack lim;
+    lim.reset("0");
+    for (int i = 1; i < 10; ++i) lim.commit(std::to_string(i));
+    CHECK(lim.undoStates.size() == 9);
+    lim.limit = 3;
+    for (int i = 10; i < 13; ++i) lim.commit(std::to_string(i));
+    // 0..12 committed; the three newest undo states are 9, 10, 11.
+    CHECK(lim.undoStates.size() == 3 && lim.undoStates.front() == "9" && lim.undoStates.back() == "11");
+    // Empty committed state is never pushed.
+    undo::Stack fresh;
+    fresh.commit("x");
+    CHECK(fresh.undoStates.empty() && fresh.committed == "x");
+}
+
 int main()
 {
     testRotation();
@@ -644,5 +684,6 @@ int main()
     testSelfUpdate();
     testEspModelAndHumanize14();
     std::printf("\n%d checks, %d failures\n", gChecks, gFailures);
+    testUndoStack();
     return gFailures == 0 ? 0 : 1;
 }
