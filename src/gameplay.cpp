@@ -1,4 +1,5 @@
 #include "app.hpp"
+#include "espmodel.hpp"
 #include "humanize.hpp"
 
 #include <windows.h>
@@ -210,6 +211,7 @@ void aimStep(nf::Game& game, const nf::Camera& cam, uintptr_t mePawn,
     struct AimState {
         uintptr_t pawn = 0;
         ULONGLONG readyAt = 0; // reaction-time deadline for the current lock
+        ULONGLONG lastLockTime = 0; // 1.16: last tick the aim target was locked
         VelTable vel;
     };
     static AimState state;
@@ -233,6 +235,7 @@ void aimStep(nf::Game& game, const nf::Camera& cam, uintptr_t mePawn,
     gAimActiveFlag = active;
     if (!active) {
         state.pawn = 0;
+        state.lastLockTime = 0;
         gAimTarget = 0;
         mouseAccumulator().reset();
         return;
@@ -283,7 +286,23 @@ void aimStep(nf::Game& game, const nf::Camera& cam, uintptr_t mePawn,
     }
 
     if (!best) {
+        // 1.16: null bullet fallback. If a target was locked very recently and
+        // the option is on, hold the last lock for up to 0.5 s instead of
+        // dropping it: the lock state (gAimTarget / state.pawn) is preserved so
+        // reacquiring the same pawn keeps sticky aim and the reaction deadline,
+        // and no mouse movement is issued (soft hold, never a snap). With the
+        // option off this is the old immediate clear. No new memory reads.
+        const float age = state.lastLockTime
+            ? static_cast<float>(now - state.lastLockTime) / 1000.f
+            : 1.0f;
+        const nf::NullFallbackDecision fb =
+            nf::nullFallback(false, gSet.nullAimFallback.load() && state.pawn != 0, age);
+        if (fb.useFallback && gAimTarget.load() == state.pawn) {
+            mouseAccumulator().reset(); // soft fallback: zero movement this tick
+            return;
+        }
         state.pawn = 0;
+        state.lastLockTime = 0;
         gAimTarget = 0;
         return;
     }
@@ -296,6 +315,7 @@ void aimStep(nf::Game& game, const nf::Camera& cam, uintptr_t mePawn,
         state.readyAt = now + static_cast<ULONGLONG>(delay);
     }
     gAimTarget = state.pawn;
+    state.lastLockTime = now;
 
     if (now < state.readyAt) return;
 
