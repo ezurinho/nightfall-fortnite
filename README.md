@@ -90,6 +90,9 @@ Offsets                 offsets.json, hot-editable, one-command update from a pu
   14 / 17 / 21 from the embedded font. Pages: Visuals, Aimbot (with a live Match card), Radar, Config
   (key binds, offsets freshness, settings) and Info. `preview.bat` renders all five pages offscreen
   (D3D11 + ImGui, 780x680) to `build\menu-preview-*.bmp` for visual review without the game.
+- **Undo / redo (1.7)** — `Ctrl+Z` and `Ctrl+Y` in the menu walk a 64-step snapshot stack of every
+  setting (toggles, sliders, key binds, presets, offsets auto-update); the footer briefly shows `undo` /
+  `redo`. The pure stack lives in `src/undostack.hpp` and is unit tested.
 - **Aim/trigger hardening (1.4)** — aim and trigger only act while the Fortnite window is in the
   foreground (window focus never leaks clicks or mouse movement into another app), slow aim steps
   keep their fractional pixel remainder between ticks (`PixelAccumulator`), and the worker loop
@@ -245,7 +248,7 @@ tests.bat          :: projection, name decrypt, JSON hex, offsets loading, human
 
 `cmake -B build -A x64 && cmake --build build --config Release` works too.
 
-Version **1.7**: `build\nightfall-tests.exe` prints `3826 checks, 0 failures`; `--preset` from the command line, the quick toggle keys / offsets age line (1.2), the auto-update helpers (release feed JSON, version compare, checksum line, 1.3), the ESP/radar/aim helpers (radar blip clamp, feet box, visibility filter, pixel accumulator, worker backoff + jitter, 1.4), the visibility heuristic + keybind conflict counter (1.5), the 44.10 offsets load/consensus values, README/hex feed parsing, validated merge (required-key rejection without mutation, `LastRenderTime` alt/demote handling), `renderVisibleAt` / `pickRenderTime` and `FTransform` composition (1.7) are covered there.
+Version **1.7**: `build\nightfall-tests.exe` prints `3842 checks, 0 failures`; `--preset` from the command line, the quick toggle keys / offsets age line (1.2), the auto-update helpers (release feed JSON, version compare, checksum line, 1.3), the ESP/radar/aim helpers (radar blip clamp, feet box, visibility filter, pixel accumulator, worker backoff + jitter, 1.4), the visibility heuristic + keybind conflict counter (1.5), the 44.10 offsets load/consensus values, README/hex feed parsing, validated merge (required-key rejection without mutation, `LastRenderTime` alt/demote handling), `renderVisibleAt` / `pickRenderTime` and `FTransform` composition and the undo/redo stack (1.7) are covered there.
 
 ## Detection notes
 
