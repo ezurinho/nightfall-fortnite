@@ -21,6 +21,7 @@ void printUsage()
         "  nightfall --verify        print the resolved chain and players, exit\n"
         "  nightfall --dump          same as --verify\n"
         "  nightfall --update-offsets  pull the latest offsets.json and merge it\n"
+        "  nightfall --version       print the version and exit\n"
         "  nightfall --update-check  ask GitHub for the latest release and compare versions (read-only)\n"
         "  nightfall --update        download the latest nightfall.exe, verify SHA256 and replace this exe\n"
         "  nightfall --menu          start with the menu open\n"

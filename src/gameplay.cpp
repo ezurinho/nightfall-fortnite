@@ -79,6 +79,7 @@ bool aimCandidate(const nf::Player& p, int myTeam)
 {
     if (p.self || p.dying || p.dbno) return false;
     if (!gSet.showBots.load() && p.bot) return false;
+    if (gSet.visibleOnly.load() && !p.visible) return false;
     if (gSet.teamCheck.load() && myTeam >= 0 && p.team == myTeam) return false;
     if (gSet.maxDistance.load() > 0.f && p.distance > gSet.maxDistance.load()) return false;
     return true;

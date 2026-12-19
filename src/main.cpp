@@ -19,6 +19,7 @@ struct Flags {
     bool updateOffsets = false;
     bool updateCheck = false;
     bool update = false;
+    bool version = false;
     bool openMenu = false;
     bool capturable = false;
     bool solid = false;
@@ -34,6 +35,7 @@ bool parseFlags(int argc, char** argv, Flags& flags)
         else if (std::strcmp(argv[i], "--update-offsets") == 0) flags.updateOffsets = true;
         else if (std::strcmp(argv[i], "--update-check") == 0) flags.updateCheck = true;
         else if (std::strcmp(argv[i], "--update") == 0) flags.update = true;
+        else if (std::strcmp(argv[i], "--version") == 0) flags.version = true;
         else if (std::strcmp(argv[i], "--menu") == 0) flags.openMenu = true;
         else if (std::strcmp(argv[i], "--capturable") == 0) flags.capturable = true;
         else if (std::strcmp(argv[i], "--solid") == 0) flags.solid = true;
@@ -154,6 +156,7 @@ int main(int argc, char** argv)
 
     const std::string configPath = app::exeDir() + "offsets.json";
 
+    if (flags.version) { std::printf("nightfall %s\n", app::versionString()); return 0; }
     if (flags.updateOffsets) return app::updateOffsets(configPath) ? 0 : 1;
     if (flags.updateCheck) return app::runUpdateCheck() ? 0 : 1;
     if (flags.update) return app::runUpdate() ? 0 : 1;

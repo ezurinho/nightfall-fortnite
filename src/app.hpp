@@ -41,6 +41,7 @@ struct Settings {
     std::atomic<int> triggerDelay{ 120 };
     std::atomic<int> boxStyle{ 0 }; // 1.4: 0 full, 1 corners, 2 filled
     std::atomic<bool> badges{ true }; // 1.4: BOT / KNOCKED badges above the box
+    std::atomic<bool> visibleOnly{ false }; // 1.5: only draw/aim at players the visibility heuristic says are on screen
     std::atomic<bool> radar{ true };
     std::atomic<bool> radarCone{ true };
     std::atomic<float> radarSize{ 170.f };
