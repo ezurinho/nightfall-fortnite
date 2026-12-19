@@ -70,6 +70,12 @@ struct Settings {
     // 1.7: check the public offsets dump in the background at startup and pull
     // it automatically when Fortnite patched (never writes when already current).
     std::atomic<bool> autoUpdateOffsets{ true };
+    // 1.11: spectators list, world loot ESP, distance/name filters, team color.
+    std::atomic<bool> spectators{ true };
+    std::atomic<bool> lootEsp{ false };
+    std::atomic<float> minDistance{ 0.f };
+    std::atomic<char> nameFilter[32]{};
+    std::atomic<bool> teamColors{ true };
     // 1.10: Simple / Advanced menu. Simple (default) keeps the essential
     // visuals, aim, radar and preset controls; Advanced shows the full set,
     // key binds, offsets editor, runtime info and search box. Persisted in
@@ -86,11 +92,18 @@ std::string offsetsStatusShort();
 
 extern Settings gSet;
 
+// 1.11: NUL-terminated view of the std::atomic<char> name filter.
+inline const char* nameFilterPtr()
+{
+    return reinterpret_cast<const char*>(&gSet.nameFilter[0]);
+}
+
 // Current aim target pawn, 0 when nothing is locked. Read by the renderer.
 extern std::atomic<uintptr_t> gAimTarget;
 
 struct State {
     std::vector<nf::Player> players;
+    std::vector<nf::LootItem> loot; // 1.11: world loot actors
     nf::Camera camera{};
     uintptr_t world = 0;
     uintptr_t localPawn = 0;
@@ -118,6 +131,7 @@ bool keyDown(int vk);
 
 void loadSettings(const nlohmann::json& j);
 bool saveSettings(const std::string& path);
+void setNameFilter(const std::string& text); // 1.11
 void applyPreset(int preset);
 int detectPreset();
 // Names accepted by --preset; -1 when the name is unknown. Case-insensitive,
@@ -149,6 +163,7 @@ bool aimIsActive();
 void drawHud(const State& state);
 void drawEsp();
 void drawRadar();
+void drawLoot(); // 1.11: world loot ESP
 void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen, bool& quit);
 
 // ---- modes -----------------------------------------------------------------

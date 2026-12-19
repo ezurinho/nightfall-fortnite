@@ -22,6 +22,7 @@ State readState(nf::Game& game)
     st.camera = game.readCamera();
     st.listOk = game.readPlayers(st.players, st.camera);
     st.listCount = static_cast<int>(st.players.size());
+    if (gSet.lootEsp.load()) game.readLoot(st.loot, st.camera);
     return st;
 }
 
@@ -82,6 +83,8 @@ bool aimCandidate(const nf::Player& p, int myTeam)
     if (gSet.visibleOnly.load() && !p.visible) return false;
     if (gSet.teamCheck.load() && myTeam >= 0 && p.team == myTeam) return false;
     if (gSet.maxDistance.load() > 0.f && p.distance > gSet.maxDistance.load()) return false;
+    if (!nf::passesDistanceFilter(p.distance, gSet.minDistance.load())) return false;
+    if (!nf::passesNameFilter(p.name, nameFilterPtr())) return false;
     return true;
 }
 

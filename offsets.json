@@ -7,7 +7,6 @@
     "source": "itsunderscores/Fortnite-Offsets (Fortnite+Release-44.10-CL-61568780, README last updated December 17, 2026)",
     "note": "UWORLD is encrypted in current builds; the world comes from GEngine -> GameViewport -> World (viewport+0x78). Refresh at any time with --update-offsets (or automatically at startup when auto_update_offsets is on). Visibility uses the public 44.x method: UWorld.Seconds (core.Seconds) minus mesh LastRenderTime > 0.06 means hidden; public dumps list LastRenderTime as 0x328 (live SDK viewer, sihost) or 0x32C (itsunderscores), so both are read (LastRenderTimeAlt) and the plausible timestamp wins. Bones are component-space transforms composed with ComponentToWorld (0x1E0). bIsABot is a bitfield byte masked with player.bIsABotMask (0x08)."
   },
-
   "core": {
     "gEngine": "0x1C755308",
     "UWORLD": "0x1C753820",
@@ -32,9 +31,10 @@
     "Seconds": "0x198",
     "LastRenderTime": "0x328",
     "LastRenderTimeAlt": "0x32C",
-    "ServerWorldTime": "0x2B0"
+    "ServerWorldTime": "0x2B0",
+    "DeltaSeconds": "0x7E4",
+    "ActorLocation": "0x138"
   },
-
   "player": {
     "LocalPlayers": "0x38",
     "PlayerController": "0x30",
@@ -53,9 +53,10 @@
     "Platform": "0x408",
     "HabaneroComponent": "0x9A0",
     "MeshLastSubmit": "0x0",
-    "MeshLastRender": "0x0"
+    "MeshLastRender": "0x0",
+    "Spectators": "0xB48",
+    "SpectatorArray": "0x48"
   },
-
   "aim": {
     "TargetedFortPawn": "0x17C8",
     "LocationUnderReticle": "0x21A0",
@@ -65,7 +66,6 @@
     "WeaponRecoilOffset": "0x2348",
     "PlayerAimOffset": "0x2330"
   },
-
   "weapon": {
     "CurrentWeapon": "0x9F8",
     "WeaponData": "0x6C0",
@@ -79,14 +79,13 @@
     "ProjectileGravity": "0x260C",
     "ComponentVelocity": "0x180"
   },
-
   "loot": {
     "SpawnSourceOverride": "0xBC8",
     "SearchedFlags": "0xD32",
     "SearchText": "0xD90",
-    "ChosenRandomUpgrade": "0xC14"
+    "ChosenRandomUpgrade": "0xC14",
+    "PickupItemDef": "0x380"
   },
-
   "pickup": {
     "SimulatingTooLongLength": "0x298",
     "PrimaryPickupItemEntry": "0x370",
@@ -98,9 +97,9 @@
     "RarityStruct": "0x197C4440",
     "PickupFlags": "0x294",
     "PickupExtendedFlags": "0x295",
-    "PickupLocationData": "0x418"
+    "PickupLocationData": "0x418",
+    "RarityIndex": "0xD30"
   },
-
   "bones": {
     "head": 68,
     "neck": 67,
@@ -123,7 +122,6 @@
     "translation": 32,
     "note": "FTransform is 0x60 bytes: FQuat at 0x00, translation at 0x20. Game thread refreshes the mesh bone cache every frame."
   },
-
   "settings": {
     "menu_key": 45,
     "aim_key": 2,

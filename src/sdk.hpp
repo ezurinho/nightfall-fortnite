@@ -218,6 +218,7 @@ struct Offsets {
     uintptr_t rootComponent = 0, componentToWorld = 0, boneArray = 0, boneArrayCache = 0;
     uintptr_t locationPointer = 0, rotationPointer = 0, fov = 0;
     uintptr_t persistentLevel = 0, levels = 0, actors = 0;
+    uintptr_t deltaSeconds = 0, actorLocation = 0; // 1.11: level actor walk + world clock
     // 1.7: public 44.x visibility pair: UWorld.Seconds vs mesh LastRenderTime.
     // LastRenderTimeAlt is the secondary candidate when public dumps disagree
     // (44.10: 0x328 in the live SDK viewer and sihost, 0x32C in itsunderscores);
@@ -238,11 +239,14 @@ struct Offsets {
     uintptr_t pawnPrivate = 0, mesh = 0, teamIndex = 0, playerName = 0;
     uintptr_t bIsDying = 0, bIsDBNO = 0, bIsABot = 0, platform = 0;
     uintptr_t botMask = 0x08; // 44.x bIsABot is a bitfield byte (old dump mask 0x8)
+    uintptr_t spectators = 0, spectatorArray = 0x48; // 1.11: local pawn spectator list
     // 1.5: optional visibility heuristic offsets on the mesh (0 = disabled).
     uintptr_t meshLastSubmit = 0, meshLastRender = 0;
 
     // aim
     uintptr_t targetedFortPawn = 0, locationUnderReticle = 0;
+    // 1.11: world loot ESP
+    uintptr_t lootPickupDef = 0, rarityIndex = 0;
 
     // bones
     int boneHead = 68, boneNeck = 67, boneSpine = 5, bonePelvis = 2;
@@ -290,6 +294,8 @@ struct Offsets {
         persistentLevel = jsonHex(c, "PersistentLevel", persistentLevel);
         levels = jsonHex(c, "Levels", levels);
         actors = jsonHex(c, "Actors", actors);
+        deltaSeconds = jsonHex(c, "DeltaSeconds", deltaSeconds);
+        actorLocation = jsonHex(c, "ActorLocation", actorLocation);
         seconds = jsonHex(c, "Seconds", seconds);
         lastRenderTime = jsonHex(c, "LastRenderTime", lastRenderTime);
         lastRenderTimeAlt = jsonHex(c, "LastRenderTimeAlt", lastRenderTimeAlt);
@@ -315,6 +321,8 @@ struct Offsets {
             if (loadedMask > 0 && loadedMask <= 0xFF) botMask = loadedMask;
         }
         platform = jsonHex(p, "Platform", platform);
+        spectators = jsonHex(p, "Spectators", spectators);
+        spectatorArray = jsonHex(p, "SpectatorArray", spectatorArray);
         meshLastSubmit = jsonHex(p, "MeshLastSubmit", meshLastSubmit);
         meshLastRender = jsonHex(p, "MeshLastRender", meshLastRender);
 
@@ -342,6 +350,11 @@ struct Offsets {
         boneCount = jsonInt(b, "count", boneCount);
         boneStride = jsonInt(b, "stride", boneStride);
         boneTranslation = jsonInt(b, "translation", boneTranslation);
+
+        const auto& l = j.contains("loot") ? j["loot"] : nlohmann::json::object();
+        lootPickupDef = jsonHex(l, "PickupItemDef", lootPickupDef);
+        const auto& pk = j.contains("pickup") ? j["pickup"] : nlohmann::json::object();
+        rarityIndex = jsonHex(pk, "RarityIndex", rarityIndex);
 
         // UWorld needs a game state and a game instance; without those offsets the
         // chain cannot be followed at all.
@@ -399,6 +412,16 @@ struct Player {
     Vec3 bones[kBoneSlots]{};
     bool hasBone[kBoneSlots]{};
     double distance = 0.0; // metres
+    int spectators = -1; // 1.11: local pawn spectator count (-1 = offset missing)
+};
+
+// 1.11: world loot
+struct LootItem {
+    uintptr_t actor = 0;
+    std::string name;
+    Vec3 location{};
+    double distance = 0.0;
+    int rarity = 0; // 0..5 (grey, green, blue, purple, gold, mythic)
 };
 
 class Game {
@@ -465,6 +488,57 @@ public:
         return cam;
     }
 
+    // 1.11: world loot walk: UWorld -> PersistentLevel -> Actors (TArray), each
+    // actor location from RootComponent+0x138 or UWorld.ActorLocation (0x138).
+    bool readLoot(std::vector<LootItem>& out, const Camera& cam) const
+    {
+        out.clear();
+        if (!off_.actors || !wraith::Process::plausible(world_)) return false;
+        uintptr_t level = 0;
+        if (off_.persistentLevel != 0)
+            level = pm_.readOr<uintptr_t>(world_ + off_.persistentLevel, 0);
+        const uintptr_t actorsOwner = wraith::Process::plausible(level) ? level : world_;
+        const uintptr_t actorsArray = actorsOwner + off_.actors;
+        const uintptr_t data = pm_.readOr<uintptr_t>(actorsArray, 0);
+        int32_t count = 0;
+        if (!wraith::Process::plausible(data) || !pm_.readT(actorsArray + 8, count)) return false;
+        if (count <= 0 || count > 20000) return false;
+        const int limit = count > 6000 ? 6000 : count;
+        for (int i = 0; i < limit; ++i) {
+            const uintptr_t actor = pm_.readOr<uintptr_t>(data + static_cast<uintptr_t>(i) * 8, 0);
+            if (!wraith::Process::plausible(actor)) continue;
+            LootItem item;
+            item.actor = actor;
+            Vec3 loc{};
+            bool haveLoc = false;
+            if (off_.actorLocation != 0 && pm_.readT(actor + off_.actorLocation, loc) && plausibleVec(loc))
+                haveLoc = true;
+            if (!haveLoc && off_.rootComponent != 0 && off_.componentToWorld != 0) {
+                const uintptr_t root = pm_.readOr<uintptr_t>(actor + off_.rootComponent, 0);
+                if (wraith::Process::plausible(root)
+                    && pm_.readT(root + off_.componentToWorld + 0x20, loc) && plausibleVec(loc))
+                    haveLoc = true;
+            }
+            if (!haveLoc) continue;
+            uintptr_t def = 0;
+            if (off_.lootPickupDef != 0)
+                def = pm_.readOr<uintptr_t>(actor + off_.lootPickupDef, 0);
+            if (!wraith::Process::plausible(def)) continue;
+            item.name = readFStringName(def);
+            if (item.name.empty() || item.name.size() < 3) continue;
+            if (item.name.find("Default") != std::string::npos) continue;
+            item.location = loc;
+            if (off_.rarityIndex != 0)
+                item.rarity = pm_.readOr<int32_t>(actor + off_.rarityIndex, 0);
+            if (cam.valid) {
+                const Vec3 d = loc - cam.location;
+                item.distance = std::sqrt(dot(d, d)) / 100.0;
+            }
+            out.push_back(std::move(item));
+        }
+        return true;
+    }
+
     bool readPlayers(std::vector<Player>& out, const Camera& cam) const
     {
         out.clear();
@@ -486,6 +560,16 @@ public:
         // 1.7: world clock for the public visibility check (read once per list).
         const double worldSeconds = (off_.seconds != 0 && off_.lastRenderTime != 0)
             ? pm_.readOr<double>(world_ + off_.seconds, 0.0) : 0.0;
+        // 1.11: spectator count of the local pawn, read once and attached to every player.
+        int localSpectators = -1;
+        if (off_.spectators != 0 && wraith::Process::plausible(localPawn_)) {
+            const uintptr_t list = pm_.readOr<uintptr_t>(localPawn_ + off_.spectators, 0);
+            if (wraith::Process::plausible(list)) {
+                int32_t count = 0;
+                if (pm_.readT(list + off_.spectatorArray + 8, count) && count >= 0 && count <= 16)
+                    localSpectators = count;
+            }
+        }
 
         for (uintptr_t statePtr : states) {
             if (!wraith::Process::plausible(statePtr)) continue;
@@ -503,6 +587,7 @@ public:
             p.dying = pm_.readOr<uint8_t>(statePtr + off_.bIsDying, 0) != 0;
             p.dbno = pm_.readOr<uint8_t>(statePtr + off_.bIsDBNO, 0) != 0;
             p.name = readName(statePtr);
+            p.spectators = localSpectators;
 
             readBones(p, worldSeconds);
             if (!p.hasHead && p.hasBone[kBonePelvis]) {
@@ -612,6 +697,35 @@ private:
                 localPawn_ = pm_.readOr<uintptr_t>(controller_ + off_.localPawn, 0);
         }
         return wraith::Process::plausible(world_);
+    }
+
+    // 1.11: reads a TArray<FString>-like item name (data ptr + count at +0x08).
+    std::string readFStringName(uintptr_t holder) const
+    {
+        uintptr_t data = 0;
+        int32_t count = 0;
+        if (!pm_.readT(holder + 0x00, data) || !pm_.readT(holder + 0x08, count)) return {};
+        if (!wraith::Process::plausible(data) || count <= 0 || count > 64) return {};
+        const uintptr_t first = pm_.readOr<uintptr_t>(data, 0);
+        if (!wraith::Process::plausible(first)) return {};
+        const int32_t length = pm_.readOr<int32_t>(first + 0x10, 0);
+        if (length <= 0 || length > 128) return {};
+        std::vector<uint16_t> chars(static_cast<size_t>(length));
+        if (!pm_.read(first, chars.data(), chars.size() * sizeof(uint16_t))) return {};
+        std::string out;
+        out.reserve(chars.size());
+        for (uint16_t c : chars) {
+            if (c >= 32 && c < 127) out.push_back(static_cast<char>(c));
+            else if (c >= 0x80 && c <= 0x7FF) {
+                out.push_back(static_cast<char>(0xC0 | (c >> 6)));
+                out.push_back(static_cast<char>(0x80 | (c & 0x3F)));
+            } else if (c > 0x7FF) {
+                out.push_back(static_cast<char>(0xE0 | (c >> 12)));
+                out.push_back(static_cast<char>(0x80 | ((c >> 6) & 0x3F)));
+                out.push_back(static_cast<char>(0x80 | (c & 0x3F)));
+            }
+        }
+        return out;
     }
 
     std::string readName(uintptr_t statePtr) const
