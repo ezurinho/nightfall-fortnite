@@ -614,6 +614,26 @@ inline int crosshairArms(int style, float size, float gap, CrossArm out[4])
     return n;
 }
 
+// 1.38: box corner radius in px, clamped so a tiny box never rounds itself
+// into a blob: max is 40% of the shorter side.
+inline float boxCornerRadius(float radiusPx, float w, float h)
+{
+    const float r = radiusPx < 0.f ? 0.f : radiusPx;
+    const float cap = 0.4f * (w < h ? w : h);
+    return r > cap ? cap : r;
+}
+
+// 1.38: dashed FOV circle geometry: arc segment count scales with radius
+// (12 at the 40 px floor up to 96 at large radii) so dashes stay readable.
+inline int fovDashSegments(float radiusPx)
+{
+    const float r = radiusPx < 0.f ? 0.f : radiusPx;
+    int n = static_cast<int>(r / 6.f);
+    if (n < 12) n = 12;
+    if (n > 96) n = 96;
+    return n;
+}
+
 // 1.37: box fill alpha from the fill percent: 0 = no fill, 100 = the classic
 // solid look. Clamped, mapped into the 15-120 alpha band used by the painter.
 inline int boxFillAlpha(int fillPct)

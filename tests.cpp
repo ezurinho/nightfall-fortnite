@@ -488,7 +488,7 @@ static void testOffsetsFeed()
 static void testSelfUpdate()
 {
     using namespace app;
-    CHECK(std::string(versionString()) == "1.37");
+    CHECK(std::string(versionString()) == "1.38");
     // 1.10: Simple / Advanced view defaults to Simple and round-trips through config.
     CHECK(app::gSet.advancedView.load() == false);
     // 1.16: null bullet fallback helper + null_aim_fallback persistence.
@@ -749,7 +749,7 @@ static void testSelfUpdate()
         bool parsed = true;
         try { profile = nlohmann::json::parse(profileText); } catch (...) { parsed = false; }
         CHECK(parsed);
-        CHECK(profile.contains("version") && profile["version"] == "1.37");
+        CHECK(profile.contains("version") && profile["version"] == "1.38");
         CHECK(profile.contains("preset"));
         CHECK(profile.contains("settings") && profile["settings"].is_object());
         CHECK(profile["settings"].contains("aim_fov"));
@@ -1637,6 +1637,18 @@ int main()
         CHECK(boxFillAlpha(50) == 67);    // mid ramp
         CHECK(boxFillAlpha(-5) == 0);     // clamped
         CHECK(boxFillAlpha(400) == 120);
+    }
+
+    // 1.38: box corner radius + dashed FOV geometry.
+    {
+        using namespace nf;
+        CHECK(boxCornerRadius(0.f, 100.f, 200.f) == 0.f);   // square
+        CHECK(boxCornerRadius(16.f, 100.f, 200.f) == 16.f); // within cap
+        CHECK(boxCornerRadius(90.f, 100.f, 200.f) == 40.f); // 40% of short side
+        CHECK(boxCornerRadius(-4.f, 100.f, 200.f) == 0.f);  // clamped
+        CHECK(fovDashSegments(40.f) == 12);                 // floor
+        CHECK(fovDashSegments(600.f) == 96);                // ceiling
+        CHECK(fovDashSegments(120.f) == 20);                // scales
     }
 
     std::printf("\n%d checks, %d failures\n", gChecks, gFailures);
