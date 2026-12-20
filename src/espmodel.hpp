@@ -305,6 +305,14 @@ inline std::string spectatorBadge(int count)
     return "SPECTATORS " + std::to_string(count);
 }
 
+// 1.45: flash chip text with the live watcher count ("eyes" at one, "eyes xN"
+// when more). Pure.
+inline std::string spectatorChipText(int count)
+{
+    if (count <= 1) return "eyes";
+    return "eyes x" + std::to_string(count);
+}
+
 // 1.16: ESP name label. Names are resolved on the read worker (zero decrypt on
 // the render thread); when a name is blank (decryption unavailable), zeroDecrypt
 // draws a neutral placeholder instead of nothing: "player #<index>", or "player"

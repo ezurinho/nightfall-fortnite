@@ -488,7 +488,7 @@ static void testOffsetsFeed()
 static void testSelfUpdate()
 {
     using namespace app;
-    CHECK(std::string(versionString()) == "1.44");
+    CHECK(std::string(versionString()) == "1.45");
     // 1.10: Simple / Advanced view defaults to Simple and round-trips through config.
     CHECK(app::gSet.advancedView.load() == false);
     // 1.16: null bullet fallback helper + null_aim_fallback persistence.
@@ -749,7 +749,7 @@ static void testSelfUpdate()
         bool parsed = true;
         try { profile = nlohmann::json::parse(profileText); } catch (...) { parsed = false; }
         CHECK(parsed);
-        CHECK(profile.contains("version") && profile["version"] == "1.44");
+        CHECK(profile.contains("version") && profile["version"] == "1.45");
         CHECK(profile.contains("preset"));
         CHECK(profile.contains("settings") && profile["settings"].is_object());
         CHECK(profile["settings"].contains("aim_fov"));
@@ -1719,6 +1719,14 @@ int main()
         unsigned r3 = 100, g3 = 100, b3 = 100;
         nf::knockedTint(r3, g3, b3, true, false);
         CHECK(r3 == 100 && g3 == 100 && b3 == 100); // disabled
+    }
+
+    // 1.45: spectator chip text.
+    {
+        CHECK(nf::spectatorChipText(0) == "eyes");
+        CHECK(nf::spectatorChipText(1) == "eyes");
+        CHECK(nf::spectatorChipText(2) == "eyes x2");
+        CHECK(nf::spectatorChipText(5) == "eyes x5");
     }
 
     std::printf("\n%d checks, %d failures\n", gChecks, gFailures);
