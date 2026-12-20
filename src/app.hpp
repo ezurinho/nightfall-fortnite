@@ -100,6 +100,8 @@ struct Settings {
     std::atomic<int> renderScale{ 100 };
     // 1.25: crosshair customization (dot / cross / T-shape / circle).
     std::atomic<bool> crosshairOn{ false };
+    // 1.26: hotkey that cycles crosshair style (0 = none).
+    std::atomic<int> crosshairCycleKey{ 0 };
     std::atomic<int> crosshairStyle{ 0 };
     std::atomic<float> crosshairSize{ 7.f };
     std::atomic<float> crosshairThickness{ 2.f };

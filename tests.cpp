@@ -487,7 +487,7 @@ static void testOffsetsFeed()
 static void testSelfUpdate()
 {
     using namespace app;
-    CHECK(std::string(versionString()) == "1.25");
+    CHECK(std::string(versionString()) == "1.26");
     // 1.10: Simple / Advanced view defaults to Simple and round-trips through config.
     CHECK(app::gSet.advancedView.load() == false);
     // 1.16: null bullet fallback helper + null_aim_fallback persistence.
@@ -748,7 +748,7 @@ static void testSelfUpdate()
         bool parsed = true;
         try { profile = nlohmann::json::parse(profileText); } catch (...) { parsed = false; }
         CHECK(parsed);
-        CHECK(profile.contains("version") && profile["version"] == "1.25");
+        CHECK(profile.contains("version") && profile["version"] == "1.26");
         CHECK(profile.contains("preset"));
         CHECK(profile.contains("settings") && profile["settings"].is_object());
         CHECK(profile["settings"].contains("aim_fov"));
@@ -1449,6 +1449,25 @@ int main()
     testMenuUxPolish20();
     testRound10_24();
     testRound11_25();
+    // 1.26: distance fade + crosshair style cycle.
+    {
+        using namespace nf;
+        CHECK_NEAR(distanceFadeAlpha(30.0, 100.f), 1.f, 1e-6f);       // inside 60%
+        CHECK_NEAR(distanceFadeAlpha(60.0, 100.f), 1.f, 1e-6f);       // band start
+        CHECK_NEAR(distanceFadeAlpha(100.0, 100.f), 0.35f, 1e-6f);    // max range
+        CHECK_NEAR(distanceFadeAlpha(80.0, 100.f), 1.f - 0.65f * (1.f - 0.25f), 1e-4f); // t=0.5 eased=0.4375
+        CHECK_NEAR(distanceFadeAlpha(0.0, 0.f), 1.f, 1e-6f);          // no range set
+        CHECK_NEAR(distanceFadeAlpha(-5.0, 100.f), 1.f, 1e-6f);       // clamped low
+        CHECK_NEAR(distanceFadeAlpha(200.0, 100.f), 0.35f, 1e-6f);    // clamped high
+        CHECK_NEAR(distanceFadeAlpha(std::numeric_limits<double>::quiet_NaN(), 100.f), 1.f, 1e-6f);
+        CHECK(crosshairStyleNext(0) == 1);
+        CHECK(crosshairStyleNext(1) == 2);
+        CHECK(crosshairStyleNext(2) == 3);
+        CHECK(crosshairStyleNext(3) == 0);
+        CHECK(crosshairStyleNext(-1) == 0);
+        CHECK(crosshairStyleNext(99) == 0);
+    }
+
     std::printf("\n%d checks, %d failures\n", gChecks, gFailures);
     testUndoStack();
     return gFailures == 0 ? 0 : 1;

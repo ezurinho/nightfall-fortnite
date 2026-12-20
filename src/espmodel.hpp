@@ -614,6 +614,30 @@ inline int crosshairArms(int style, float size, float gap, CrossArm out[4])
     return n;
 }
 
+// 1.26: ESP distance fade. Full alpha up to 60 % of the max range, then an
+// eased ramp down to ~35 % at the max so far boxes stop screaming for
+// attention. No max range set -> full alpha. Pure so tests pin the curve.
+inline float distanceFadeAlpha(double distance, float maxDistance)
+{
+    if (!std::isfinite(distance)) return 1.f;
+    if (maxDistance <= 0.f) return 1.f;
+    if (distance < 0.0) distance = 0.0;
+    const double ratio = distance / static_cast<double>(maxDistance);
+    if (ratio <= 0.6) return 1.f;
+    if (ratio >= 1.0) return 0.35f;
+    const double t = (ratio - 0.6) / 0.4; // 0..1 inside the fade band
+    const double eased = 1.0 - (1.0 - t) * (1.0 - t); // ease-out
+    const float a = static_cast<float>(1.0 - 0.65 * eased);
+    return a < 0.35f ? 0.35f : a;
+}
+
+// 1.26: next crosshair style for the cycle hotkey: dot -> cross -> T -> circle.
+inline int crosshairStyleNext(int style)
+{
+    if (style < 0 || style >= crosshairStyleCount()) return 0;
+    return (style + 1) % crosshairStyleCount();
+}
+
 // ===== 1.25: aim smoothing curve =====
 
 // Extra smoothing factor over the existing smooth value. 0 % keeps the legacy
