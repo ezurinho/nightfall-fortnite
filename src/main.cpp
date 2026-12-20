@@ -109,6 +109,8 @@ int runOverlay(wraith::Process& process, nf::Game& game, const std::string& conf
     bool quit = false;
     bool menuWasDown = false;
     bool xhCycleWasDown = false; // 1.26
+    bool presetCycleWasDown = false; // 1.30
+    long long lastAutoSaveTick = 0; // 1.30
     bool panicWasDown = false;
     bool panicDisableWasDown = false; // 1.24: panic disable key edge
     bool espToggleWasDown = false;
@@ -162,6 +164,17 @@ int runOverlay(wraith::Process& process, nf::Game& game, const std::string& conf
         const bool espToggleDown = app::keyDown(app::gSet.espToggleKey.load());
         if (espToggleDown && !espToggleWasDown) app::gSet.esp = app::nextToggleState(app::gSet.esp.load());
         espToggleWasDown = espToggleDown;
+        // 1.30: preset cycle hotkey — steps Legit -> Legit+ -> Semi-rage -> Rage
+        // and saves, exactly like clicking the sidebar pill.
+        {
+            const bool pcDown = app::keyDown(app::gSet.presetCycleKey.load());
+            if (pcDown && !presetCycleWasDown && app::gSet.presetCycleKey.load() != 0) {
+                const int next = nf::presetCycleNext(app::detectPreset());
+                app::applyPreset(next);
+                app::saveSettings(configPath);
+            }
+            presetCycleWasDown = pcDown;
+        }
         // 1.26: crosshair cycle hotkey — steps dot -> cross -> T-shape -> circle
         // without opening the menu. Edge-detected like the other toggles.
         {
@@ -193,6 +206,16 @@ int runOverlay(wraith::Process& process, nf::Game& game, const std::string& conf
         overlay.setRenderScale(app::gSet.renderScale.load() / 100.f);
         // 1.29: stream-proof toggle lands live, like the sliders above.
         overlay.setCapturable(!app::gSet.streamProof.load());
+        // 1.30: auto-save every 30 s when enabled. Cheap: settings are a small
+        // JSON; the worker thread never touches this path.
+        if (app::gSet.autoSave.load()) {
+            const long long nowTick = static_cast<long long>(GetTickCount64());
+            if (lastAutoSaveTick == 0) lastAutoSaveTick = nowTick;
+            if (nowTick - lastAutoSaveTick >= 30000) {
+                lastAutoSaveTick = nowTick;
+                app::saveSettings(configPath);
+            }
+        }
 
         const ImVec2 display = ImGui::GetIO().DisplaySize;
         app::gScreenWidth = static_cast<int>(display.x);

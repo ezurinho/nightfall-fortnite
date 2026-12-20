@@ -487,7 +487,7 @@ static void testOffsetsFeed()
 static void testSelfUpdate()
 {
     using namespace app;
-    CHECK(std::string(versionString()) == "1.29");
+    CHECK(std::string(versionString()) == "1.30");
     // 1.10: Simple / Advanced view defaults to Simple and round-trips through config.
     CHECK(app::gSet.advancedView.load() == false);
     // 1.16: null bullet fallback helper + null_aim_fallback persistence.
@@ -748,7 +748,7 @@ static void testSelfUpdate()
         bool parsed = true;
         try { profile = nlohmann::json::parse(profileText); } catch (...) { parsed = false; }
         CHECK(parsed);
-        CHECK(profile.contains("version") && profile["version"] == "1.29");
+        CHECK(profile.contains("version") && profile["version"] == "1.30");
         CHECK(profile.contains("preset"));
         CHECK(profile.contains("settings") && profile["settings"].is_object());
         CHECK(profile["settings"].contains("aim_fov"));
@@ -1533,6 +1533,16 @@ int main()
         CHECK(!resolveBindConflict(nullptr, 4, 0, 5));  // null-safe
         CHECK(!resolveBindConflict(binds, 4, -1, 5));   // bad slot
         CHECK(!resolveBindConflict(binds, 4, 9, 5));    // out of range
+    }
+
+    // 1.30: preset cycle math.
+    {
+        using namespace nf;
+        CHECK(presetCycleNext(0) == 1);
+        CHECK(presetCycleNext(1) == 2);
+        CHECK(presetCycleNext(2) == 3);
+        CHECK(presetCycleNext(-1) == 0); // custom config restarts at Legit
+        CHECK(presetCycleNext(9) == 0);
     }
 
     std::printf("\n%d checks, %d failures\n", gChecks, gFailures);

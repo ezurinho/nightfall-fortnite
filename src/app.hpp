@@ -112,6 +112,9 @@ struct Settings {
     // auto-unbind instead of the conflict warning.
     std::atomic<bool> streamProof{ true };
     std::atomic<bool> autoUnbind{ true };
+    // 1.30: hotkey cycling the preset list (0 = none) + config auto-save.
+    std::atomic<int> presetCycleKey{ 0 };
+    std::atomic<bool> autoSave{ true };
     std::atomic<int> crosshairStyle{ 0 };
     std::atomic<float> crosshairSize{ 7.f };
     std::atomic<float> crosshairThickness{ 2.f };

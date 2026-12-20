@@ -115,12 +115,13 @@ void pollKeyCapture()
                 if (gSet.autoUnbind.load()) {
                     int binds[] = { gSet.menuKey.load(), gSet.aimKey.load(), gSet.triggerKey.load(),
                         gSet.panicKey.load(), gSet.espToggleKey.load(), gSet.aimBotToggleKey.load(),
-                        gSet.panicDisableKey.load(), gSet.crosshairCycleKey.load() };
-                    if (nf::resolveBindConflict(binds, 8, state.slot, vk)) {
+                        gSet.panicDisableKey.load(), gSet.crosshairCycleKey.load(),
+                        gSet.presetCycleKey.load() };
+                    if (nf::resolveBindConflict(binds, 9, state.slot, vk)) {
                         gSet.menuKey = binds[0]; gSet.aimKey = binds[1]; gSet.triggerKey = binds[2];
                         gSet.panicKey = binds[3]; gSet.espToggleKey = binds[4];
                         gSet.aimBotToggleKey = binds[5]; gSet.panicDisableKey = binds[6];
-                        gSet.crosshairCycleKey = binds[7];
+                        gSet.crosshairCycleKey = binds[7]; gSet.presetCycleKey = binds[8];
                     }
                 }
                 if (state.slot == 0) gSet.menuKey = vk;
@@ -131,6 +132,7 @@ void pollKeyCapture()
                 else if (state.slot == 5) gSet.aimBotToggleKey = vk;
                 else if (state.slot == 6) gSet.panicDisableKey = vk;
                 else if (state.slot == 7) gSet.crosshairCycleKey = vk; // 1.26
+                else if (state.slot == 8) gSet.presetCycleKey = vk; // 1.30
             }
             state.slot = -1;
         }
@@ -362,7 +364,7 @@ const char* const kUndoFields[] = {
     "panicDisableKey", "fpsCap", "renderScale",
     "crosshairOn", "crosshairStyle", "crosshairSize", "crosshairThickness", "crosshairGap", "crosshairColor",
     "aimSmoothPercent", "soundAlerts", "soundVolume", "hudStrip", "snaplineStyle", "fpsGraph",
-    "hitMarker", "fovPulse", "streamProof", "autoUnbind"
+    "hitMarker", "fovPulse", "streamProof", "autoUnbind", "presetCycleKey", "autoSave"
 };
 
 std::string snapshotState()
@@ -406,6 +408,7 @@ std::string snapshotState()
     j["snaplineStyle"] = gSet.snaplineStyle.load(); j["fpsGraph"] = gSet.fpsGraph.load(); // 1.27
     j["hitMarker"] = gSet.hitMarker.load(); j["fovPulse"] = gSet.fovPulse.load(); // 1.28
     j["streamProof"] = gSet.streamProof.load(); j["autoUnbind"] = gSet.autoUnbind.load(); // 1.29
+    j["presetCycleKey"] = gSet.presetCycleKey.load(); j["autoSave"] = gSet.autoSave.load(); // 1.30
     j["crosshairOn"] = gSet.crosshairOn.load();
     j["crosshairSize"] = gSet.crosshairSize.load();
     j["crosshairThickness"] = gSet.crosshairThickness.load();
@@ -453,6 +456,7 @@ void applySnapshotState(const std::string& state)
     num("snaplineStyle", gSet.snaplineStyle); flag("fpsGraph", gSet.fpsGraph); // 1.27
     flag("hitMarker", gSet.hitMarker); flag("fovPulse", gSet.fovPulse); // 1.28
     flag("streamProof", gSet.streamProof); flag("autoUnbind", gSet.autoUnbind); // 1.29
+    num("presetCycleKey", gSet.presetCycleKey); flag("autoSave", gSet.autoSave); // 1.30
     flag("onboardingDone", gSet.onboardingDone);
     num("panicDisableKey", gSet.panicDisableKey); // 1.24
     num("fpsCap", gSet.fpsCap); // 1.24
@@ -1582,10 +1586,12 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
                 keybindRow("aimkey", "Aimbot toggle key", 5, gSet.aimBotToggleKey);
                 keybindRow("panicdis", "Panic disable key", 6, gSet.panicDisableKey); // 1.24
                 keybindRow("xhcycle", "Crosshair cycle key", 7, gSet.crosshairCycleKey); // 1.26
+                keybindRow("presetcycle", "Preset cycle key", 8, gSet.presetCycleKey); // 1.30
                 const int bound[] = { gSet.menuKey.load(), gSet.aimKey.load(), gSet.triggerKey.load(),
                     gSet.panicKey.load(), gSet.espToggleKey.load(), gSet.aimBotToggleKey.load(),
-                    gSet.panicDisableKey.load(), gSet.crosshairCycleKey.load() };
-                const int conflicts = nf::keyConflictCount(bound, 8);
+                    gSet.panicDisableKey.load(), gSet.crosshairCycleKey.load(),
+                    gSet.presetCycleKey.load() };
+                const int conflicts = nf::keyConflictCount(bound, 9);
                 if (conflicts > 0)
                     noteLine(("key conflict: " + std::to_string(conflicts) + " shared binding(s)").c_str(), theme::warning);
                 noteLine("Panic hides the overlay and stops aim. Panic disable (F12) turns aimbot, triggerbot and ESP off.");
@@ -1656,6 +1662,7 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
                     toggle("hitmarker", "Hit marker", gSet.hitMarker, "Small X at the crosshair when the trigger fires");
                     toggle("fovpulse", "FOV pulse", gSet.fovPulse, "The FOV circle breathes while a target is locked");
                     toggle("streamproof", "Stream-proof overlay", gSet.streamProof, "Hide the overlay from screenshots and captures");
+                    toggle("autosave", "Auto-save settings", gSet.autoSave, "Write the config every 30 s when something changed");
                     toggle("autounbind", "Smart rebind", gSet.autoUnbind, "Rebinding a key frees it from the other slot instead of warning");
                 }
                 // 1.24: overlay performance sliders (Simple view).
@@ -1711,6 +1718,7 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
                 toggle("hitmarkerA", "Hit marker", gSet.hitMarker, "Small X at the crosshair when the trigger fires");
                 toggle("fovpulseA", "FOV pulse", gSet.fovPulse, "The FOV circle breathes while a target is locked");
                 toggle("streamproofA", "Stream-proof overlay", gSet.streamProof, "Hide the overlay from screenshots and captures");
+                toggle("autosaveA", "Auto-save settings", gSet.autoSave, "Write the config every 30 s when something changed");
                 toggle("autounbindA", "Smart rebind", gSet.autoUnbind, "Rebinding a key frees it from the other slot instead of warning");
                 toggle("rgbaccent", "RGB accent cycle", gSet.rgbAccent, "Cycle the accent hue through the menu in real time");
                 toggle("autoplay", "Full auto", gSet.autoPlay,
