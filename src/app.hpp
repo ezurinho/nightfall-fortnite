@@ -105,6 +105,9 @@ struct Settings {
     // 1.27: snapline anchor style + FPS sparkline toggle.
     std::atomic<int> snaplineStyle{ 0 };
     std::atomic<bool> fpsGraph{ false };
+    // 1.28: hit marker on trigger fire + FOV circle pulse when locked.
+    std::atomic<bool> hitMarker{ false };
+    std::atomic<bool> fovPulse{ false };
     std::atomic<int> crosshairStyle{ 0 };
     std::atomic<float> crosshairSize{ 7.f };
     std::atomic<float> crosshairThickness{ 2.f };
@@ -128,6 +131,7 @@ std::string offsetsStatusShort();
 
 extern Settings gSet;
 extern std::atomic<double> gPanicFlashAt; // 1.24: last panic-disable press, for the status flash
+extern std::atomic<unsigned long long> gHitMarkerAtMs; // 1.28: last trigger fire (GetTickCount64 ms)
 
 // 1.11: NUL-terminated view of the std::atomic<char> name filter.
 inline const char* nameFilterPtr()

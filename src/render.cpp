@@ -1,5 +1,6 @@
 #include "app.hpp"
 #include "espmodel.hpp"
+#include "humanize.hpp" // 1.28: hit marker window + fov pulse
 #include "selfupdate.hpp"
 #include "update_schedule.hpp"
 #include "theme.hpp"
@@ -347,7 +348,8 @@ const char* const kUndoFields[] = {
     "zeroDecrypt", "nullAimFallback", "themeId", "radarPulse", "onboardingDone",
     "panicDisableKey", "fpsCap", "renderScale",
     "crosshairOn", "crosshairStyle", "crosshairSize", "crosshairThickness", "crosshairGap", "crosshairColor",
-    "aimSmoothPercent", "soundAlerts", "soundVolume", "hudStrip", "snaplineStyle", "fpsGraph"
+    "aimSmoothPercent", "soundAlerts", "soundVolume", "hudStrip", "snaplineStyle", "fpsGraph",
+    "hitMarker", "fovPulse"
 };
 
 std::string snapshotState()
@@ -389,6 +391,7 @@ std::string snapshotState()
     j["soundAlerts"] = gSet.soundAlerts.load(); j["soundVolume"] = gSet.soundVolume.load();
     j["hudStrip"] = gSet.hudStrip.load();
     j["snaplineStyle"] = gSet.snaplineStyle.load(); j["fpsGraph"] = gSet.fpsGraph.load(); // 1.27
+    j["hitMarker"] = gSet.hitMarker.load(); j["fovPulse"] = gSet.fovPulse.load(); // 1.28
     j["crosshairOn"] = gSet.crosshairOn.load();
     j["crosshairSize"] = gSet.crosshairSize.load();
     j["crosshairThickness"] = gSet.crosshairThickness.load();
@@ -434,6 +437,7 @@ void applySnapshotState(const std::string& state)
     flag("soundAlerts", gSet.soundAlerts); flag("hudStrip", gSet.hudStrip); // 1.25
     flag("crosshairOn", gSet.crosshairOn); // 1.25
     num("snaplineStyle", gSet.snaplineStyle); flag("fpsGraph", gSet.fpsGraph); // 1.27
+    flag("hitMarker", gSet.hitMarker); flag("fovPulse", gSet.fovPulse); // 1.28
     flag("onboardingDone", gSet.onboardingDone);
     num("panicDisableKey", gSet.panicDisableKey); // 1.24
     num("fpsCap", gSet.fpsCap); // 1.24
@@ -650,8 +654,26 @@ void drawEsp()
     const int myTeam = findLocalTeam(st);
 
     if (gSet.aimbot.load() && gSet.fovCircle.load()) {
-        draw->AddCircle(ImVec2(cx, cy), gSet.aimFov.load(), IM_COL32(255, 200, 60, 55), 64, 1.4f);
+        // 1.28: the ring breathes while a target is locked (fovPulse toggle).
+        const float pulse = gSet.fovPulse.load()
+            ? nf::fovPulseScale(ImGui::GetTime(), target != 0) : 1.f;
+        draw->AddCircle(ImVec2(cx, cy), gSet.aimFov.load() * pulse, IM_COL32(255, 200, 60, 55), 64, 1.4f);
         draw->AddCircleFilled(ImVec2(cx, cy), 2.f, IM_COL32(255, 200, 60, 180));
+    }
+
+    // 1.28: hit marker — a small X at the crosshair for ~180 ms after each
+    // trigger fire. gameplay.cpp stamps GetTickCount64 ms in gHitMarkerAtMs;
+    // the ms-based window needs no clock bridge between the two threads.
+    if (gSet.hitMarker.load()
+        && nf::hitMarkerVisible(static_cast<unsigned long long>(GetTickCount64()),
+            gHitMarkerAtMs.load())) {
+        ImDrawList* hdraw = ImGui::GetBackgroundDrawList();
+        const float r = 7.f, gap = 2.5f;
+        const ImU32 hc = IM_COL32(255, 255, 255, 230);
+        hdraw->AddLine(ImVec2(cx - gap - r, cy - gap - r), ImVec2(cx - gap, cy - gap), hc, 2.f);
+        hdraw->AddLine(ImVec2(cx + gap, cy + gap), ImVec2(cx + gap + r, cy + gap + r), hc, 2.f);
+        hdraw->AddLine(ImVec2(cx + gap, cy - gap), ImVec2(cx + gap + r, cy - gap - r), hc, 2.f);
+        hdraw->AddLine(ImVec2(cx - gap - r, cy + gap + r), ImVec2(cx - gap, cy + gap), hc, 2.f);
     }
     // 1.9: FOV arrows: for each player not on screen, a small triangle on the
     // FOV circle pointing at their bearing (classic external-cheat indicator).
@@ -1616,6 +1638,8 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
                         gSet.soundVolume = vol;
                     toggle("hudstrip", "HUD stats strip", gSet.hudStrip, "Small top-centre strip: profile, players, nearest, fps");
                     toggle("fpsgraph", "FPS sparkline", gSet.fpsGraph, "Tiny frame-rate graph at the top-left");
+                    toggle("hitmarker", "Hit marker", gSet.hitMarker, "Small X at the crosshair when the trigger fires");
+                    toggle("fovpulse", "FOV pulse", gSet.fovPulse, "The FOV circle breathes while a target is locked");
                 }
                 // 1.24: overlay performance sliders (Simple view).
                 {
@@ -1667,6 +1691,8 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
                 toggle("sndalertsA", "Sound alerts", gSet.soundAlerts, "Short beep when the trigger fires");
                 toggle("hudstripA", "HUD stats strip", gSet.hudStrip, "Small top-centre strip: profile, players, nearest, fps");
                 toggle("fpsgraphA", "FPS sparkline", gSet.fpsGraph, "Tiny frame-rate graph at the top-left");
+                toggle("hitmarkerA", "Hit marker", gSet.hitMarker, "Small X at the crosshair when the trigger fires");
+                toggle("fovpulseA", "FOV pulse", gSet.fovPulse, "The FOV circle breathes while a target is locked");
                 toggle("rgbaccent", "RGB accent cycle", gSet.rgbAccent, "Cycle the accent hue through the menu in real time");
                 toggle("autoplay", "Full auto", gSet.autoPlay,
                     "Attach alone (also after the game restarts) and keep aimbot, triggerbot and ESP on");
