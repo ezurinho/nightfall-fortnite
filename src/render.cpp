@@ -1212,6 +1212,10 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
         const std::string sp = nf::spectatorBadge(spectatorCount);
         if (!sp.empty()) placeChip(sp.c_str(), theme::danger, true);
     }
+    // 1.34: "eyes" chip flashes for 6 s after a 0 -> 1+ spectator edge.
+    if (gSet.spectatorAlert.load() && gSpectatorAlertAtMs != 0
+        && static_cast<long long>(GetTickCount64()) - gSpectatorAlertAtMs.load() < 6000)
+        placeChip("eyes", theme::danger, true);
 
     // ---- sidebar ----
     const float contentY = winPos.y + headerH;
@@ -1391,6 +1395,12 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
                 toggle("skeleton", "Skeleton", gSet.skeleton, "Bone lines for the 16 tracked bones");
                 toggle("names", "Names", gSet.names, "Decrypted player names above the head");
                 toggle("distance", "Distance", gSet.distance, "Distance in metres below the box");
+                {
+                    int nameMax = gSet.maxNameChars.load();
+                    if (widgets::sliderIntRow("namemax", "Name limit", &nameMax, 0, 32, "%d ch",
+                            "Clip long names (0 = full name)"))
+                        gSet.maxNameChars = nameMax; // 1.34
+                }
                 toggle("snaplines", "Snaplines", gSet.snaplines, "Line to each visible player");
                 {
                     static const char* kSnapStyles[] = { "Bottom", "Corner", "Top" };
@@ -1404,6 +1414,7 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
                 toggle("badges", "Badges (BOT / KNOCKED)", gSet.badges, "Small label above the box for bots and knocked players");
                 toggle("teamcolors", "Team colors", gSet.teamColors, "Same team cyan, enemies red instead of a per-team palette");
                 toggle("loot", "Loot ESP", gSet.lootEsp, "Names and rarity colors for world loot actors");
+                toggle("specalert", "Spectator alert", gSet.spectatorAlert, "Flash an eyes chip when someone starts watching"); // 1.34
             }
             {
                 widgets::Card card("filters", "Visibility & filters", "Who is drawn and at what range");

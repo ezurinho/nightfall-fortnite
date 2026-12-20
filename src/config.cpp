@@ -28,6 +28,8 @@ Snapshot gSnapshot;
 std::mutex gConfigFileMtx;
 std::atomic<double> gPanicFlashAt{ -100.0 }; // 1.24: panic-disable status flash timestamp
 std::atomic<unsigned long long> gHitMarkerAtMs{ 0 }; // 1.28: last trigger fire (GetTickCount64 ms)
+std::atomic<long long> gSpectatorAlertAtMs{ 0 }; // 1.34: last 0 -> 1+ spectator edge
+std::atomic<int> gLastSpectatorCount{ -1 }; // 1.34: previous spectator count for edge detect
 
 namespace {
 std::mutex gOffsetsStatusMtx;
@@ -202,6 +204,9 @@ void loadSettings(const nlohmann::json& j)
     gSet.aimPriority = clampInt(jsonInt(s, "aim_priority", gSet.aimPriority.load()), 0, 2);
     // 1.33: radar zoom cycle key.
     gSet.radarCycleKey = clampInt(jsonInt(s, "radar_cycle_key", gSet.radarCycleKey.load()), 0, 255);
+    // 1.34: name truncation + spectator alert.
+    gSet.maxNameChars = clampInt(jsonInt(s, "max_name_chars", gSet.maxNameChars.load()), 0, 32);
+    gSet.spectatorAlert = jsonBool(s, "spectator_alert", gSet.spectatorAlert.load());
     gSet.sessionClock = jsonBool(s, "session_clock", gSet.sessionClock.load());
     gSet.crosshairStyle = clampInt(jsonInt(s, "crosshair_style", gSet.crosshairStyle.load()), 0, 3);
     gSet.crosshairSize = clampFloat(jsonFloat(s, "crosshair_size", gSet.crosshairSize.load()), 2.f, 60.f);
@@ -283,7 +288,8 @@ void resetSettingsDefaults()
     gSet.streamProof = true; gSet.autoUnbind = true;
     gSet.presetCycleKey = 0; gSet.autoSave = true; gSet.sessionClock = true;
     gSet.aimPriority = 0;
-    gSet.radarCycleKey = 0; gSet.crosshairSize = 7.f; gSet.crosshairThickness = 2.f;
+    gSet.radarCycleKey = 0;
+    gSet.maxNameChars = 0; gSet.spectatorAlert = true; gSet.crosshairSize = 7.f; gSet.crosshairThickness = 2.f;
     gSet.crosshairGap = 3.f; gSet.crosshairColor = 0;
     gSet.aimSmoothPercent = 0;
     gSet.soundAlerts = false; gSet.soundVolume = 70;
@@ -367,6 +373,8 @@ bool saveSettings(const std::string& path)
         { "auto_save", gSet.autoSave.load() },
         { "aim_priority", gSet.aimPriority.load() },
         { "radar_cycle_key", gSet.radarCycleKey.load() },
+        { "max_name_chars", gSet.maxNameChars.load() },
+        { "spectator_alert", gSet.spectatorAlert.load() },
         { "session_clock", gSet.sessionClock.load() },
         { "crosshair_style", gSet.crosshairStyle.load() },
         { "crosshair_size", gSet.crosshairSize.load() },
@@ -481,6 +489,8 @@ std::string exportProfileJson()
         { "auto_save", gSet.autoSave.load() },
         { "aim_priority", gSet.aimPriority.load() },
         { "radar_cycle_key", gSet.radarCycleKey.load() },
+        { "max_name_chars", gSet.maxNameChars.load() },
+        { "spectator_alert", gSet.spectatorAlert.load() },
         { "session_clock", gSet.sessionClock.load() },
         { "crosshair_style", gSet.crosshairStyle.load() },
         { "crosshair_size", gSet.crosshairSize.load() },

@@ -488,7 +488,7 @@ static void testOffsetsFeed()
 static void testSelfUpdate()
 {
     using namespace app;
-    CHECK(std::string(versionString()) == "1.33");
+    CHECK(std::string(versionString()) == "1.34");
     // 1.10: Simple / Advanced view defaults to Simple and round-trips through config.
     CHECK(app::gSet.advancedView.load() == false);
     // 1.16: null bullet fallback helper + null_aim_fallback persistence.
@@ -749,7 +749,7 @@ static void testSelfUpdate()
         bool parsed = true;
         try { profile = nlohmann::json::parse(profileText); } catch (...) { parsed = false; }
         CHECK(parsed);
-        CHECK(profile.contains("version") && profile["version"] == "1.33");
+        CHECK(profile.contains("version") && profile["version"] == "1.34");
         CHECK(profile.contains("preset"));
         CHECK(profile.contains("settings") && profile["settings"].is_object());
         CHECK(profile["settings"].contains("aim_fov"));
@@ -1586,6 +1586,21 @@ int main()
         CHECK(radarRangeNext(800.f) == 100.f);   // wraps to the start
         CHECK(radarRangeNext(137.f) == 200.f);   // custom value -> next preset up
         CHECK(radarRangeNext(50.f) == 100.f);
+    }
+
+    // 1.34: name truncation + spectator alert edge.
+    {
+        using namespace nf;
+        CHECK(truncateEspName("Reaper", 0) == "Reaper");   // 0 = full
+        CHECK(truncateEspName("Reaper", 9) == "Reaper");   // under limit
+        CHECK(truncateEspName("Reaper", 4) == "R...");     // clipped + dots
+        CHECK(truncateEspName("abcdef", 3) == "abc");      // tiny limit, no dots
+        CHECK(truncateEspName("", 5) == "");
+        CHECK(spectatorAlertShouldFire(0, 1));
+        CHECK(spectatorAlertShouldFire(-1, 2));            // first read
+        CHECK(!spectatorAlertShouldFire(1, 2));            // growth: no edge
+        CHECK(!spectatorAlertShouldFire(2, 0));            // settle: no edge
+        CHECK(!spectatorAlertShouldFire(0, 0));
     }
 
     std::printf("\n%d checks, %d failures\n", gChecks, gFailures);

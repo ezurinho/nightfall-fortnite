@@ -119,6 +119,9 @@ struct Settings {
     std::atomic<int> aimPriority{ 0 };
     // 1.33: hotkey cycling the radar zoom presets (0 = none).
     std::atomic<int> radarCycleKey{ 0 };
+    // 1.34: ESP name truncation (0 = full) + spectator alert flash.
+    std::atomic<int> maxNameChars{ 0 };
+    std::atomic<bool> spectatorAlert{ true };
     // 1.31: session clock in the footer status bar.
     std::atomic<bool> sessionClock{ true };
     std::atomic<int> crosshairStyle{ 0 };
@@ -145,6 +148,8 @@ std::string offsetsStatusShort();
 extern Settings gSet;
 extern std::atomic<double> gPanicFlashAt; // 1.24: last panic-disable press, for the status flash
 extern std::atomic<unsigned long long> gHitMarkerAtMs; // 1.28: last trigger fire (GetTickCount64 ms)
+extern std::atomic<long long> gSpectatorAlertAtMs; // 1.34: last 0 -> 1+ spectator edge
+extern std::atomic<int> gLastSpectatorCount; // 1.34: previous spectator count for edge detect
 
 // 1.11: NUL-terminated view of the std::atomic<char> name filter.
 inline const char* nameFilterPtr()
