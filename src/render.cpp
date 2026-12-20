@@ -374,7 +374,7 @@ const char* const kUndoFields[] = {
     "panicDisableKey", "fpsCap", "renderScale",
     "crosshairOn", "crosshairStyle", "crosshairSize", "crosshairThickness", "crosshairGap", "crosshairColor",
     "aimSmoothPercent", "soundAlerts", "soundVolume", "hudStrip", "snaplineStyle", "fpsGraph",
-    "hitMarker", "fovPulse", "streamProof", "autoUnbind", "presetCycleKey", "autoSave", "aimPriority", "sessionClock", "maxNameChars", "spectatorAlert", "radarTrails", "skeletonWidthPct", "skeletonColorMode", "boxFillPct", "boxRadiusPx", "fovCircleStyle", "triggerFireMode", "triggerTapMs", "zenHud", "textPill", "crosshairHideMenu", "hitStreak", "knockedTintOn"
+    "hitMarker", "fovPulse", "streamProof", "autoUnbind", "presetCycleKey", "autoSave", "aimPriority", "sessionClock", "maxNameChars", "spectatorAlert", "radarTrails", "skeletonWidthPct", "skeletonColorMode", "boxFillPct", "boxRadiusPx", "fovCircleStyle", "triggerFireMode", "triggerTapMs", "zenHud", "textPill", "crosshairHideMenu", "hitStreak", "knockedTintOn", "radarThreatOn"
 };
 
 std::string snapshotState()
@@ -431,6 +431,7 @@ std::string snapshotState()
     j["crosshairHideMenu"] = gSet.crosshairHideMenu.load(); // 1.42
     j["hitStreak"] = gSet.hitStreak.load(); // 1.43
     j["knockedTintOn"] = gSet.knockedTintOn.load(); // 1.44
+    j["radarThreatOn"] = gSet.radarThreatOn.load(); // 1.46
     j["crosshairOn"] = gSet.crosshairOn.load();
     j["crosshairSize"] = gSet.crosshairSize.load();
     j["crosshairThickness"] = gSet.crosshairThickness.load();
@@ -491,6 +492,7 @@ void applySnapshotState(const std::string& state)
     flag("crosshairHideMenu", gSet.crosshairHideMenu); // 1.42
     flag("hitStreak", gSet.hitStreak); // 1.43
     flag("knockedTintOn", gSet.knockedTintOn); // 1.44
+    flag("radarThreatOn", gSet.radarThreatOn); // 1.46
     flag("onboardingDone", gSet.onboardingDone);
     num("panicDisableKey", gSet.panicDisableKey); // 1.24
     num("fpsCap", gSet.fpsCap); // 1.24
@@ -1034,7 +1036,19 @@ void drawRadar()
 
     ImDrawList* draw = ImGui::GetBackgroundDrawList();
     draw->AddCircleFilled(center, radius, IM_COL32(8, 10, 12, 150), 64);
-    draw->AddCircle(center, radius, IM_COL32(235, 235, 235, 70), 64, 1.5f);
+    // 1.46: threat ring — nearest visible enemy in range reddens the border.
+    bool enemyInRange = false;
+    double threatDist = -1.0;
+    for (const auto& p : st.players) {
+        if (!visiblePlayer(p, myTeam) || !p.hasRoot) continue;
+        if (p.distance >= 0 && (threatDist < 0 || p.distance < threatDist)) {
+            threatDist = p.distance;
+            enemyInRange = true;
+        }
+    }
+    draw->AddCircle(center, radius, static_cast<ImU32>(nf::radarThreatColor(
+        gSet.radarThreatOn.load(), enemyInRange,
+        static_cast<float>(threatDist), range)), 64, 1.5f);
     draw->AddCircle(center, radius * 0.5f, IM_COL32(235, 235, 235, 35), 64, 1.f);
 
     if (gSet.radarCone.load() && st.camera.valid) {
@@ -1521,6 +1535,7 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
                 toggle("xhairmenu", "Hide crosshair in menu", gSet.crosshairHideMenu, "Crosshair vanishes while the settings menu is open"); // 1.42
                 toggle("hitstreak", "Hit streak", gSet.hitStreak, "Chained trigger fires tint the marker gold and show the count"); // 1.43
                 toggle("knocktint", "Knocked tint", gSet.knockedTintOn, "Boxes of knocked players lean orange"); // 1.44
+                toggle("radthreat", "Threat ring", gSet.radarThreatOn, "Radar border reddens as the nearest enemy closes"); // 1.46
                 toggle("distance", "Distance", gSet.distance, "Distance in metres below the box");
                 {
                     int nameMax = gSet.maxNameChars.load();
