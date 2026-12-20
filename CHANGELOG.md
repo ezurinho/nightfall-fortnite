@@ -1,5 +1,17 @@
 # nightfall changelog
 
+## 1.50 — narrow HUD and preview version pill
+
+- Narrow displays (under 480 px, e.g. 390x844) get a compact HUD: the status
+  line shortens to `world ok  p 7  42 m  cam ok  60 fps` at 15 px and every
+  hint has a short form, so nothing clips on the right edge (pure
+  `narrowHud`, `hudNarrowText`, `hudNarrowHint` in `src/hudlayout.hpp`).
+- The bottom hotkey strip drops the bind pairs that do not fit the screen
+  width instead of running off the edge (pure `hudKeyLine`).
+- The preview fixture takes its version from `versionString()` and is marked
+  up to date, so renders never show a stale `update 1.49` pill; the update pill still appears only when a newer release exists.
+- 5047 checks, renders regenerated at 1920x1080, 1440x900 and 390x844.
+
 ## 1.31 — aim priority
 
 - **Priority selector** in Aimbot: Crosshair (default, screen pixels),

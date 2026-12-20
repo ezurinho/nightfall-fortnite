@@ -9,6 +9,7 @@
 #include "undostack.hpp"
 #include "profile_codec.hpp"
 #include "session_clock.hpp"
+#include "hudlayout.hpp" // 1.50: narrow HUD layout
 
 #include <cmath>
 #include <cstdio>
@@ -488,7 +489,7 @@ static void testOffsetsFeed()
 static void testSelfUpdate()
 {
     using namespace app;
-    CHECK(std::string(versionString()) == "1.49");
+    CHECK(std::string(versionString()) == "1.50");
     // 1.10: Simple / Advanced view defaults to Simple and round-trips through config.
     CHECK(app::gSet.advancedView.load() == false);
     // 1.16: null bullet fallback helper + null_aim_fallback persistence.
@@ -749,7 +750,7 @@ static void testSelfUpdate()
         bool parsed = true;
         try { profile = nlohmann::json::parse(profileText); } catch (...) { parsed = false; }
         CHECK(parsed);
-        CHECK(profile.contains("version") && profile["version"] == "1.49");
+        CHECK(profile.contains("version") && profile["version"] == "1.50");
         CHECK(profile.contains("preset"));
         CHECK(profile.contains("settings") && profile["settings"].is_object());
         CHECK(profile["settings"].contains("aim_fov"));
@@ -1767,6 +1768,49 @@ int main()
         CHECK(nf::snaplineWidthClamp(4) == 4);
         CHECK(nf::snaplineWidthClamp(9) == 4);
         CHECK(nf::snaplineWidthClamp(-3) == 1);
+    }
+
+    // 1.50: narrow HUD layout (390 px wide displays).
+    {
+        CHECK(nf::narrowHud(390.f));
+        CHECK(nf::narrowHud(479.9f));
+        CHECK(!nf::narrowHud(480.f));
+        CHECK(!nf::narrowHud(1280.f));
+        CHECK(!nf::narrowHud(1920.f));
+        // Compact status line keeps every field and is shorter than the wide one.
+        const std::string compact = nf::hudNarrowText(true, 7, 42.0, true, 60.f);
+        CHECK(compact == "world ok  p 7  42 m  cam ok  60 fps");
+        const std::string compactNoNearest = nf::hudNarrowText(true, 3, -1.0, true, 60.f);
+        CHECK(compactNoNearest == "world ok  p 3  cam ok  60 fps");
+        CHECK(compactNoNearest.find(" m ") == std::string::npos);
+        const std::string compactNoWorld = nf::hudNarrowText(false, 0, -1.0, false, 0.f);
+        CHECK(compactNoWorld.find("world none") != std::string::npos && compactNoWorld.find("cam none") != std::string::npos);
+        const std::string wide = hudStripText(true, 7, 42.0, true, 60.f, "nightfall 1.25");
+        CHECK(compact.size() < wide.size());
+        // At 390 px the compact line fits at 15 px and the wide line does not.
+        CHECK(nf::hudLineFits(compact.size(), 8.5f, 370.f));
+        CHECK(!nf::hudLineFits(wide.size(), 8.5f, 370.f));
+        // Hint per state.
+        CHECK(std::string(nf::hudNarrowHint(true, true, true, true)).empty());
+        CHECK(std::string(nf::hudNarrowHint(false, false, false, false)).find("launch Fortnite") != std::string::npos);
+        CHECK(std::string(nf::hudNarrowHint(true, false, false, false)).find("list") != std::string::npos);
+        CHECK(std::string(nf::hudNarrowHint(true, true, false, false)).find("lobby") != std::string::npos);
+        CHECK(std::string(nf::hudNarrowHint(true, true, true, false)).find("camera") != std::string::npos);
+        // Hotkey strip: full strip fits inside 51 chars, long binds drop the tail.
+        const std::vector<std::pair<std::string, std::string>> shortBinds = {
+            { "menu", "INS" }, { "panic", "F8" }, { "esp", "F2" }, { "aim", "F4" }, { "aim key", "F6" } };
+        const std::string allKeys = nf::hudKeyLine(shortBinds, 51);
+        CHECK(allKeys == "menu INS  panic F8  esp F2  aim F4  aim key F6");
+        CHECK(allKeys.size() <= 51);
+        std::vector<std::pair<std::string, std::string>> longBinds = {
+            { "menu", "INSERT" }, { "panic", "DELETE" }, { "esp", "INSERT" }, { "aim", "DELETE" }, { "aim key", "MOUSE4" } };
+        const std::string cut = nf::hudKeyLine(longBinds, 51);
+        CHECK(cut.size() <= 51);
+        CHECK(cut == "menu INSERT  panic DELETE  esp INSERT  aim DELETE");
+        CHECK(cut.find("aim key") == std::string::npos);
+        CHECK(nf::hudKeyLine(longBinds, 51).size() < nf::hudKeyLine(longBinds, 200).size());
+        CHECK(nf::hudKeyLine({ { "menu", "INS" } }, 3).empty());   // not even the first pair fits
+        CHECK(nf::hudKeyLine({}, 50).empty());
     }
 
     std::printf("\n%d checks, %d failures\n", gChecks, gFailures);
