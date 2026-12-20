@@ -488,7 +488,7 @@ static void testOffsetsFeed()
 static void testSelfUpdate()
 {
     using namespace app;
-    CHECK(std::string(versionString()) == "1.39");
+    CHECK(std::string(versionString()) == "1.40");
     // 1.10: Simple / Advanced view defaults to Simple and round-trips through config.
     CHECK(app::gSet.advancedView.load() == false);
     // 1.16: null bullet fallback helper + null_aim_fallback persistence.
@@ -749,7 +749,7 @@ static void testSelfUpdate()
         bool parsed = true;
         try { profile = nlohmann::json::parse(profileText); } catch (...) { parsed = false; }
         CHECK(parsed);
-        CHECK(profile.contains("version") && profile["version"] == "1.39");
+        CHECK(profile.contains("version") && profile["version"] == "1.40");
         CHECK(profile.contains("preset"));
         CHECK(profile.contains("settings") && profile["settings"].is_object());
         CHECK(profile["settings"].contains("aim_fov"));
@@ -1662,6 +1662,18 @@ int main()
         CHECK(triggerShouldFire(1, true, false));
         CHECK(!triggerShouldFire(1, true, true));
         CHECK(!triggerShouldFire(1, false, false));
+    }
+
+    // 1.40: zen gate + gap bounce.
+    {
+        using namespace nf;
+        CHECK(hudSectionVisible(true, true));
+        CHECK(!hudSectionVisible(true, false));
+        CHECK(hudSectionVisible(false, false));
+        CHECK(crosshairGapBounce(8, 1000, 1000) == 12.f);   // fresh click
+        CHECK(crosshairGapBounce(8, 1150, 1000) == 10.f);   // half decay
+        CHECK(crosshairGapBounce(8, 1300, 1000) == 8.f);    // settled
+        CHECK(crosshairGapBounce(8, 1000, 0) == 8.f);       // no clicks yet
     }
 
     std::printf("\n%d checks, %d failures\n", gChecks, gFailures);

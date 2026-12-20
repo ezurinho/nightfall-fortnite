@@ -304,9 +304,12 @@ void drawCrosshairOverlayImpl()
     if (!gSet.crosshairOn.load() || gPanic.load()) return;
     const int style = gSet.crosshairStyle.load();
     const ImVec2 center(ImGui::GetIO().DisplaySize.x * 0.5f, ImGui::GetIO().DisplaySize.y * 0.5f);
+    // 1.40: the gap breathes open up to 4 px for 300 ms after each click.
+    const int gap = static_cast<int>(nf::crosshairGapBounce(gSet.crosshairGap.load(),
+        static_cast<long long>(GetTickCount64()), gLastClickMs.load()));
     crosshairPreview(ImGui::GetBackgroundDrawList(), center, style,
         gSet.crosshairSize.load(), gSet.crosshairThickness.load(),
-        gSet.crosshairGap.load(), gSet.crosshairColor.load());
+        gap, gSet.crosshairColor.load());
 }
 
 // 1.25: dismissible HUD stats strip at the top-centre. Same text builder as
@@ -369,7 +372,7 @@ const char* const kUndoFields[] = {
     "panicDisableKey", "fpsCap", "renderScale",
     "crosshairOn", "crosshairStyle", "crosshairSize", "crosshairThickness", "crosshairGap", "crosshairColor",
     "aimSmoothPercent", "soundAlerts", "soundVolume", "hudStrip", "snaplineStyle", "fpsGraph",
-    "hitMarker", "fovPulse", "streamProof", "autoUnbind", "presetCycleKey", "autoSave", "aimPriority", "sessionClock", "maxNameChars", "spectatorAlert", "radarTrails", "skeletonWidthPct", "skeletonColorMode", "boxFillPct", "boxRadiusPx", "fovCircleStyle", "triggerFireMode", "triggerTapMs"
+    "hitMarker", "fovPulse", "streamProof", "autoUnbind", "presetCycleKey", "autoSave", "aimPriority", "sessionClock", "maxNameChars", "spectatorAlert", "radarTrails", "skeletonWidthPct", "skeletonColorMode", "boxFillPct", "boxRadiusPx", "fovCircleStyle", "triggerFireMode", "triggerTapMs", "zenHud"
 };
 
 std::string snapshotState()
@@ -421,6 +424,7 @@ std::string snapshotState()
     j["boxFillPct"] = gSet.boxFillPct.load(); j["boxRadiusPx"] = gSet.boxRadiusPx.load(); // 1.37/1.38
     j["fovCircleStyle"] = gSet.fovCircleStyle.load(); // 1.38
     j["triggerFireMode"] = gSet.triggerFireMode.load(); j["triggerTapMs"] = gSet.triggerTapMs.load(); // 1.39
+    j["zenHud"] = gSet.zenHud.load(); // 1.40
     j["crosshairOn"] = gSet.crosshairOn.load();
     j["crosshairSize"] = gSet.crosshairSize.load();
     j["crosshairThickness"] = gSet.crosshairThickness.load();
@@ -476,6 +480,7 @@ void applySnapshotState(const std::string& state)
     num("boxFillPct", gSet.boxFillPct); num("boxRadiusPx", gSet.boxRadiusPx); // 1.37/1.38
     num("fovCircleStyle", gSet.fovCircleStyle); // 1.38
     num("triggerFireMode", gSet.triggerFireMode); num("triggerTapMs", gSet.triggerTapMs); // 1.39
+    flag("zenHud", gSet.zenHud); // 1.40
     flag("onboardingDone", gSet.onboardingDone);
     num("panicDisableKey", gSet.panicDisableKey); // 1.24
     num("fpsCap", gSet.fpsCap); // 1.24
@@ -513,6 +518,11 @@ void drawHudStrip(const State& state) { drawHudStripImpl(state); }
 void drawHud(const State& state)
 {
     if (!gSet.hud.load() || gPanic.load()) return;
+
+    // 1.40: zen mode drops the chrome (sparkline, chips, radar); the crosshair
+    // overlay and hit marker keep drawing.
+    const bool zen = gSet.zenHud.load();
+    if (zen) return;
 
     // 1.27: FPS sparkline — one sample per frame, rendered as bars at the
     // top-left. Pure logic (FpsSparkline) is unit tested; this only feeds it.
@@ -1626,6 +1636,7 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
                 int hitbox = gSet.aimHitbox.load();
                 if (hitbox < 0 || hitbox > 2) hitbox = 0;
                 if (widgets::comboRow("hitbox", "Hitbox", &hitbox, kHitboxes, 3)) gSet.aimHitbox = hitbox;
+                toggle("zenhud", "Zen HUD", gSet.zenHud, "Crosshair and hit marker only - all HUD chrome hidden"); // 1.40
                 static const char* kFireModes[] = { "Hold", "Tap (one shot)" };
                 int fireMode = gSet.triggerFireMode.load();
                 if (fireMode < 0 || fireMode > 1) fireMode = 0;

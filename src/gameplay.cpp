@@ -64,6 +64,7 @@ bool gameForeground()
 
 void sendLeftButton(bool down)
 {
+    if (down) gLastClickMs = static_cast<long long>(GetTickCount64()); // 1.40: gap bounce
     INPUT input{};
     input.type = INPUT_MOUSE;
     input.mi.dwFlags = down ? MOUSEEVENTF_LEFTDOWN : MOUSEEVENTF_LEFTUP;

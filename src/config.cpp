@@ -29,6 +29,7 @@ std::mutex gConfigFileMtx;
 std::atomic<double> gPanicFlashAt{ -100.0 }; // 1.24: panic-disable status flash timestamp
 std::atomic<unsigned long long> gHitMarkerAtMs{ 0 }; // 1.28: last trigger fire (GetTickCount64 ms)
 std::atomic<long long> gSpectatorAlertAtMs{ 0 }; // 1.34: last 0 -> 1+ spectator edge
+std::atomic<long long> gLastClickMs{ 0 }; // 1.40: last sent left click (gap bounce)
 std::atomic<int> gLastSpectatorCount{ -1 }; // 1.34: previous spectator count for edge detect
 
 namespace {
@@ -220,6 +221,8 @@ void loadSettings(const nlohmann::json& j)
     // 1.39: trigger fire mode + tap cadence.
     gSet.triggerFireMode = clampInt(jsonInt(s, "trigger_fire_mode", gSet.triggerFireMode.load()), 0, 1);
     gSet.triggerTapMs = clampInt(jsonInt(s, "trigger_tap_ms", gSet.triggerTapMs.load()), 50, 2000);
+    // 1.40: zen HUD.
+    gSet.zenHud = jsonBool(s, "zen_hud", gSet.zenHud.load());
     gSet.sessionClock = jsonBool(s, "session_clock", gSet.sessionClock.load());
     gSet.crosshairStyle = clampInt(jsonInt(s, "crosshair_style", gSet.crosshairStyle.load()), 0, 3);
     gSet.crosshairSize = clampFloat(jsonFloat(s, "crosshair_size", gSet.crosshairSize.load()), 2.f, 60.f);
@@ -307,7 +310,8 @@ void resetSettingsDefaults()
     gSet.skeletonWidthPct = 100; gSet.skeletonColorMode = 0;
     gSet.boxFillPct = 30;
     gSet.boxRadiusPx = 0; gSet.fovCircleStyle = 0;
-    gSet.triggerFireMode = 0; gSet.triggerTapMs = 250; gSet.crosshairSize = 7.f; gSet.crosshairThickness = 2.f;
+    gSet.triggerFireMode = 0; gSet.triggerTapMs = 250;
+    gSet.zenHud = false; gSet.crosshairSize = 7.f; gSet.crosshairThickness = 2.f;
     gSet.crosshairGap = 3.f; gSet.crosshairColor = 0;
     gSet.aimSmoothPercent = 0;
     gSet.soundAlerts = false; gSet.soundVolume = 70;
@@ -401,6 +405,7 @@ bool saveSettings(const std::string& path)
         { "fov_circle_style", gSet.fovCircleStyle.load() },
         { "trigger_fire_mode", gSet.triggerFireMode.load() },
         { "trigger_tap_ms", gSet.triggerTapMs.load() },
+        { "zen_hud", gSet.zenHud.load() },
         { "session_clock", gSet.sessionClock.load() },
         { "crosshair_style", gSet.crosshairStyle.load() },
         { "crosshair_size", gSet.crosshairSize.load() },
@@ -525,6 +530,7 @@ std::string exportProfileJson()
         { "fov_circle_style", gSet.fovCircleStyle.load() },
         { "trigger_fire_mode", gSet.triggerFireMode.load() },
         { "trigger_tap_ms", gSet.triggerTapMs.load() },
+        { "zen_hud", gSet.zenHud.load() },
         { "session_clock", gSet.sessionClock.load() },
         { "crosshair_style", gSet.crosshairStyle.load() },
         { "crosshair_size", gSet.crosshairSize.load() },
