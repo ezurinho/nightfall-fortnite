@@ -369,7 +369,7 @@ const char* const kUndoFields[] = {
     "panicDisableKey", "fpsCap", "renderScale",
     "crosshairOn", "crosshairStyle", "crosshairSize", "crosshairThickness", "crosshairGap", "crosshairColor",
     "aimSmoothPercent", "soundAlerts", "soundVolume", "hudStrip", "snaplineStyle", "fpsGraph",
-    "hitMarker", "fovPulse", "streamProof", "autoUnbind", "presetCycleKey", "autoSave", "aimPriority", "sessionClock", "maxNameChars", "spectatorAlert", "radarTrails", "skeletonWidthPct", "skeletonColorMode", "boxFillPct"
+    "hitMarker", "fovPulse", "streamProof", "autoUnbind", "presetCycleKey", "autoSave", "aimPriority", "sessionClock", "maxNameChars", "spectatorAlert", "radarTrails", "skeletonWidthPct", "skeletonColorMode", "boxFillPct", "boxRadiusPx", "fovCircleStyle"
 };
 
 std::string snapshotState()
@@ -418,7 +418,8 @@ std::string snapshotState()
     j["maxNameChars"] = gSet.maxNameChars.load(); j["spectatorAlert"] = gSet.spectatorAlert.load(); // 1.34
     j["radarTrails"] = gSet.radarTrails.load(); // 1.35
     j["skeletonWidthPct"] = gSet.skeletonWidthPct.load(); j["skeletonColorMode"] = gSet.skeletonColorMode.load(); // 1.36
-    j["boxFillPct"] = gSet.boxFillPct.load(); // 1.37
+    j["boxFillPct"] = gSet.boxFillPct.load(); j["boxRadiusPx"] = gSet.boxRadiusPx.load(); // 1.37/1.38
+    j["fovCircleStyle"] = gSet.fovCircleStyle.load(); // 1.38
     j["crosshairOn"] = gSet.crosshairOn.load();
     j["crosshairSize"] = gSet.crosshairSize.load();
     j["crosshairThickness"] = gSet.crosshairThickness.load();
@@ -471,7 +472,8 @@ void applySnapshotState(const std::string& state)
     num("maxNameChars", gSet.maxNameChars); flag("spectatorAlert", gSet.spectatorAlert); // 1.34
     flag("radarTrails", gSet.radarTrails); // 1.35
     num("skeletonWidthPct", gSet.skeletonWidthPct); num("skeletonColorMode", gSet.skeletonColorMode); // 1.36
-    num("boxFillPct", gSet.boxFillPct); // 1.37
+    num("boxFillPct", gSet.boxFillPct); num("boxRadiusPx", gSet.boxRadiusPx); // 1.37/1.38
+    num("fovCircleStyle", gSet.fovCircleStyle); // 1.38
     flag("onboardingDone", gSet.onboardingDone);
     num("panicDisableKey", gSet.panicDisableKey); // 1.24
     num("fpsCap", gSet.fpsCap); // 1.24
@@ -691,7 +693,20 @@ void drawEsp()
         // 1.28: the ring breathes while a target is locked (fovPulse toggle).
         const float pulse = gSet.fovPulse.load()
             ? nf::fovPulseScale(ImGui::GetTime(), target != 0) : 1.f;
-        draw->AddCircle(ImVec2(cx, cy), gSet.aimFov.load() * pulse, IM_COL32(255, 200, 60, 55), 64, 1.4f);
+        if (gSet.fovCircleStyle.load() == 1) {
+            // 1.38: dashed ring — every other arc segment drawn.
+            const float radius = gSet.aimFov.load() * pulse;
+            const int segs = nf::fovDashSegments(radius);
+            const float dash = 6.2831853f / static_cast<float>(segs);
+            for (int s = 0; s < segs; s += 2) {
+                const float a0 = static_cast<float>(s) * dash - 1.5707963f; // start at 12 o'clock
+                const float a1 = a0 + dash;
+                draw->PathArcTo(ImVec2(cx, cy), radius, a0, a1, 6);
+                draw->PathStroke(IM_COL32(255, 200, 60, 55), 0, 1.4f);
+            }
+        } else {
+            draw->AddCircle(ImVec2(cx, cy), gSet.aimFov.load() * pulse, IM_COL32(255, 200, 60, 55), 64, 1.4f);
+        }
         draw->AddCircleFilled(ImVec2(cx, cy), 2.f, IM_COL32(255, 200, 60, 180));
     }
 
@@ -827,7 +842,9 @@ void drawEsp()
             const ImU32 fill = locked ? IM_COL32(255, 205, 70, fillA) : ((color & 0x00FFFFFFu) | (static_cast<unsigned>(fillA) << 24));
             if (style == 2) draw->AddRectFilled(ImVec2(left, top), ImVec2(left + boxWidth, bottom), fill, 0.f);
             if (style == 0 || style == 2) {
-                draw->AddRect(ImVec2(left, top), ImVec2(left + boxWidth, bottom), color, 0.f, 0,
+                const float cornerR = nf::boxCornerRadius(static_cast<float>(gSet.boxRadiusPx.load()),
+                    boxWidth, bottom - top); // 1.38
+                draw->AddRect(ImVec2(left, top), ImVec2(left + boxWidth, bottom), color, cornerR, 0,
                     locked ? 2.4f : 1.6f);
             } else {
                 // Corners: four L-shaped brackets.
@@ -1479,6 +1496,10 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
                     if (widgets::sliderIntRow("boxfill", "Box fill", &fillPct, 0, 100, "%d %%",
                             "Box fill opacity (0 = outline only)"))
                         gSet.boxFillPct = fillPct; // 1.37
+                    int radiusPx = gSet.boxRadiusPx.load();
+                    if (widgets::sliderIntRow("boxradius", "Corner radius", &radiusPx, 0, 16, "%d px",
+                            "Rounded box corners (0 = square)"))
+                        gSet.boxRadiusPx = radiusPx; // 1.38
                     int skelPct = gSet.skeletonWidthPct.load();
                     if (widgets::sliderIntRow("skelw", "Skeleton width", &skelPct, 50, 300, "%d %%",
                             "Bone line thickness (100 = the classic 1.3 px)"))
@@ -1603,6 +1624,12 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
                 int hitbox = gSet.aimHitbox.load();
                 if (hitbox < 0 || hitbox > 2) hitbox = 0;
                 if (widgets::comboRow("hitbox", "Hitbox", &hitbox, kHitboxes, 3)) gSet.aimHitbox = hitbox;
+                static const char* kFovStyles[] = { "Solid", "Dashed" };
+                int fovStyle = gSet.fovCircleStyle.load();
+                if (fovStyle < 0 || fovStyle > 1) fovStyle = 0;
+                if (widgets::comboRow("fovstyle", "FOV circle style", &fovStyle, kFovStyles, 2,
+                        "Ring style"))
+                    gSet.fovCircleStyle = fovStyle; // 1.38
                 static const char* kPriorities[] = { "Crosshair", "Physical", "Visible first" };
                 int prio = gSet.aimPriority.load();
                 if (prio < 0 || prio > 2) prio = 0;

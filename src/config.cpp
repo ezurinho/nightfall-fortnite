@@ -214,6 +214,9 @@ void loadSettings(const nlohmann::json& j)
     gSet.skeletonColorMode = clampInt(jsonInt(s, "skeleton_color_mode", gSet.skeletonColorMode.load()), 0, 2);
     // 1.37: box fill opacity.
     gSet.boxFillPct = clampInt(jsonInt(s, "box_fill_pct", gSet.boxFillPct.load()), 0, 100);
+    // 1.38: box corner radius + FOV circle style.
+    gSet.boxRadiusPx = clampInt(jsonInt(s, "box_radius_px", gSet.boxRadiusPx.load()), 0, 16);
+    gSet.fovCircleStyle = clampInt(jsonInt(s, "fov_circle_style", gSet.fovCircleStyle.load()), 0, 1);
     gSet.sessionClock = jsonBool(s, "session_clock", gSet.sessionClock.load());
     gSet.crosshairStyle = clampInt(jsonInt(s, "crosshair_style", gSet.crosshairStyle.load()), 0, 3);
     gSet.crosshairSize = clampFloat(jsonFloat(s, "crosshair_size", gSet.crosshairSize.load()), 2.f, 60.f);
@@ -299,7 +302,8 @@ void resetSettingsDefaults()
     gSet.maxNameChars = 0; gSet.spectatorAlert = true;
     gSet.radarTrails = true;
     gSet.skeletonWidthPct = 100; gSet.skeletonColorMode = 0;
-    gSet.boxFillPct = 30; gSet.crosshairSize = 7.f; gSet.crosshairThickness = 2.f;
+    gSet.boxFillPct = 30;
+    gSet.boxRadiusPx = 0; gSet.fovCircleStyle = 0; gSet.crosshairSize = 7.f; gSet.crosshairThickness = 2.f;
     gSet.crosshairGap = 3.f; gSet.crosshairColor = 0;
     gSet.aimSmoothPercent = 0;
     gSet.soundAlerts = false; gSet.soundVolume = 70;
@@ -389,6 +393,8 @@ bool saveSettings(const std::string& path)
         { "skeleton_width_pct", gSet.skeletonWidthPct.load() },
         { "skeleton_color_mode", gSet.skeletonColorMode.load() },
         { "box_fill_pct", gSet.boxFillPct.load() },
+        { "box_radius_px", gSet.boxRadiusPx.load() },
+        { "fov_circle_style", gSet.fovCircleStyle.load() },
         { "session_clock", gSet.sessionClock.load() },
         { "crosshair_style", gSet.crosshairStyle.load() },
         { "crosshair_size", gSet.crosshairSize.load() },
@@ -509,6 +515,8 @@ std::string exportProfileJson()
         { "skeleton_width_pct", gSet.skeletonWidthPct.load() },
         { "skeleton_color_mode", gSet.skeletonColorMode.load() },
         { "box_fill_pct", gSet.boxFillPct.load() },
+        { "box_radius_px", gSet.boxRadiusPx.load() },
+        { "fov_circle_style", gSet.fovCircleStyle.load() },
         { "session_clock", gSet.sessionClock.load() },
         { "crosshair_style", gSet.crosshairStyle.load() },
         { "crosshair_size", gSet.crosshairSize.load() },

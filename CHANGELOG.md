@@ -8,6 +8,14 @@
   never widens it. Pure `aimPriorityScore` / `aimPriorityNext`.
 - 4912 checks, renders regenerated.
 
+## 1.38 — rounded boxes, dashed FOV ring
+
+- **Corner radius slider** (0-16 px, clamped to 40 % of the short side) for
+  the box outline styles.
+- **FOV circle style**: solid ring or dashed (segment count scales with the
+  radius, pure `fovDashSegments`).
+- 4964 checks, renders regenerated.
+
 ## 1.37 — box fill opacity
 
 - **Box fill slider** (0 = outline only, 100 = the classic solid fill) for the

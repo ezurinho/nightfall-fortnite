@@ -130,6 +130,10 @@ struct Settings {
     std::atomic<int> skeletonColorMode{ 0 };
     // 1.37: box fill opacity percent (0 = outline only, 100 = solid).
     std::atomic<int> boxFillPct{ 30 };
+    // 1.38: box corner radius px (0 = square) + FOV circle style (0 solid,
+    // 1 dashed).
+    std::atomic<int> boxRadiusPx{ 0 };
+    std::atomic<int> fovCircleStyle{ 0 };
     // 1.31: session clock in the footer status bar.
     std::atomic<bool> sessionClock{ true };
     std::atomic<int> crosshairStyle{ 0 };
