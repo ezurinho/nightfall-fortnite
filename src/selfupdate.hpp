@@ -29,6 +29,14 @@ bool isNewerVersion(const std::string& candidate, const std::string& current);
 bool parseLatestRelease(const std::string& json, UpdateInfo& info);
 std::string checksumFor(const std::string& sumsText, const std::string& assetName);
 
+// 1.23: periodic check. The overlay loop calls this each frame; it spawns a
+// background lookup at launch, every 10 minutes, and on focus regained (at
+// most one per minute). Never blocks. Returns true when a lookup was started.
+bool pollUpdateCheck(bool focusRegained, long long nowSeconds);
+// 1.23: test/preview hook: publish a finished lookup without the network.
+void setUpdateInfoForTest(const UpdateInfo& info);
+// 1.23: start the freshly swapped exe again (same command line).
+bool relaunchSelf(std::string& error);
 UpdateInfo checkForUpdate();
 bool applyUpdate(const UpdateInfo& info, std::string& message);
 // 1.12: dry run of the update path: check + download + SHA256 verify, writes nothing.

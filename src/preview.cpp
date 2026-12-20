@@ -399,6 +399,134 @@ int main(int argc, char** argv)
         app::gMenuPageOverride = -1;
     }
 
+    // 1.23: real canvas sizes (NF_PREVIEW_SIZES=1): 1920x1080 and 1440x900
+    // menu frames with the update pill on, and a 390x844 portrait HUD frame.
+    if (std::getenv("NF_PREVIEW_SIZES")) {
+        app::UpdateInfo ui;
+        ui.current = app::versionString();
+        ui.latest = "1.23";
+        ui.tag = "v1.23";
+        ui.exeUrl = "https://example.test/nightfall.exe";
+        ui.checked = true;
+        ui.available = true;
+        ui.notes = "Auto-update checks every 10 minutes and on focus\nUpdate pill in the header only when newer\nFull auto attach loop";
+        app::setUpdateInfoForTest(ui);
+        app::gSet.onboardingDone = true;
+        app::gSet.advancedView = false;
+        auto renderMenu = [&](const std::string& tag, int cw, int ch, int page, float wx, float wy) {
+            D3D11_TEXTURE2D_DESC d = desc;
+            d.Width = static_cast<UINT>(cw);
+            d.Height = static_cast<UINT>(ch);
+            d.Usage = D3D11_USAGE_DEFAULT;
+            d.BindFlags = D3D11_BIND_RENDER_TARGET;
+            d.CPUAccessFlags = 0;
+            ID3D11Texture2D* t2 = nullptr;
+            ID3D11RenderTargetView* r2 = nullptr;
+            if (FAILED(device->CreateTexture2D(&d, nullptr, &t2)) || FAILED(device->CreateRenderTargetView(t2, nullptr, &r2))) {
+                std::printf("[preview] %s target failed\n", tag.c_str());
+                if (t2) t2->Release();
+                return;
+            }
+            d.Usage = D3D11_USAGE_STAGING;
+            d.BindFlags = 0;
+            d.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+            ID3D11Texture2D* s2 = nullptr;
+            if (FAILED(device->CreateTexture2D(&d, nullptr, &s2))) {
+                r2->Release(); t2->Release();
+                return;
+            }
+            for (int frame = 0; frame < 4; ++frame) {
+                app::gMenuPageOverride = page;
+                ImGui_ImplDX11_NewFrame();
+                ImGuiIO& io = ImGui::GetIO();
+                io.DisplaySize = ImVec2(static_cast<float>(cw), static_cast<float>(ch));
+                io.DeltaTime = 1.f / 60.f;
+                io.MousePos = ImVec2(-FLT_MAX, -FLT_MAX);
+                ImGui::NewFrame();
+                ImGui::SetNextWindowPos(ImVec2(wx, wy), ImGuiCond_Always);
+                ImGui::SetNextWindowSize(ImVec2(780.f, 680.f), ImGuiCond_Always);
+                bool quit = false;
+                app::drawMenu(game, "offsets.json", true, quit);
+                ImGui::Render();
+                context->OMSetRenderTargets(1, &r2, nullptr);
+                const float clear[4] = { 0.062f, 0.068f, 0.078f, 1.f };
+                context->ClearRenderTargetView(r2, clear);
+                D3D11_VIEWPORT vp{};
+                vp.Width = static_cast<float>(cw);
+                vp.Height = static_cast<float>(ch);
+                vp.MaxDepth = 1.f;
+                context->RSSetViewports(1, &vp);
+                ImGui_ImplDX11_RenderDrawData(ImGui::GetDrawData());
+            }
+            context->CopyResource(s2, t2);
+            D3D11_MAPPED_SUBRESOURCE mapped{};
+            std::vector<uint8_t> px(static_cast<size_t>(cw) * ch * 4u);
+            if (SUCCEEDED(context->Map(s2, 0, D3D11_MAP_READ, 0, &mapped))) {
+                const size_t rowBytes = static_cast<size_t>(cw) * 4u;
+                for (int y = 0; y < ch; ++y) {
+                    std::memcpy(px.data() + static_cast<size_t>(y) * rowBytes,
+                        static_cast<const uint8_t*>(mapped.pData) + static_cast<size_t>(y) * mapped.RowPitch, rowBytes);
+                }
+                context->Unmap(s2, 0);
+            }
+            const std::string path = prefix + "-" + tag + ".bmp";
+            std::printf("[preview] %s %s\n", path.c_str(), writeBmp(path, px, cw, ch) ? "ok" : "failed");
+            s2->Release(); r2->Release(); t2->Release();
+            app::gMenuPageOverride = -1;
+        };
+        renderMenu("1920x1080", 1920, 1080, 3, 570.f, 180.f);
+        renderMenu("1440x900", 1440, 900, 3, 330.f, 100.f);
+        renderMenu("visuals-1920x1080", 1920, 1080, 0, 570.f, 180.f);
+
+        // 390x844 portrait: the HUD overlay (menu is desktop-sized).
+        {
+            const int cw = 390, ch = 844;
+            D3D11_TEXTURE2D_DESC d = desc;
+            d.Width = cw; d.Height = ch; d.Usage = D3D11_USAGE_DEFAULT; d.BindFlags = D3D11_BIND_RENDER_TARGET; d.CPUAccessFlags = 0;
+            ID3D11Texture2D* t2 = nullptr; ID3D11RenderTargetView* r2 = nullptr;
+            if (SUCCEEDED(device->CreateTexture2D(&d, nullptr, &t2)) && SUCCEEDED(device->CreateRenderTargetView(t2, nullptr, &r2))) {
+                d.Usage = D3D11_USAGE_STAGING; d.BindFlags = 0; d.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+                D3D11_TEXTURE2D_DESC ds = desc; ds.Width = cw; ds.Height = ch;
+                ID3D11Texture2D* s2 = nullptr;
+                if (SUCCEEDED(device->CreateTexture2D(&ds, nullptr, &s2))) {
+                    for (int frame = 0; frame < 4; ++frame) {
+                        ImGui_ImplDX11_NewFrame();
+                        ImGuiIO& io = ImGui::GetIO();
+                        io.DisplaySize = ImVec2(static_cast<float>(cw), static_cast<float>(ch));
+                        io.DeltaTime = 1.f / 60.f;
+                        io.MousePos = ImVec2(-FLT_MAX, -FLT_MAX);
+                        ImGui::NewFrame();
+                        ImGui::SetNextWindowPos(ImVec2(0.f, 0.f), ImGuiCond_Always);
+                        ImGui::SetNextWindowSize(ImVec2(static_cast<float>(cw), static_cast<float>(ch)), ImGuiCond_Always);
+                        app::drawHud(app::gSnapshot.state);
+                        ImGui::Render();
+                        context->OMSetRenderTargets(1, &r2, nullptr);
+                        const float clear[4] = { 0.062f, 0.068f, 0.078f, 1.f };
+                        context->ClearRenderTargetView(r2, clear);
+                        D3D11_VIEWPORT vp{}; vp.Width = static_cast<float>(cw); vp.Height = static_cast<float>(ch); vp.MaxDepth = 1.f;
+                        context->RSSetViewports(1, &vp);
+                        ImGui_ImplDX11_RenderDrawData(ImGui::GetDrawData());
+                    }
+                    context->CopyResource(s2, t2);
+                    D3D11_MAPPED_SUBRESOURCE mapped{};
+                    std::vector<uint8_t> px(static_cast<size_t>(cw) * ch * 4u);
+                    if (SUCCEEDED(context->Map(s2, 0, D3D11_MAP_READ, 0, &mapped))) {
+                        const size_t rowBytes = static_cast<size_t>(cw) * 4u;
+                        for (int y = 0; y < ch; ++y)
+                            std::memcpy(px.data() + static_cast<size_t>(y) * rowBytes,
+                                static_cast<const uint8_t*>(mapped.pData) + static_cast<size_t>(y) * mapped.RowPitch, rowBytes);
+                        context->Unmap(s2, 0);
+                    }
+                    const std::string path = prefix + "-390x844.bmp";
+                    std::printf("[preview] %s %s\n", path.c_str(), writeBmp(path, px, cw, ch) ? "ok" : "failed");
+                    s2->Release();
+                }
+                if (r2) r2->Release();
+                if (t2) t2->Release();
+            }
+        }
+    }
+
     ImGui_ImplDX11_Shutdown();
     ImGui::DestroyContext();
     if (staging) staging->Release();

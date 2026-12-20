@@ -1,6 +1,7 @@
 #include "app.hpp"
 #include "espmodel.hpp"
 #include "selfupdate.hpp"
+#include "update_schedule.hpp"
 #include "theme.hpp"
 #include "undostack.hpp"
 #include "widgets.hpp"
@@ -918,8 +919,18 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
         chipX -= 8.f;
     };
     placeChip(fpsText, theme::mutedText, false);
+    // 1.23: update pill only when a newer release with a nightfall.exe asset is
+    // published. It shows the latest tag; the Config page carries the action.
+    {
+        const app::UpdateCheckView up = app::updateCheckView();
+        if (up.available) {
+            const std::string pill = "update " + up.latest;
+            placeChip(pill.c_str(), theme::accentBright(), true);
+        }
+    }
     placeChip(offShort.c_str(), offColor, true);
     placeChip(matchLabel.c_str(), matchColor, true);
+    if (gSet.autoPlay.load()) placeChip("auto", theme::accentBright(), true);
     if (gSet.spectators.load()) {
         int spectatorCount = -1;
         {
@@ -1302,6 +1313,8 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
                     if (widgets::comboRow("themeid", "Theme", &themeIdx, kThemes, 4)) gSet.themeId = themeIdx;
                 }
                 toggle("rgbaccent", "RGB accent cycle", gSet.rgbAccent, "Cycle the accent hue through the menu in real time");
+                toggle("autoplay", "Full auto", gSet.autoPlay,
+                    "Attach alone (also after the game restarts) and keep aimbot, triggerbot and ESP on");
                 toggle("zerodecrypt", "Zero-decrypt names", gSet.zeroDecrypt,
                     "Draw a neutral 'player #N' label when a name is unresolved (no decrypt in render)");
                 toggle("nullfallback", "Null bullet fallback", gSet.nullAimFallback,
@@ -1342,6 +1355,8 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
                     if (widgets::comboRow("themeid", "Theme", &themeIdx, kThemes, 4)) gSet.themeId = themeIdx;
                 }
                 toggle("rgbaccent", "RGB accent cycle", gSet.rgbAccent, "Cycle the accent hue through the menu in real time");
+                toggle("autoplay", "Full auto", gSet.autoPlay,
+                    "Attach alone (also after the game restarts) and keep aimbot, triggerbot and ESP on");
                 toggle("zerodecrypt", "Zero-decrypt names", gSet.zeroDecrypt,
                     "Draw a neutral 'player #N' label when a name is unresolved (no decrypt in render)");
                 toggle("nullfallback", "Null bullet fallback", gSet.nullAimFallback,
@@ -1384,8 +1399,8 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
                 if (!up.changelog.empty()) noteLine(up.changelog.c_str());
                 if (widgets::actionButton("Update now", true, 150.f, 32.f)) {
                     const std::string msg = app::applyAvailableUpdate();
-                    setStatus(msg.find("updated") != std::string::npos || msg.find("up to date") != std::string::npos
-                        ? msg + " - restart nightfall" : msg);
+                    setStatus(msg);
+                    if (msg.find("restarted nightfall") != std::string::npos) app::gStop = true;
                 }
             } else if (!up.error.empty()) {
                 noteLine("Update check failed (offline?)");
@@ -1440,7 +1455,7 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
             }
             {
                 const app::UpdateCheckView up = app::updateCheckView();
-                widgets::Card updates("updates", "Updates", "GitHub release feed (auto-check once at launch)");
+                widgets::Card updates("updates", "Updates", "GitHub release feed (check at launch, every 10 min and on focus)");
                 if (!up.checked) {
                     infoRow("Status", "checking...");
                 } else if (up.available) {
@@ -1449,8 +1464,8 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
                     if (!up.changelog.empty()) noteLine(up.changelog.c_str());
                     if (widgets::actionButton("Update now", true, 150.f, 32.f)) {
                         const std::string msg = app::applyAvailableUpdate();
-                        setStatus(msg.find("updated") != std::string::npos || msg.find("up to date") != std::string::npos
-                            ? msg + " - restart nightfall" : msg);
+                        setStatus(msg);
+                        if (msg.find("restarted nightfall") != std::string::npos) app::gStop = true;
                     }
                 } else if (!up.error.empty()) {
                     infoRow("Status", "check failed");

@@ -1,6 +1,7 @@
 #include "app.hpp"
 #include "overlay.hpp"
 #include "selfupdate.hpp"
+#include "update_schedule.hpp"
 
 #include <imgui.h>
 #include <nlohmann/json.hpp>
@@ -22,6 +23,7 @@ struct Flags {
     bool update = false;
     bool version = false;
     bool openMenu = false;
+    bool autoMode = false; // 1.23: --auto forces full auto for this run
     bool capturable = false;
     bool solid = false;
     bool noConsole = false;
@@ -43,6 +45,7 @@ bool parseFlags(int argc, char** argv, Flags& flags)
         else if (std::strcmp(argv[i], "--update") == 0) flags.update = true;
         else if (std::strcmp(argv[i], "--version") == 0) flags.version = true;
         else if (std::strcmp(argv[i], "--menu") == 0) flags.openMenu = true;
+        else if (std::strcmp(argv[i], "--auto") == 0) flags.autoMode = true;
         else if (std::strcmp(argv[i], "--capturable") == 0) flags.capturable = true;
         else if (std::strcmp(argv[i], "--solid") == 0) flags.solid = true;
         else if (std::strcmp(argv[i], "--no-console") == 0) flags.noConsole = true;
@@ -95,7 +98,7 @@ int runOverlay(wraith::Process& process, nf::Game& game, const std::string& conf
         static_cast<unsigned long>(process.pid()));
 
     std::thread worker(app::cheatLoop, std::ref(game));
-    app::startUpdateCheck(); // 1.13: one background lookup, result shown on the Info page
+    app::startUpdateCheck(); // 1.13/1.23: lookup at launch, then every 10 min and on focus
     // 1.7: background offsets freshness check. Only writes when Fortnite
     // patched since the last public dump; never blocks the overlay.
     std::thread offsetsWorker;
@@ -110,8 +113,29 @@ int runOverlay(wraith::Process& process, nf::Game& game, const std::string& conf
     bool aimToggleWasDown = false;
     overlay.setInteractive(menuOpen);
 
+    HWND lastForeground = GetForegroundWindow();
     while (!quit && !app::gStop.load() && overlay.running()) {
         if (!overlay.beginFrame()) break;
+
+        // 1.23: full auto keeps the core features on for the whole session, and
+        // a game relaunch restores them without a click.
+        {
+            const nf::AutoPlayState ap = nf::autoPlayApply(app::gSet.autoPlay.load(), app::gSet.aimbot.load(),
+                app::gSet.triggerbot.load(), app::gSet.esp.load());
+            if (ap.changed) {
+                app::gSet.aimbot = ap.aimbot;
+                app::gSet.triggerbot = ap.triggerbot;
+                app::gSet.esp = ap.esp;
+            }
+        }
+        // 1.23: periodic update check. pollUpdateCheck() decides when a lookup
+        // is due (launch, every 10 min, focus regained at most once a minute).
+        {
+            const HWND fg = GetForegroundWindow();
+            const bool focusRegained = fg != nullptr && fg != lastForeground;
+            lastForeground = fg;
+            app::pollUpdateCheck(focusRegained, 0);
+        }
 
         const bool panicDown = app::keyDown(app::gSet.panicKey.load());
         if (panicDown && !panicWasDown) app::gPanic = !app::gPanic.load();
@@ -265,10 +289,30 @@ int main(int argc, char** argv)
         return 0;
     }
 
+    if (flags.autoMode) app::gSet.autoPlay = true;
+
+    // 1.23: full auto. With autoPlay on the attach is retried until Fortnite is
+    // running, and when the game closes the overlay waits for the next session
+    // and attaches again with aimbot + triggerbot + ESP restored. No click.
     wraith::Process process;
-    if (!process.attach(app::widen(offsets.module).c_str())) {
-        std::printf("[attach] no process with %s loaded - start Fortnite first\n", offsets.module.c_str());
-        return 1;
+    bool announcedWait = false;
+    for (;;) {
+        if (process.attach(app::widen(offsets.module).c_str())) break;
+        if (!app::gSet.autoPlay.load()) {
+            std::printf("[attach] no process with %s loaded - start Fortnite first\n", offsets.module.c_str());
+            return 1;
+        }
+        if (!announcedWait) {
+            std::printf("[auto] full auto on - waiting for %s (retry every 2 s)\n", offsets.module.c_str());
+            announcedWait = true;
+        }
+        Sleep(2000);
+    }
+    if (app::gSet.autoPlay.load()) {
+        app::gSet.aimbot = true;
+        app::gSet.triggerbot = true;
+        app::gSet.esp = true;
+        std::printf("[auto] attached pid %lu - aimbot, triggerbot and ESP on\n", static_cast<unsigned long>(process.pid()));
     }
     app::gGamePid = process.pid();
     std::printf("[attach] pid %lu base 0x%llX size 0x%zX (read-only handle)\n",
@@ -293,5 +337,27 @@ int main(int argc, char** argv)
         return state.listOk && !state.players.empty() ? 0 : 3;
     }
 
-    return runOverlay(process, game, configPath, flags.openMenu, flags.capturable, flags.solid);
+    for (;;) {
+        const int rc = runOverlay(process, game, configPath, flags.openMenu, flags.capturable, flags.solid);
+        if (rc != 0 || !app::gSet.autoPlay.load()) return rc;
+        // 1.23: the game closed. Wait for the next session and attach again.
+        std::printf("[auto] game closed - waiting for the next session\n");
+        app::gStop = false;
+        app::gGamePid = 0;
+        Sleep(2000);
+        for (;;) {
+            if (process.attach(app::widen(offsets.module).c_str())) break;
+            Sleep(2000);
+        }
+        app::gSet.aimbot = true;
+        app::gSet.triggerbot = true;
+        app::gSet.esp = true;
+        if (!game.bootstrap()) {
+            std::printf("[auto] bootstrap failed after re-attach - retrying\n");
+            Sleep(2000);
+            continue;
+        }
+        app::gGamePid = process.pid();
+        std::printf("[auto] re-attached pid %lu - aimbot, triggerbot and ESP on\n", static_cast<unsigned long>(process.pid()));
+    }
 }

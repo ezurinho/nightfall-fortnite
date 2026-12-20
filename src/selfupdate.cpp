@@ -1,6 +1,9 @@
 #include "selfupdate.hpp"
 
 #include "app.hpp"
+#include "update_schedule.hpp"
+
+#include <ctime>
 
 #include <windows.h>
 #include <winhttp.h>
@@ -16,7 +19,7 @@ namespace app {
 
 const char* versionString()
 {
-    return "1.22";
+    return "1.23";
 }
 
 namespace {
@@ -244,6 +247,86 @@ bool winHttpGet(const std::wstring& url, std::string& body, std::string& error, 
     return ok;
 }
 
+// 1.23: download with retries and Range resume. A dropped connection keeps the
+// bytes it already has and asks for the rest (Range: bytes=<have>-); a 200
+// answer restarts cleanly. Up to 3 attempts with a short backoff.
+bool winHttpDownload(const std::wstring& url, std::string& body, std::string& error, size_t maxBytes)
+{
+    body.clear();
+    error.clear();
+    for (int attempt = 0; attempt < 3; ++attempt) {
+        std::wstring host, path;
+        if (url.rfind(L"https://", 0) == 0) host = url.substr(8);
+        else if (url.rfind(L"http://", 0) == 0) host = url.substr(7);
+        else { error = "unsupported URL"; return false; }
+        const size_t slash = host.find(L'/');
+        if (slash != std::wstring::npos) { path = host.substr(slash); host = host.substr(0, slash); }
+        else path = L"/";
+        HINTERNET session = WinHttpOpen(L"nightfall-updater/1.3", WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,
+            WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
+        if (!session) { error = "WinHttpOpen failed"; return false; }
+        WinHttpSetTimeouts(session, 6000, 6000, 6000, 8000);
+        HINTERNET connect = WinHttpConnect(session, host.c_str(), INTERNET_DEFAULT_HTTPS_PORT, 0);
+        HINTERNET request = connect ? WinHttpOpenRequest(connect, L"GET", path.c_str(), nullptr, WINHTTP_NO_REFERER,
+            WINHTTP_DEFAULT_ACCEPT_TYPES, WINHTTP_FLAG_SECURE) : nullptr;
+        if (!request) {
+            error = "WinHttpConnect failed";
+            if (connect) WinHttpCloseHandle(connect);
+            WinHttpCloseHandle(session);
+            Sleep(400 * (attempt + 1));
+            continue;
+        }
+        WinHttpAddRequestHeaders(request, L"User-Agent: nightfall-updater\r\nAccept: */*\r\n",
+            static_cast<DWORD>(-1L), WINHTTP_ADDREQ_FLAG_ADD | WINHTTP_ADDREQ_FLAG_REPLACE);
+        if (!body.empty()) {
+            const std::wstring range = L"Range: bytes=" + std::to_wstring(body.size()) + L"-\r\n";
+            WinHttpAddRequestHeaders(request, range.c_str(), static_cast<DWORD>(-1L),
+                WINHTTP_ADDREQ_FLAG_ADD | WINHTTP_ADDREQ_FLAG_REPLACE);
+        }
+        bool ok = false;
+        bool retry = true;
+        if (WinHttpSendRequest(request, WINHTTP_NO_ADDITIONAL_HEADERS, 0, nullptr, 0, 0, 0)
+            && WinHttpReceiveResponse(request, nullptr)) {
+            DWORD status = 0, size = sizeof(status);
+            WinHttpQueryHeaders(request, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER,
+                WINHTTP_HEADER_NAME_BY_INDEX, &status, &size, WINHTTP_NO_HEADER_INDEX);
+            if (status == 206) {
+                // append to what we already had
+            } else if (status >= 200 && status < 300) {
+                body.clear();
+            } else {
+                error = "HTTP " + std::to_string(status);
+                if (status == 416) body.clear();
+                retry = status >= 500 || status == 408 || status == 429 || status == 416;
+            }
+            if (status == 206 || (status >= 200 && status < 300)) {
+                DWORD available = 0;
+                bool over = false;
+                bool dropped = false;
+                while (WinHttpQueryDataAvailable(request, &available) && available > 0) {
+                    std::vector<char> buffer(available);
+                    DWORD read = 0;
+                    if (!WinHttpReadData(request, buffer.data(), available, &read) || read == 0) { dropped = true; break; }
+                    body.append(buffer.data(), read);
+                    if (body.size() > maxBytes) { over = true; break; }
+                }
+                if (over) { error = "response too large"; retry = false; }
+                else if (dropped) { error = "connection dropped"; retry = true; }
+                else ok = true;
+            }
+        } else {
+            error = "request failed (" + std::to_string(GetLastError()) + ")";
+        }
+        WinHttpCloseHandle(request);
+        WinHttpCloseHandle(connect);
+        WinHttpCloseHandle(session);
+        if (ok) { error.clear(); return true; }
+        if (!retry) return false;
+        Sleep(400 * (attempt + 1));
+    }
+    return false;
+}
+
 std::string sha256Hex(const std::string& data)
 {
     BCRYPT_ALG_HANDLE alg = nullptr;
@@ -429,7 +512,7 @@ bool verifyUpdate(const UpdateInfo& info, std::string& message)
         return false;
     }
     std::string sumsText, error;
-    if (info.sumsUrl.empty() || !winHttpGet(widen(info.sumsUrl), sumsText, error, 256 * 1024)) {
+    if (info.sumsUrl.empty() || !winHttpDownload(widen(info.sumsUrl), sumsText, error, 256 * 1024)) {
         message = "SHA256SUMS.txt could not be downloaded" + (error.empty() ? std::string() : " (" + error + ")");
         return false;
     }
@@ -439,7 +522,7 @@ bool verifyUpdate(const UpdateInfo& info, std::string& message)
         return false;
     }
     std::string binary;
-    if (!winHttpGet(widen(info.exeUrl), binary, error, 32 * 1024 * 1024)) {
+    if (!winHttpDownload(widen(info.exeUrl), binary, error, 32 * 1024 * 1024)) {
         message = "nightfall.exe download failed (" + error + ")";
         return false;
     }
@@ -469,7 +552,7 @@ bool applyUpdate(const UpdateInfo& info, std::string& message)
     }
 
     std::string sumsText, error;
-    if (info.sumsUrl.empty() || !winHttpGet(widen(info.sumsUrl), sumsText, error, 256 * 1024)) {
+    if (info.sumsUrl.empty() || !winHttpDownload(widen(info.sumsUrl), sumsText, error, 256 * 1024)) {
         message = "SHA256SUMS.txt could not be downloaded" + (error.empty() ? std::string() : " (" + error + ")");
         return false;
     }
@@ -480,7 +563,7 @@ bool applyUpdate(const UpdateInfo& info, std::string& message)
     }
 
     std::string binary;
-    if (!winHttpGet(widen(info.exeUrl), binary, error, 32 * 1024 * 1024)) {
+    if (!winHttpDownload(widen(info.exeUrl), binary, error, 32 * 1024 * 1024)) {
         message = "nightfall.exe download failed (" + error + ")";
         return false;
     }
@@ -546,37 +629,89 @@ namespace {
 std::mutex gUpdateMtx;
 UpdateInfo gUpdateInfo;
 bool gUpdateChecked = false;
-bool gUpdateStarted = false;
+bool gUpdateRunning = false;
+bool gUpdateEverStarted = false;
+long long gLastCheckAt = 0;
+long long gLastFocusAt = 0;
 
-std::string firstLine(const std::string& text)
+void startWorkerLocked()
 {
-    size_t start = 0;
-    while (start < text.size()) {
-        const size_t end = text.find_first_of("\r\n", start);
-        std::string line = text.substr(start, end == std::string::npos ? std::string::npos : end - start);
-        while (!line.empty() && (line.front() == ' ' || line.front() == '\t')) line.erase(0, 1);
-        while (!line.empty() && (line.back() == ' ' || line.back() == '\t')) line.pop_back();
-        if (!line.empty()) return line.size() > 90 ? line.substr(0, 90) + "..." : line;
-        if (end == std::string::npos) break;
-        start = end + 1;
-    }
-    return {};
-}
-} // namespace
-
-void startUpdateCheck()
-{
-    {
-        std::lock_guard<std::mutex> lock(gUpdateMtx);
-        if (gUpdateStarted) return;
-        gUpdateStarted = true;
-    }
+    gUpdateRunning = true;
+    gUpdateEverStarted = true;
     std::thread([]() {
         const UpdateInfo info = checkForUpdate();
         std::lock_guard<std::mutex> lock(gUpdateMtx);
         gUpdateInfo = info;
         gUpdateChecked = true;
+        gUpdateRunning = false;
+        gLastCheckAt = static_cast<long long>(std::time(nullptr));
     }).detach();
+}
+
+} // namespace
+
+void startUpdateCheck()
+{
+    std::lock_guard<std::mutex> lock(gUpdateMtx);
+    if (gUpdateEverStarted) return;
+    startWorkerLocked();
+}
+
+bool pollUpdateCheck(bool focusRegained, long long nowSeconds)
+{
+    std::lock_guard<std::mutex> lock(gUpdateMtx);
+    if (gUpdateRunning) return false;
+    const long long now = nowSeconds > 0 ? nowSeconds : static_cast<long long>(std::time(nullptr));
+    const bool autoDue = nf::autoCheckDue(gLastCheckAt, now);
+    bool focusDue = false;
+    if (focusRegained && gLastCheckAt > 0) {
+        focusDue = nf::focusCheckDue(gLastCheckAt, gLastFocusAt, now);
+        if (focusDue) gLastFocusAt = now;
+    }
+    if (!autoDue && !focusDue) return false;
+    startWorkerLocked();
+    return true;
+}
+
+void setUpdateInfoForTest(const UpdateInfo& info)
+{
+    std::lock_guard<std::mutex> lock(gUpdateMtx);
+    gUpdateInfo = info;
+    gUpdateChecked = true;
+    gUpdateRunning = false;
+}
+
+bool relaunchSelf(std::string& error)
+{
+    wchar_t module[MAX_PATH]{};
+    if (!GetModuleFileNameW(nullptr, module, MAX_PATH)) { error = "cannot locate the running exe"; return false; }
+    std::wstring cmd = L"\"";
+    cmd += module;
+    cmd += L"\"";
+    const wchar_t* tail = GetCommandLineW();
+    if (tail) {
+        // keep the original arguments, drop the program name
+        std::wstring all(tail);
+        if (!all.empty() && all[0] == L'"') {
+            const size_t close = all.find(L'"', 1);
+            if (close != std::wstring::npos) cmd += all.substr(close + 1);
+        } else {
+            const size_t space = all.find(L' ');
+            if (space != std::wstring::npos) cmd += all.substr(space);
+        }
+    }
+    STARTUPINFOW si{};
+    si.cb = sizeof(si);
+    PROCESS_INFORMATION pi{};
+    std::vector<wchar_t> mutableCmd(cmd.begin(), cmd.end());
+    mutableCmd.push_back(0);
+    if (!CreateProcessW(module, mutableCmd.data(), nullptr, nullptr, FALSE, DETACHED_PROCESS, nullptr, nullptr, &si, &pi)) {
+        error = "cannot start the new exe (" + std::to_string(GetLastError()) + ")";
+        return false;
+    }
+    CloseHandle(pi.hThread);
+    CloseHandle(pi.hProcess);
+    return true;
 }
 
 UpdateCheckView updateCheckView()
@@ -589,7 +724,7 @@ UpdateCheckView updateCheckView()
     view.latest = gUpdateInfo.latest;
     view.current = gUpdateInfo.current;
     view.error = gUpdateInfo.checked ? std::string() : gUpdateInfo.error;
-    view.changelog = firstLine(gUpdateInfo.notes);
+    view.changelog = nf::updateChangelogShort(gUpdateInfo.notes);
     return view;
 }
 
@@ -602,6 +737,10 @@ std::string applyAvailableUpdate()
     }
     std::string message;
     if (!applyUpdate(info, message)) return message;
+    if (message.find("updated") == std::string::npos) return message;
+    std::string error;
+    if (relaunchSelf(error)) message += " - restarted nightfall " + info.latest;
+    else message += " - restart nightfall (" + error + ")";
     return message;
 }
 

@@ -12,6 +12,19 @@ Overlay                 D3D11 -> DIB -> UpdateLayeredWindow, WS_EX_LAYERED | WS_
 Offsets                 offsets.json, hot-editable, one-command update from a public dump
 ```
 
+[![Download nightfall.exe](https://img.shields.io/badge/Download-v1.23-2f855a?style=for-the-badge&logo=github)](https://github.com/ezurinho/nightfall-fortnite/releases/latest)
+
+## Auto-update every 10 minutes, update pill, full auto (1.23)
+
+- **Periodic auto-update** (`pollUpdateCheck` in `src/selfupdate.cpp`, pure schedule helpers in `src/update_schedule.hpp`): the overlay checks at launch, **every 10 minutes**, and when the game window gets focus back (at most once a minute). The lookup runs in a background thread and never blocks the render loop.
+- **Update pill** in the header (`update 1.23`) appears only when a newer release with a `nightfall.exe` asset exists. The Updates card (Simple About and Advanced) shows the latest tag, a short changelog (up to 3 lines from the release body) and the **Update now** button.
+- **Download, verify, apply, relaunch**: `winHttpDownload()` retries up to 3 times and resumes with `Range: bytes=<have>-` (HTTP 206 appends, 200 restarts). The exe is checked against `SHA256SUMS.txt` (SHA-256), swapped in place (`nightfall.exe.old` kept), `offsets.json` is refreshed only when it verifies, and the new exe starts again with the same arguments. Settings stay in `offsets.json`.
+- **Full auto** (`auto_play`, on by default; `--auto` forces it for one run): nightfall waits for `FortniteClient-Win64-Shipping.exe` and attaches alone, keeps aimbot + triggerbot + ESP on for the whole session, and when the game closes it waits for the next session and attaches again with the three restored. An `auto` chip in the header shows the mode.
+- **RGB accent cycling on by default** (`rgb_accent` default true; toggle in Config -> Settings, Simple and Advanced).
+- **Renders**: `docs/renders/menu-preview-1920x1080.png`, `menu-preview-1440x900.png`, `menu-preview-visuals-1920x1080.png`, `menu-preview-390x844.png` (HUD), plus the RGB cycle frames `menu-preview-rgb-{0,1,2}.png`.
+- Tests: **4371 checks, 0 failures** (`tests.bat`), including the schedule helpers, short changelog, auto-play policy, `auto_play` + `rgb_accent` profile round-trip and the `updateCheckView` hook.
+- Evidence: `nightfall.exe --version` -> `nightfall 1.23`; `--update-check` -> `current 1.23, latest release 1.22, already up to date`; `--verify-update` -> `verified 1.22 (1188352 bytes, sha256 9e0c7ed722c3...)`; `--auto` with no game -> `[auto] full auto on - waiting for FortniteClient-Win64-Shipping.exe (retry every 2 s)`.
+
 ## Setup wizard, UX polish, presets, scale (1.20-1.22)
 
 - **First-run setup wizard** (`onboarding_done`, default false so a fresh config opens it once):
@@ -440,7 +453,7 @@ tests.bat          :: projection, name decrypt, JSON hex, offsets loading, human
 
 `cmake -B build -A x64 && cmake --build build --config Release` works too.
 
-Version **1.22**: `build\nightfall-tests.exe` prints `4346 checks, 0 failures`; `--preset` from the command line, the quick toggle keys / offsets age line (1.2), the auto-update helpers (1.7), undo/redo and the Simple/Advanced detector (1.10) keep their coverage. Settings round-trip through `offsets.json` and `--export-profile` / `--import-profile` (including `theme_id`, `onboarding_done`, `radar_pulse`, `menu_scale`).
+Version **1.23**: `build\nightfall-tests.exe` prints `4371 checks, 0 failures`; `--preset` from the command line, the quick toggle keys / offsets age line (1.2), the auto-update helpers (1.7), undo/redo and the Simple/Advanced detector (1.10) keep their coverage. Settings round-trip through `offsets.json` and `--export-profile` / `--import-profile` (including `theme_id`, `onboarding_done`, `radar_pulse`, `menu_scale`, `auto_play`, `rgb_accent`).
 
 ## Detection notes
 

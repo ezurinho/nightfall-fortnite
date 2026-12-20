@@ -185,6 +185,7 @@ void loadSettings(const nlohmann::json& j)
     gSet.minDistance = clampFloat(jsonFloat(s, "min_distance", gSet.minDistance.load()), 0.f, 1000.f);
     gSet.teamColors = jsonBool(s, "team_colors", gSet.teamColors.load());
     gSet.rgbAccent = jsonBool(s, "rgb_accent", gSet.rgbAccent.load());
+    gSet.autoPlay = jsonBool(s, "auto_play", gSet.autoPlay.load());
     gSet.targetHud = jsonBool(s, "target_hud", gSet.targetHud.load());
     gSet.zeroDecrypt = jsonBool(s, "zero_decrypt", gSet.zeroDecrypt.load());
     gSet.nullAimFallback = jsonBool(s, "null_aim_fallback", gSet.nullAimFallback.load());
@@ -236,7 +237,7 @@ void resetSettingsDefaults()
     gSet.triggerRequireAim = false; gSet.headDot = false; gSet.espToggleKey = VK_INSERT;
     gSet.aimBotToggleKey = VK_DELETE;
     gSet.autoUpdateOffsets = true; gSet.spectators = true; gSet.lootEsp = false; gSet.minDistance = 0.f;
-    gSet.teamColors = true; gSet.rgbAccent = false; gSet.targetHud = true; gSet.zeroDecrypt = false;
+    gSet.teamColors = true; gSet.rgbAccent = true; gSet.autoPlay = true; gSet.targetHud = true; gSet.zeroDecrypt = false;
     gSet.themeId = 0; gSet.nullAimFallback = true; gSet.radarPulse = true; gSet.advancedView = false;
     gSet.onboardingDone = false;
     app::gMenuScale = 100;
@@ -307,7 +308,7 @@ bool saveSettings(const std::string& path)
         { "loot_esp", gSet.lootEsp.load() },
         { "min_distance", gSet.minDistance.load() },
         { "team_colors", gSet.teamColors.load() },
-        { "rgb_accent", gSet.rgbAccent.load() }, { "target_hud", gSet.targetHud.load() },
+        { "rgb_accent", gSet.rgbAccent.load() }, { "auto_play", gSet.autoPlay.load() }, { "target_hud", gSet.targetHud.load() },
         { "zero_decrypt", gSet.zeroDecrypt.load() },
         { "null_aim_fallback", gSet.nullAimFallback.load() },
         { "theme_id", gSet.themeId.load() },
@@ -392,7 +393,7 @@ std::string exportProfileJson()
         { "aim_toggle_key", gSet.aimBotToggleKey.load() }, { "auto_update_offsets", gSet.autoUpdateOffsets.load() },
         { "spectators", gSet.spectators.load() }, { "loot_esp", gSet.lootEsp.load() },
         { "min_distance", gSet.minDistance.load() }, { "team_colors", gSet.teamColors.load() },
-        { "rgb_accent", gSet.rgbAccent.load() }, { "target_hud", gSet.targetHud.load() },
+        { "rgb_accent", gSet.rgbAccent.load() }, { "auto_play", gSet.autoPlay.load() }, { "target_hud", gSet.targetHud.load() },
         { "zero_decrypt", gSet.zeroDecrypt.load() },
         { "null_aim_fallback", gSet.nullAimFallback.load() },
         { "theme_id", gSet.themeId.load() },
