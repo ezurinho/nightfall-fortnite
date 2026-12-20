@@ -487,7 +487,7 @@ static void testOffsetsFeed()
 static void testSelfUpdate()
 {
     using namespace app;
-    CHECK(std::string(versionString()) == "1.24");
+    CHECK(std::string(versionString()) == "1.25");
     // 1.10: Simple / Advanced view defaults to Simple and round-trips through config.
     CHECK(app::gSet.advancedView.load() == false);
     // 1.16: null bullet fallback helper + null_aim_fallback persistence.
@@ -748,7 +748,7 @@ static void testSelfUpdate()
         bool parsed = true;
         try { profile = nlohmann::json::parse(profileText); } catch (...) { parsed = false; }
         CHECK(parsed);
-        CHECK(profile.contains("version") && profile["version"] == "1.24");
+        CHECK(profile.contains("version") && profile["version"] == "1.25");
         CHECK(profile.contains("preset"));
         CHECK(profile.contains("settings") && profile["settings"].is_object());
         CHECK(profile["settings"].contains("aim_fov"));
@@ -1317,6 +1317,81 @@ static void testMenuUxPolish20()
     }
 }
 
+// 1.25: crosshair helpers, smoothing curve, sound cadence, HUD strip text.
+static void testRound11_25()
+{
+    using namespace nf;
+    // crosshair styles + arms
+    {
+        CHECK(crosshairStyleCount() == 4);
+        CHECK(std::string(crosshairStyleName(0)) == "Dot");
+        CHECK(std::string(crosshairStyleName(3)) == "Circle");
+        CHECK(std::string(crosshairStyleName(99)) == "Dot");
+        CrossArm arms[4];
+        CHECK(crosshairArms(0, 7.f, 3.f, arms) == 0);            // dot: no arms
+        CHECK(crosshairArms(1, 7.f, 3.f, arms) == 4);            // cross: 4 arms
+        CHECK(crosshairArms(2, 7.f, 3.f, arms) == 3);            // T-shape: no bottom
+        // top arm points up (y grows down): y1 = -gap, y2 = -(gap+size)
+        CHECK(arms[0].y1 == -3.f && arms[0].y2 == -10.f);
+        // invalid size -> no arms
+        CHECK(crosshairArms(1, 0.f, 3.f, arms) == 0);
+        CHECK(crosshairArms(1, -5.f, 3.f, arms) == 0);
+        CHECK(crosshairArms(1, std::numeric_limits<float>::quiet_NaN(), 3.f, arms) == 0);
+        // clamping: size over 100 is capped, gap over 50 capped, gap negative -> 0
+        CHECK(crosshairArms(1, 500.f, -9.f, arms) == 4);
+        CHECK(arms[0].y1 == 0.f);
+        CHECK(arms[0].y2 == -100.f);
+        // segments: circle keeps a clamped budget, straight styles return 0
+        CHECK(crosshairSegments(3, 24) == 24);
+        CHECK(crosshairSegments(3, 4) == 8);
+        CHECK(crosshairSegments(3, 1000) == 64);
+        CHECK(crosshairSegments(1, 24) == 0);
+        CHECK(crosshairSegments(1, -5) == 0);
+    }
+    // smoothing curve
+    {
+        CHECK_NEAR(aimSmoothFactor(0.f), 0.f, 1e-6f);
+        CHECK_NEAR(aimSmoothFactor(50.f), 0.5f, 1e-6f);
+        CHECK_NEAR(aimSmoothFactor(100.f), 1.f, 1e-6f);
+        CHECK_NEAR(aimSmoothFactor(-10.f), 0.f, 1e-6f);
+        CHECK_NEAR(aimSmoothFactor(1000.f), 1.f, 1e-6f);
+        CHECK_NEAR(aimSmoothFactor(std::numeric_limits<float>::quiet_NaN()), 0.f, 1e-6f);
+        // reaction mapping: configured + 0..150 scaled, clamped 0..900
+        CHECK(aimReactionTotalMs(110, 0.f) == 110);
+        CHECK(aimReactionTotalMs(110, 50.f) == 185);
+        CHECK(aimReactionTotalMs(110, 100.f) == 260);
+        CHECK(aimReactionTotalMs(0, 100.f) == 150);
+        CHECK(aimReactionTotalMs(-20, 0.f) == 0);
+        CHECK(aimReactionTotalMs(900, 100.f) == 900);
+        CHECK(aimReactionTotalMs(110, std::numeric_limits<float>::quiet_NaN()) == 110);
+    }
+    // sound cadence
+    {
+        CHECK(soundBeepAllowed(1000, 0));                    // never beeped -> allowed
+        CHECK(!soundBeepAllowed(1000, 1000));                // same tick -> too soon
+        CHECK(!soundBeepAllowed(1000, 999));                 // 1 ms gap -> too soon
+        CHECK(soundBeepAllowed(1000, 700));                  // 300 ms gap -> allowed (>= 250)
+        CHECK(!soundBeepAllowed(700, 500));                  // 200 ms gap -> too soon
+        CHECK(soundVolumeLevel(0) == 0u);
+        CHECK(soundVolumeLevel(100) == 0xFFFFu);
+        CHECK(soundVolumeLevel(50) == 0xFFFFu / 2u);
+        CHECK(soundVolumeLevel(-5) == 0u);
+        CHECK(soundVolumeLevel(150) == 0xFFFFu);
+        CHECK(soundVolumeLevel(-1) == 0u); // NaN via int cast path is clamped anyway
+    }
+    // HUD strip text
+    {
+        const std::string full = hudStripText(true, 7, 42.0, true, 60.f, "nightfall 1.25");
+        CHECK(full.find("nightfall 1.25 | world ok | 7 players | nearest 42 m | camera ok | 60 fps") != std::string::npos);
+        const std::string noNearest = hudStripText(true, 7, -1.0, true, 60.f, "nf");
+        CHECK(noNearest.find("nearest") == std::string::npos);
+        const std::string noWorld = hudStripText(false, 0, -1.0, false, 0.f, "nf");
+        CHECK(noWorld.find("no world") != std::string::npos && noWorld.find("no camera") != std::string::npos);
+        const std::string nullProfile = hudStripText(true, 1, -1.0, true, 60.f, nullptr);
+        CHECK(nullProfile.rfind("nightfall", 0) == 0);
+    }
+}
+
 void testUndoStack()
 {
     undo::Stack st;
@@ -1373,6 +1448,7 @@ int main()
     testEspModelAndHumanize18();
     testMenuUxPolish20();
     testRound10_24();
+    testRound11_25();
     std::printf("\n%d checks, %d failures\n", gChecks, gFailures);
     testUndoStack();
     return gFailures == 0 ? 0 : 1;

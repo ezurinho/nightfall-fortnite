@@ -244,6 +244,85 @@ void boxStylePreview(ImDrawList* draw, const ImVec2& pos, float w, float h, int 
     }
 }
 
+// 1.25: crosshair colors. Same palette ids as crosshairColor in Settings.
+ImU32 crosshairColor(int id)
+{
+    switch (id) {
+    case 1: return IM_COL32(92, 170, 255, 235);
+    case 2: return IM_COL32(120, 230, 150, 235);
+    case 3: return IM_COL32(255, 200, 80, 235);
+    default: return IM_COL32(255, 92, 92, 235);
+    }
+}
+
+// 1.25: mini preview of the selected crosshair, drawn with the same primitives
+// drawCrosshairOverlay uses so the preview is the overlay.
+void crosshairPreview(ImDrawList* draw, const ImVec2& center, int style, float size,
+    float thickness, float gap, int colorId)
+{
+    const ImU32 col = crosshairColor(colorId);
+    if (style == 0) {
+        draw->AddCircleFilled(center, std::max(1.5f, thickness), col, 16);
+        return;
+    }
+    if (style == 3) {
+        draw->AddCircle(center, gap + size, col, 24, thickness);
+        return;
+    }
+    nf::CrossArm arms[4];
+    const int n = nf::crosshairArms(style, size, gap, arms);
+    for (int i = 0; i < n; ++i)
+        draw->AddLine(ImVec2(center.x + arms[i].x1, center.y + arms[i].y1),
+            ImVec2(center.x + arms[i].x2, center.y + arms[i].y2), col, thickness);
+}
+
+// 1.25: the real overlay crosshair, centred on the screen.
+void drawCrosshairOverlayImpl()
+{
+    if (!gSet.crosshairOn.load() || gPanic.load()) return;
+    const int style = gSet.crosshairStyle.load();
+    const ImVec2 center(ImGui::GetIO().DisplaySize.x * 0.5f, ImGui::GetIO().DisplaySize.y * 0.5f);
+    crosshairPreview(ImGui::GetBackgroundDrawList(), center, style,
+        gSet.crosshairSize.load(), gSet.crosshairThickness.load(),
+        gSet.crosshairGap.load(), gSet.crosshairColor.load());
+}
+
+// 1.25: dismissible HUD stats strip at the top-centre. Same text builder as
+// the HUD chip line so the two never disagree.
+void drawHudStripImpl(const State& state)
+{
+    if (!gSet.hudStrip.load() || gPanic.load()) return;
+    size_t alive = 0;
+    for (const auto& p : state.players)
+        if (!p.self && !p.dying) ++alive;
+    double nearest = -1.0;
+    {
+        const int myTeam = findLocalTeam(state);
+        double dists[256]{};
+        int n = 0;
+        for (const auto& p : state.players) {
+            if (n >= 256) break;
+            if (p.self || p.dying) continue;
+            if (gSet.teamCheck.load() && myTeam >= 0 && p.team == myTeam) continue;
+            if (!gSet.showBots.load() && p.bot) continue;
+            if (!gSet.showDbno.load() && p.dbno) continue;
+            dists[n++] = p.distance;
+        }
+        nearest = nf::nearestDistance(dists, n);
+    }
+    const std::string text = nf::hudStripText(state.world != 0, alive, nearest,
+        state.camera.valid, ImGui::GetIO().Framerate, app::versionString());
+    ImDrawList* draw = ImGui::GetBackgroundDrawList();
+    const ImVec2 display = ImGui::GetIO().DisplaySize;
+    ImFont* font = theme::smallFont;
+    const ImVec2 ts = font ? font->CalcTextSizeA(14.f, 100000.f, 0.f, text.c_str())
+                           : ImGui::CalcTextSize(text.c_str());
+    const ImVec2 pos((display.x - ts.x) * 0.5f, 8.f);
+    draw->AddRectFilled(ImVec2(pos.x - 10.f, pos.y - 4.f), ImVec2(pos.x + ts.x + 10.f, pos.y + ts.y + 4.f),
+        IM_COL32(8, 10, 12, 140), 6.f);
+    widgets::text(draw, theme::smallFont, 14.f, pos, theme::mutedText, text.c_str());
+}
+
 ImVec4 offsetStatusColor()
 {
     const std::string shortLabel = app::offsetsStatusShort();
@@ -265,7 +344,9 @@ const char* const kUndoFields[] = {
     "humanizeJitter", "triggerDelay", "boxStyle", "humanizeCurve", "aimReactionMs", "aimHitbox",
     "triggerHoldMs", "autoUpdateOffsets", "spectators", "lootEsp", "minDistance", "teamColors", "rgbAccent", "targetHud",
     "zeroDecrypt", "nullAimFallback", "themeId", "radarPulse", "onboardingDone",
-    "panicDisableKey", "fpsCap", "renderScale"
+    "panicDisableKey", "fpsCap", "renderScale",
+    "crosshairOn", "crosshairStyle", "crosshairSize", "crosshairThickness", "crosshairGap", "crosshairColor",
+    "aimSmoothPercent", "soundAlerts", "soundVolume", "hudStrip"
 };
 
 std::string snapshotState()
@@ -302,6 +383,14 @@ std::string snapshotState()
     j["onboardingDone"] = gSet.onboardingDone.load();
     j["panicDisableKey"] = gSet.panicDisableKey.load(); // 1.24
     j["fpsCap"] = gSet.fpsCap.load(); // 1.24
+    j["crosshairStyle"] = gSet.crosshairStyle.load(); j["aimSmoothPercent"] = gSet.aimSmoothPercent.load(); // 1.25
+    j["soundAlerts"] = gSet.soundAlerts.load(); j["soundVolume"] = gSet.soundVolume.load();
+    j["hudStrip"] = gSet.hudStrip.load();
+    j["crosshairOn"] = gSet.crosshairOn.load();
+    j["crosshairSize"] = gSet.crosshairSize.load();
+    j["crosshairThickness"] = gSet.crosshairThickness.load();
+    j["crosshairGap"] = gSet.crosshairGap.load();
+    j["crosshairColor"] = gSet.crosshairColor.load();
     j["renderScale"] = gSet.renderScale.load(); // 1.24
     return j.dump();
 }
@@ -338,14 +427,21 @@ void applySnapshotState(const std::string& state)
     flag("nullAimFallback", gSet.nullAimFallback);
     num("themeId", gSet.themeId);
     flag("radarPulse", gSet.radarPulse);
+    flag("soundAlerts", gSet.soundAlerts); flag("hudStrip", gSet.hudStrip); // 1.25
+    flag("crosshairOn", gSet.crosshairOn); // 1.25
     flag("onboardingDone", gSet.onboardingDone);
     num("panicDisableKey", gSet.panicDisableKey); // 1.24
     num("fpsCap", gSet.fpsCap); // 1.24
+    num("crosshairStyle", gSet.crosshairStyle); num("crosshairColor", gSet.crosshairColor); // 1.25
+    num("aimSmoothPercent", gSet.aimSmoothPercent); // 1.25
+    num("soundVolume", gSet.soundVolume);
     num("renderScale", gSet.renderScale); // 1.24
     flt("minDistance", gSet.minDistance);
     flt("aimFov", gSet.aimFov); flt("aimSmooth", gSet.aimSmooth); flt("maxDistance", gSet.maxDistance);
     flt("triggerRadius", gSet.triggerRadius); flt("radarSize", gSet.radarSize); flt("radarRange", gSet.radarRange);
     flt("humanizeJitter", gSet.humanizeJitter);
+    flt("crosshairSize", gSet.crosshairSize); flt("crosshairThickness", gSet.crosshairThickness);
+    flt("crosshairGap", gSet.crosshairGap); // 1.25
     num("triggerDelay", gSet.triggerDelay); num("boxStyle", gSet.boxStyle); num("humanizeCurve", gSet.humanizeCurve);
     num("aimReactionMs", gSet.aimReactionMs); num("aimHitbox", gSet.aimHitbox); num("triggerHoldMs", gSet.triggerHoldMs);
 }
@@ -361,6 +457,11 @@ bool undoStep(std::string& current, bool redo)
 }
 
 } // namespace
+
+// 1.25: public entry points; the implementations live in the anonymous
+// namespace because they reuse its static helpers.
+void drawCrosshairOverlay() { drawCrosshairOverlayImpl(); }
+void drawHudStrip(const State& state) { drawHudStripImpl(state); }
 
 void drawHud(const State& state)
 {
@@ -1242,6 +1343,40 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
             }
         }
 
+        if (page == 0) {
+            // 1.25: crosshair customization with a live mini preview.
+            widgets::Card card("crosshair", "Crosshair", "Drawn at the screen centre");
+            toggle("crosshairon", "Show crosshair", gSet.crosshairOn, "Overlay crosshair on/off");
+            static const char* kXhStyles[] = { "Dot", "Cross", "T-shape", "Circle" };
+            int xhStyle = gSet.crosshairStyle.load();
+            if (xhStyle < 0 || xhStyle > 3) xhStyle = 0;
+            if (widgets::comboRow("xhstyle", "Style", &xhStyle, kXhStyles, 4)) gSet.crosshairStyle = xhStyle;
+            static const char* kXhColors[] = { "Red", "Cyan", "Green", "Yellow" };
+            int xhColor = gSet.crosshairColor.load();
+            if (xhColor < 0 || xhColor > 3) xhColor = 0;
+            if (widgets::comboRow("xhcolor", "Color", &xhColor, kXhColors, 4)) gSet.crosshairColor = xhColor;
+            {
+                float sz = gSet.crosshairSize.load();
+                if (widgets::sliderRow("xhsize", "Size", &sz, 2.f, 60.f, "%.0f px")) gSet.crosshairSize = sz;
+                float th = gSet.crosshairThickness.load();
+                if (widgets::sliderRow("xhthick", "Thickness", &th, 1.f, 8.f, "%.1f px")) gSet.crosshairThickness = th;
+                float gp = gSet.crosshairGap.load();
+                if (widgets::sliderRow("xhgap", "Gap", &gp, 0.f, 30.f, "%.0f px")) gSet.crosshairGap = gp;
+            }
+            {
+                const ImVec2 pvPos = ImGui::GetCursorScreenPos();
+                ImDrawList* pdraw = ImGui::GetWindowDrawList();
+                const float pvW = widgets::rowWidth();
+                pdraw->AddRectFilled(pvPos, ImVec2(pvPos.x + pvW, pvPos.y + 72.f),
+                    theme::col(theme::cardBackground, 0.8f), 10.f);
+                crosshairPreview(pdraw, ImVec2(pvPos.x + pvW * 0.5f, pvPos.y + 36.f),
+                    xhStyle, gSet.crosshairSize.load(), gSet.crosshairThickness.load(),
+                    gSet.crosshairGap.load(), xhColor);
+                ImGui::SetCursorScreenPos(ImVec2(pvPos.x, pvPos.y + 78.f));
+                ImGui::Dummy(ImVec2(std::max(1.f, pvW), 6.f));
+            }
+        }
+
         if (page == 1) {
             if (advOnly()) {
                 widgets::Card card("live", "Match", "Live snapshot from the read-only worker");
@@ -1275,6 +1410,11 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
                 if (widgets::sliderRow("fov", "FOV px", &fov, 10.f, 600.f, "%.0f px")) gSet.aimFov = fov;
                 float smooth = gSet.aimSmooth.load();
                 if (widgets::sliderRow("smooth", "Smoothing", &smooth, 1.f, 30.f, "%.1f")) gSet.aimSmooth = smooth;
+                // 1.25: extra smoothing percent with a settle tail on top of smoothing.
+                int smoothPct = gSet.aimSmoothPercent.load();
+                if (widgets::sliderIntRow("smoothpct", "Smoothing curve", &smoothPct, 0, 100, "%d %%",
+                        "Extra eased settle near the target (0 = legacy behaviour)"))
+                    gSet.aimSmoothPercent = smoothPct;
                 static const char* kHitboxes[] = { "Head", "Neck", "Chest" };
                 int hitbox = gSet.aimHitbox.load();
                 if (hitbox < 0 || hitbox > 2) hitbox = 0;
@@ -1417,6 +1557,14 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
                     "Draw a neutral 'player #N' label when a name is unresolved (no decrypt in render)");
                 toggle("nullfallback", "Null bullet fallback", gSet.nullAimFallback,
                     "When aim target is lost, keep a soft fallback target (last locked) instead of dropping aim");
+                // 1.25: sound alerts + HUD strip toggles (Simple view).
+                {
+                    toggle("sndalerts", "Sound alerts", gSet.soundAlerts, "Short beep when the trigger fires");
+                    int vol = gSet.soundVolume.load();
+                    if (gSet.soundAlerts.load() && widgets::sliderIntRow("sndvol", "Beep volume", &vol, 0, 100, "%d %%"))
+                        gSet.soundVolume = vol;
+                    toggle("hudstrip", "HUD stats strip", gSet.hudStrip, "Small top-centre strip: profile, players, nearest, fps");
+                }
                 // 1.24: overlay performance sliders (Simple view).
                 {
                     int fps = gSet.fpsCap.load();
@@ -1463,6 +1611,9 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
                     if (themeIdx < 0 || themeIdx > 3) themeIdx = 0;
                     if (widgets::comboRow("themeid", "Theme", &themeIdx, kThemes, 4)) gSet.themeId = themeIdx;
                 }
+                // 1.25: sound alerts + HUD strip toggles (Advanced view).
+                toggle("sndalertsA", "Sound alerts", gSet.soundAlerts, "Short beep when the trigger fires");
+                toggle("hudstripA", "HUD stats strip", gSet.hudStrip, "Small top-centre strip: profile, players, nearest, fps");
                 toggle("rgbaccent", "RGB accent cycle", gSet.rgbAccent, "Cycle the accent hue through the menu in real time");
                 toggle("autoplay", "Full auto", gSet.autoPlay,
                     "Attach alone (also after the game restarts) and keep aimbot, triggerbot and ESP on");

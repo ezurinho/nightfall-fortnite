@@ -137,6 +137,24 @@ inline int jitteredIntervalMs(int baseMs, HumanRng& rng)
     return out < 1 ? 1 : out;
 }
 
+// 1.25: beep cadence for sound alerts. True when a beep may start now: the
+// last beep is at least minGapMs old. Pure so the worker only owns the clock.
+inline bool soundBeepAllowed(ULONGLONG nowTick, ULONGLONG lastBeepTick, unsigned minGapMs = 250)
+{
+    if (lastBeepTick == 0) return true;
+    return nowTick >= lastBeepTick && (nowTick - lastBeepTick) >= minGapMs;
+}
+
+// 1.25: wave-out volume for a 0..100 percent setting mapped to 0..0xFFFF.
+inline unsigned soundVolumeLevel(int percent)
+{
+    if (!std::isfinite(static_cast<double>(percent))) return 0u;
+    int p = percent;
+    if (p < 0) p = 0;
+    if (p > 100) p = 100;
+    return static_cast<unsigned>(p) * 0xFFFFu / 100u;
+}
+
 // baseMs <= 0 -> 0. Otherwise uniform in [base*0.65, base*1.35], rounded, min 0.
 inline int humanReactionMs(int baseMs, HumanRng& rng)
 {

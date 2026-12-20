@@ -309,7 +309,10 @@ void aimStep(nf::Game& game, const nf::Camera& cam, uintptr_t mePawn,
 
     if (best->pawn != state.pawn) {
         state.pawn = best->pawn;
-        int delay = gSet.aimReactionMs.load();
+        // 1.25: the smoothing curve adds its own settle delay on top of the
+        // configured reaction, so a high curve never snaps on a fresh target.
+        int delay = nf::aimReactionTotalMs(gSet.aimReactionMs.load(),
+            static_cast<float>(gSet.aimSmoothPercent.load()));
         if (gSet.humanize.load()) delay = nf::humanReactionMs(delay, rng());
         if (delay < 0) delay = 0;
         state.readyAt = now + static_cast<ULONGLONG>(delay);
@@ -323,14 +326,29 @@ void aimStep(nf::Game& game, const nf::Camera& cam, uintptr_t mePawn,
     const float errY = bestY - cy;
     if (std::sqrt(errX * errX + errY * errY) < kStopErrorPx) return;
 
-    const float smooth = std::max(1.f, gSet.aimSmooth.load());
+    // 1.25: the smoothing percent scales the effective smoothing constant and
+    // the error itself decays with an eased tail so the last pixels settle.
+    float smooth = std::max(1.f, gSet.aimSmooth.load());
+    const float curveF = nf::aimSmoothFactor(static_cast<float>(gSet.aimSmoothPercent.load()));
+    smooth *= (1.f + curveF);
+    float easedX = errX, easedY = errY;
+    if (curveF > 0.f) {
+        // Ease-out tail: shrink the remaining error by (1 - curveF*0.5) once it
+        // is under 15 px so the approach slows instead of overshooting.
+        const float d = std::sqrt(errX * errX + errY * errY);
+        if (d < 15.f) {
+            const float tail = 1.f - curveF * 0.5f * (1.f - d / 15.f);
+            easedX *= tail;
+            easedY *= tail;
+        }
+    }
     float dx = 0.f, dy = 0.f;
     if (gSet.humanize.load()) {
-        nf::humanAimStep(errX, errY, smooth, gSet.humanizeCurve.load(),
+        nf::humanAimStep(easedX, easedY, smooth, gSet.humanizeCurve.load(),
             gSet.humanizeJitter.load(), rng(), dx, dy);
     } else {
-        dx = errX / smooth;
-        dy = errY / smooth;
+        dx = easedX / smooth;
+        dy = easedY / smooth;
     }
     if (dx > kMaxStepPx) dx = kMaxStepPx;
     if (dx < -kMaxStepPx) dx = -kMaxStepPx;
@@ -353,6 +371,7 @@ void triggerStep(const nf::Camera& cam, uintptr_t mePawn,
         ULONGLONG nextClickAt = 0;
         ULONGLONG upAt = 0;
         ULONGLONG lastShot = 0;
+        ULONGLONG lastBeep = 0; // 1.25: sound alert cadence
     };
     static TriggerState trig;
 
@@ -432,6 +451,12 @@ void triggerStep(const nf::Camera& cam, uintptr_t mePawn,
     trig.pending = false;
     trig.target = 0;
     trig.upAt = now + static_cast<ULONGLONG>(hold);
+    // 1.25: optional beep on fire, capped cadence so bursts do not drone.
+    if (gSet.soundAlerts.load()) {
+        if (nf::soundBeepAllowed(now, trig.lastBeep)) {
+            if (Beep(880, 40)) trig.lastBeep = now;
+        }
+    }
 }
 
 void cheatLoop(nf::Game& game)
