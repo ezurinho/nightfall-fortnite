@@ -102,6 +102,9 @@ struct Settings {
     std::atomic<bool> crosshairOn{ false };
     // 1.26: hotkey that cycles crosshair style (0 = none).
     std::atomic<int> crosshairCycleKey{ 0 };
+    // 1.27: snapline anchor style + FPS sparkline toggle.
+    std::atomic<int> snaplineStyle{ 0 };
+    std::atomic<bool> fpsGraph{ false };
     std::atomic<int> crosshairStyle{ 0 };
     std::atomic<float> crosshairSize{ 7.f };
     std::atomic<float> crosshairThickness{ 2.f };

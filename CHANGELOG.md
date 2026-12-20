@@ -1,5 +1,15 @@
 # nightfall changelog
 
+## 1.27 — snapline anchors, FPS sparkline
+
+- **Snapline anchor styles**: Bottom (classic), Corner (bottom-left) and Top
+  (drop-down from the screen centre top) — combo on the Visuals page, persists,
+  undo + NF1 bundle aware.
+- **FPS sparkline**: optional tiny frame-rate graph at the top-left of the HUD
+  (Config → FPS sparkline). Rolling 64-sample ring buffer with min/max envelope,
+  pure logic unit tested (`FpsSparkline`, `sparklineBarHeight`).
+- 4876 checks, renders regenerated.
+
 ## 1.26 — crosshair cycle key, ESP distance fade
 
 - **Crosshair cycle key**: bindable hotkey (Config → Key binds) that steps the
