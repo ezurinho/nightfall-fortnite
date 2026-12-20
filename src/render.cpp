@@ -110,6 +110,19 @@ void pollKeyCapture()
         const bool down = (GetAsyncKeyState(vk) & 0x8000) != 0;
         if (state.slot >= 0 && down && !state.previous[vk]) {
             if (vk != VK_ESCAPE) {
+                // 1.29: when the new key is already bound elsewhere, the other
+                // slot loses it (new binding wins) instead of a silent conflict.
+                if (gSet.autoUnbind.load()) {
+                    int binds[] = { gSet.menuKey.load(), gSet.aimKey.load(), gSet.triggerKey.load(),
+                        gSet.panicKey.load(), gSet.espToggleKey.load(), gSet.aimBotToggleKey.load(),
+                        gSet.panicDisableKey.load(), gSet.crosshairCycleKey.load() };
+                    if (nf::resolveBindConflict(binds, 8, state.slot, vk)) {
+                        gSet.menuKey = binds[0]; gSet.aimKey = binds[1]; gSet.triggerKey = binds[2];
+                        gSet.panicKey = binds[3]; gSet.espToggleKey = binds[4];
+                        gSet.aimBotToggleKey = binds[5]; gSet.panicDisableKey = binds[6];
+                        gSet.crosshairCycleKey = binds[7];
+                    }
+                }
                 if (state.slot == 0) gSet.menuKey = vk;
                 else if (state.slot == 1) gSet.aimKey = vk;
                 else if (state.slot == 2) gSet.triggerKey = vk;
@@ -349,7 +362,7 @@ const char* const kUndoFields[] = {
     "panicDisableKey", "fpsCap", "renderScale",
     "crosshairOn", "crosshairStyle", "crosshairSize", "crosshairThickness", "crosshairGap", "crosshairColor",
     "aimSmoothPercent", "soundAlerts", "soundVolume", "hudStrip", "snaplineStyle", "fpsGraph",
-    "hitMarker", "fovPulse"
+    "hitMarker", "fovPulse", "streamProof", "autoUnbind"
 };
 
 std::string snapshotState()
@@ -392,6 +405,7 @@ std::string snapshotState()
     j["hudStrip"] = gSet.hudStrip.load();
     j["snaplineStyle"] = gSet.snaplineStyle.load(); j["fpsGraph"] = gSet.fpsGraph.load(); // 1.27
     j["hitMarker"] = gSet.hitMarker.load(); j["fovPulse"] = gSet.fovPulse.load(); // 1.28
+    j["streamProof"] = gSet.streamProof.load(); j["autoUnbind"] = gSet.autoUnbind.load(); // 1.29
     j["crosshairOn"] = gSet.crosshairOn.load();
     j["crosshairSize"] = gSet.crosshairSize.load();
     j["crosshairThickness"] = gSet.crosshairThickness.load();
@@ -438,6 +452,7 @@ void applySnapshotState(const std::string& state)
     flag("crosshairOn", gSet.crosshairOn); // 1.25
     num("snaplineStyle", gSet.snaplineStyle); flag("fpsGraph", gSet.fpsGraph); // 1.27
     flag("hitMarker", gSet.hitMarker); flag("fovPulse", gSet.fovPulse); // 1.28
+    flag("streamProof", gSet.streamProof); flag("autoUnbind", gSet.autoUnbind); // 1.29
     flag("onboardingDone", gSet.onboardingDone);
     num("panicDisableKey", gSet.panicDisableKey); // 1.24
     num("fpsCap", gSet.fpsCap); // 1.24
@@ -1640,6 +1655,8 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
                     toggle("fpsgraph", "FPS sparkline", gSet.fpsGraph, "Tiny frame-rate graph at the top-left");
                     toggle("hitmarker", "Hit marker", gSet.hitMarker, "Small X at the crosshair when the trigger fires");
                     toggle("fovpulse", "FOV pulse", gSet.fovPulse, "The FOV circle breathes while a target is locked");
+                    toggle("streamproof", "Stream-proof overlay", gSet.streamProof, "Hide the overlay from screenshots and captures");
+                    toggle("autounbind", "Smart rebind", gSet.autoUnbind, "Rebinding a key frees it from the other slot instead of warning");
                 }
                 // 1.24: overlay performance sliders (Simple view).
                 {
@@ -1693,6 +1710,8 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
                 toggle("fpsgraphA", "FPS sparkline", gSet.fpsGraph, "Tiny frame-rate graph at the top-left");
                 toggle("hitmarkerA", "Hit marker", gSet.hitMarker, "Small X at the crosshair when the trigger fires");
                 toggle("fovpulseA", "FOV pulse", gSet.fovPulse, "The FOV circle breathes while a target is locked");
+                toggle("streamproofA", "Stream-proof overlay", gSet.streamProof, "Hide the overlay from screenshots and captures");
+                toggle("autounbindA", "Smart rebind", gSet.autoUnbind, "Rebinding a key frees it from the other slot instead of warning");
                 toggle("rgbaccent", "RGB accent cycle", gSet.rgbAccent, "Cycle the accent hue through the menu in real time");
                 toggle("autoplay", "Full auto", gSet.autoPlay,
                     "Attach alone (also after the game restarts) and keep aimbot, triggerbot and ESP on");

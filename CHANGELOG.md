@@ -1,5 +1,15 @@
 # nightfall changelog
 
+## 1.29 — smart rebind, stream-proof toggle
+
+- **Smart rebind**: when the chosen key is already bound to another action, the
+  other slot frees it instead of leaving a silent conflict (Config toggle;
+  pure `resolveBindConflict` with tests covering duplicates, null and range).
+- **Stream-proof toggle**: the overlay stays hidden from screenshots and
+  captures by default; the Config switch applies WDA_NONE /
+  WDA_EXCLUDEFROMCAPTURE live without a restart.
+- 4900 checks, renders regenerated.
+
 ## 1.28 — hit marker, FOV pulse
 
 - **Hit marker**: small white X at the crosshair for 180 ms after each trigger

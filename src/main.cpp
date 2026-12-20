@@ -191,6 +191,8 @@ int runOverlay(wraith::Process& process, nf::Game& game, const std::string& conf
         // a slider change lands without a restart.
         overlay.setFrameLimit(static_cast<float>(app::gSet.fpsCap.load()));
         overlay.setRenderScale(app::gSet.renderScale.load() / 100.f);
+        // 1.29: stream-proof toggle lands live, like the sliders above.
+        overlay.setCapturable(!app::gSet.streamProof.load());
 
         const ImVec2 display = ImGui::GetIO().DisplaySize;
         app::gScreenWidth = static_cast<int>(display.x);

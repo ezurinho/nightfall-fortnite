@@ -108,6 +108,10 @@ struct Settings {
     // 1.28: hit marker on trigger fire + FOV circle pulse when locked.
     std::atomic<bool> hitMarker{ false };
     std::atomic<bool> fovPulse{ false };
+    // 1.29: stream-proof toggle (overlay hidden from captures) + bind conflict
+    // auto-unbind instead of the conflict warning.
+    std::atomic<bool> streamProof{ true };
+    std::atomic<bool> autoUnbind{ true };
     std::atomic<int> crosshairStyle{ 0 };
     std::atomic<float> crosshairSize{ 7.f };
     std::atomic<float> crosshairThickness{ 2.f };

@@ -273,6 +273,20 @@ public:
 
     bool interactive() const { return interactive_; }
 
+    // 1.29: live stream-proof toggle. WDA_EXCLUDEFROMCAPTURE keeps the overlay
+    // out of screenshots and captures; WDA_NONE makes it visible again for
+    // diagnosing. Falls back silently on old Windows builds that refuse it.
+    void setCapturable(bool capturable)
+    {
+        if (!hwnd_) return;
+        if (capturable) SetWindowDisplayAffinity(hwnd_, WDA_NONE);
+        else if (!SetWindowDisplayAffinity(hwnd_, WDA_EXCLUDEFROMCAPTURE))
+            SetWindowDisplayAffinity(hwnd_, WDA_MONITOR);
+        capturable_ = capturable;
+    }
+
+    bool capturable() const { return capturable_; }
+
 private:
     // Lowercase random word, length in [minLen, maxLen], written into out.
     static void makeWord(wchar_t* out, size_t cap, int minLen, int maxLen, uint64_t seed)
@@ -491,6 +505,7 @@ private:
     float renderScale_ = 1.f;
     float frameIntervalMs_ = 15.f; // 1.24: FPS cap interval (default matches the old 66 fps wait)
     bool interactive_ = false;
+    bool capturable_ = false; // 1.29: live stream-proof toggle state
     bool imguiReady_ = false;
     bool solid_ = false;
     bool layerReported_ = false;
