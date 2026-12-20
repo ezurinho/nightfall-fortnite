@@ -8,6 +8,7 @@
 #include "offsetsfeed.hpp"
 #include "undostack.hpp"
 #include "profile_codec.hpp"
+#include "session_clock.hpp"
 
 #include <cmath>
 #include <cstdio>
@@ -487,7 +488,7 @@ static void testOffsetsFeed()
 static void testSelfUpdate()
 {
     using namespace app;
-    CHECK(std::string(versionString()) == "1.31");
+    CHECK(std::string(versionString()) == "1.32");
     // 1.10: Simple / Advanced view defaults to Simple and round-trips through config.
     CHECK(app::gSet.advancedView.load() == false);
     // 1.16: null bullet fallback helper + null_aim_fallback persistence.
@@ -748,7 +749,7 @@ static void testSelfUpdate()
         bool parsed = true;
         try { profile = nlohmann::json::parse(profileText); } catch (...) { parsed = false; }
         CHECK(parsed);
-        CHECK(profile.contains("version") && profile["version"] == "1.31");
+        CHECK(profile.contains("version") && profile["version"] == "1.32");
         CHECK(profile.contains("preset"));
         CHECK(profile.contains("settings") && profile["settings"].is_object());
         CHECK(profile["settings"].contains("aim_fov"));
@@ -1558,6 +1559,22 @@ int main()
         // cycle
         CHECK(aimPriorityNext(0) == AimPriority::Physical);
         CHECK(aimPriorityNext(2) == AimPriority::Crosshair);
+    }
+
+    // 1.32: session clock text + footer line.
+    {
+        using namespace nf;
+        CHECK(sessionClockText(0) == "00:00");
+        CHECK(sessionClockText(9) == "00:09");
+        CHECK(sessionClockText(59) == "00:59");
+        CHECK(sessionClockText(60) == "01:00");
+        CHECK(sessionClockText(754) == "12:34");
+        CHECK(sessionClockText(3599) == "59:59");
+        CHECK(sessionClockText(3600) == "1:00:00");
+        CHECK(sessionClockText(3725) == "1:02:05");
+        CHECK(sessionClockText(360000ULL) == "100:00:00");
+        CHECK(footerRightText("1.32", true, 65) == "session 01:05  ·  nightfall 1.32  ·  read-only");
+        CHECK(footerRightText("1.32", false, 65) == "nightfall 1.32  ·  read-only");
     }
 
     std::printf("\n%d checks, %d failures\n", gChecks, gFailures);

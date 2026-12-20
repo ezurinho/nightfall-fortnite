@@ -12,7 +12,7 @@ Overlay                 D3D11 -> DIB -> UpdateLayeredWindow, WS_EX_LAYERED | WS_
 Offsets                 offsets.json, hot-editable, one-command update from a public dump
 ```
 
-[![Download nightfall.exe](https://img.shields.io/badge/Download-v1.24-2f855a?style=for-the-badge&logo=github)](https://github.com/ezurinho/nightfall-fortnite/releases/latest)
+[![Download nightfall.exe](https://img.shields.io/badge/Download-v1.32-2f855a?style=for-the-badge&logo=github)](https://github.com/ezurinho/nightfall-fortnite/releases/latest)
 
 ## What 1.24 changes
 
@@ -41,6 +41,17 @@ Offsets                 offsets.json, hot-editable, one-command update from a pu
   clamp/persistence checks and the 3D box geometry. Renders regenerated at
   1920x1080, 1440x900 and 390x844.
 - Evidence: `nightfall.exe --version` → `nightfall 1.24`.
+
+## Session clock (1.32)
+
+The footer status bar on every page shows how long the overlay has been open:
+`session 00:00 · nightfall 1.32 · read-only`, as `mm:ss` under an hour and
+`h:mm:ss` after. Turn it off in Config (Simple or Advanced) → **Session clock**;
+the choice is saved in `offsets.json` (`session_clock`) and travels in profile
+bundles (`sessionClock`). Pure helpers live in `src/session_clock.hpp`
+(`sessionClockText`, `footerRightText`), covered by 11 checks in `tests.bat`
+(4923 checks, 0 failures). Renders: `docs/renders/menu-preview-{1920x1080,1440x900,390x844}.png`.
+Evidence: `nightfall.exe --version` → `nightfall 1.32`.
 
 ## Auto-update every 10 minutes, update pill, full auto (1.23)
 

@@ -200,6 +200,7 @@ void loadSettings(const nlohmann::json& j)
     gSet.autoSave = jsonBool(s, "auto_save", gSet.autoSave.load());
     // 1.31: aim priority mode.
     gSet.aimPriority = clampInt(jsonInt(s, "aim_priority", gSet.aimPriority.load()), 0, 2);
+    gSet.sessionClock = jsonBool(s, "session_clock", gSet.sessionClock.load());
     gSet.crosshairStyle = clampInt(jsonInt(s, "crosshair_style", gSet.crosshairStyle.load()), 0, 3);
     gSet.crosshairSize = clampFloat(jsonFloat(s, "crosshair_size", gSet.crosshairSize.load()), 2.f, 60.f);
     gSet.crosshairThickness = clampFloat(jsonFloat(s, "crosshair_thickness", gSet.crosshairThickness.load()), 1.f, 8.f);
@@ -278,7 +279,7 @@ void resetSettingsDefaults()
     gSet.snaplineStyle = 0; gSet.fpsGraph = false;
     gSet.hitMarker = false; gSet.fovPulse = false;
     gSet.streamProof = true; gSet.autoUnbind = true;
-    gSet.presetCycleKey = 0; gSet.autoSave = true;
+    gSet.presetCycleKey = 0; gSet.autoSave = true; gSet.sessionClock = true;
     gSet.aimPriority = 0; gSet.crosshairSize = 7.f; gSet.crosshairThickness = 2.f;
     gSet.crosshairGap = 3.f; gSet.crosshairColor = 0;
     gSet.aimSmoothPercent = 0;
@@ -362,6 +363,7 @@ bool saveSettings(const std::string& path)
         { "preset_cycle_key", gSet.presetCycleKey.load() },
         { "auto_save", gSet.autoSave.load() },
         { "aim_priority", gSet.aimPriority.load() },
+        { "session_clock", gSet.sessionClock.load() },
         { "crosshair_style", gSet.crosshairStyle.load() },
         { "crosshair_size", gSet.crosshairSize.load() },
         { "crosshair_thickness", gSet.crosshairThickness.load() },
@@ -474,6 +476,7 @@ std::string exportProfileJson()
         { "preset_cycle_key", gSet.presetCycleKey.load() },
         { "auto_save", gSet.autoSave.load() },
         { "aim_priority", gSet.aimPriority.load() },
+        { "session_clock", gSet.sessionClock.load() },
         { "crosshair_style", gSet.crosshairStyle.load() },
         { "crosshair_size", gSet.crosshairSize.load() },
         { "crosshair_thickness", gSet.crosshairThickness.load() },

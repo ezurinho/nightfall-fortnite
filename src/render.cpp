@@ -3,6 +3,7 @@
 #include "humanize.hpp" // 1.28: hit marker window + fov pulse
 #include "selfupdate.hpp"
 #include "update_schedule.hpp"
+#include "session_clock.hpp" // 1.31: session clock in the footer
 #include "theme.hpp"
 #include "undostack.hpp"
 #include "widgets.hpp"
@@ -18,6 +19,8 @@
 namespace app {
 
 namespace {
+// 1.31: overlay start time for the footer session clock.
+const ULONGLONG gSessionStartMs = GetTickCount64();
 
 constexpr int kVkCount = 256;
 
@@ -364,7 +367,7 @@ const char* const kUndoFields[] = {
     "panicDisableKey", "fpsCap", "renderScale",
     "crosshairOn", "crosshairStyle", "crosshairSize", "crosshairThickness", "crosshairGap", "crosshairColor",
     "aimSmoothPercent", "soundAlerts", "soundVolume", "hudStrip", "snaplineStyle", "fpsGraph",
-    "hitMarker", "fovPulse", "streamProof", "autoUnbind", "presetCycleKey", "autoSave", "aimPriority"
+    "hitMarker", "fovPulse", "streamProof", "autoUnbind", "presetCycleKey", "autoSave", "aimPriority", "sessionClock"
 };
 
 std::string snapshotState()
@@ -409,7 +412,7 @@ std::string snapshotState()
     j["hitMarker"] = gSet.hitMarker.load(); j["fovPulse"] = gSet.fovPulse.load(); // 1.28
     j["streamProof"] = gSet.streamProof.load(); j["autoUnbind"] = gSet.autoUnbind.load(); // 1.29
     j["presetCycleKey"] = gSet.presetCycleKey.load(); j["autoSave"] = gSet.autoSave.load(); // 1.30
-    j["aimPriority"] = gSet.aimPriority.load(); // 1.31
+    j["aimPriority"] = gSet.aimPriority.load(); // 1.31, "sessionClock"
     j["crosshairOn"] = gSet.crosshairOn.load();
     j["crosshairSize"] = gSet.crosshairSize.load();
     j["crosshairThickness"] = gSet.crosshairThickness.load();
@@ -458,7 +461,7 @@ void applySnapshotState(const std::string& state)
     flag("hitMarker", gSet.hitMarker); flag("fovPulse", gSet.fovPulse); // 1.28
     flag("streamProof", gSet.streamProof); flag("autoUnbind", gSet.autoUnbind); // 1.29
     num("presetCycleKey", gSet.presetCycleKey); flag("autoSave", gSet.autoSave); // 1.30
-    num("aimPriority", gSet.aimPriority); // 1.31
+    num("aimPriority", gSet.aimPriority); // 1.31, "sessionClock"
     flag("onboardingDone", gSet.onboardingDone);
     num("panicDisableKey", gSet.panicDisableKey); // 1.24
     num("fpsCap", gSet.fpsCap); // 1.24
@@ -1671,6 +1674,7 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
                     toggle("fovpulse", "FOV pulse", gSet.fovPulse, "The FOV circle breathes while a target is locked");
                     toggle("streamproof", "Stream-proof overlay", gSet.streamProof, "Hide the overlay from screenshots and captures");
                     toggle("autosave", "Auto-save settings", gSet.autoSave, "Write the config every 30 s when something changed");
+                    toggle("sessionclock", "Session clock", gSet.sessionClock, "Show how long the overlay has been open in the footer");
                     toggle("autounbind", "Smart rebind", gSet.autoUnbind, "Rebinding a key frees it from the other slot instead of warning");
                 }
                 // 1.24: overlay performance sliders (Simple view).
@@ -1727,6 +1731,7 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
                 toggle("fovpulseA", "FOV pulse", gSet.fovPulse, "The FOV circle breathes while a target is locked");
                 toggle("streamproofA", "Stream-proof overlay", gSet.streamProof, "Hide the overlay from screenshots and captures");
                 toggle("autosaveA", "Auto-save settings", gSet.autoSave, "Write the config every 30 s when something changed");
+                toggle("sessionclockA", "Session clock", gSet.sessionClock, "Show how long the overlay has been open in the footer");
                 toggle("autounbindA", "Smart rebind", gSet.autoUnbind, "Rebinding a key frees it from the other slot instead of warning");
                 toggle("rgbaccent", "RGB accent cycle", gSet.rgbAccent, "Cycle the accent hue through the menu in real time");
                 toggle("autoplay", "Full auto", gSet.autoPlay,
@@ -1938,7 +1943,9 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
             ImVec4(statusColor.x, statusColor.y, statusColor.z, statusAlpha), status.c_str());
         draw->PopClipRect();
     } else {
-        const std::string rightText = std::string("nightfall ") + app::versionString() + "  \u00b7  read-only";
+        // 1.31: session clock (mm:ss, or h:mm:ss from the first hour) in front of the version line.
+        const uint64_t sessionSec = static_cast<uint64_t>((GetTickCount64() - gSessionStartMs) / 1000ULL);
+        const std::string rightText = nf::footerRightText(app::versionString(), gSet.sessionClock.load(), sessionSec);
         const float rightW = widgets::textSize(theme::smallFont, 14.f, rightText.c_str()).x;
         widgets::text(draw, theme::smallFont, 14.f, ImVec2(winPos.x + winSize.x - rightW - 16.f, footerTextY),
             theme::mutedText, rightText.c_str());

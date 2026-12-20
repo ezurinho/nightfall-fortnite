@@ -8,6 +8,16 @@
   never widens it. Pure `aimPriorityScore` / `aimPriorityNext`.
 - 4912 checks, renders regenerated.
 
+## 1.32 — session clock
+
+- **Session clock**: the footer status bar shows how long the overlay has been
+  open (`session 12:34 · nightfall 1.31 · read-only`), counting up from the
+  start. Format is `mm:ss` under an hour and `h:mm:ss` from the first hour
+  (pure `sessionClockText` / `footerRightText`, unit tested).
+- **Toggle**: Config → Session clock (Simple and Advanced pages, on by default,
+  saved in `offsets.json` as `session_clock`, included in profiles).
+- 4923 checks, renders regenerated at 1920x1080, 1440x900 and 390x844.
+
 ## 1.30 — preset cycle key, config auto-save
 
 - **Preset cycle hotkey**: bind a key that steps Legit -> Legit+ -> Semi-rage
