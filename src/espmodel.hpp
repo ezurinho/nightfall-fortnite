@@ -640,6 +640,16 @@ inline float crosshairGapBounce(int baseGapPx, long long nowMs, long long lastCl
     return static_cast<float>(baseGapPx) + bounce;
 }
 
+// 1.47: lock age suffix for the target chip - seconds under a minute, then
+// m:ss. Pure.
+inline std::string lockAgeSuffix(long long lockStartMs, long long nowMs)
+{
+    if (lockStartMs <= 0 || nowMs < lockStartMs) return {};
+    const long long s = (nowMs - lockStartMs) / 1000;
+    if (s < 60) return " " + std::to_string(s) + "s";
+    return " " + std::to_string(s / 60) + ":" + (s % 60 < 10 ? "0" : "") + std::to_string(s % 60);
+}
+
 // 1.46: radar threat border - the ring shifts red as the nearest visible
 // enemy closes inside radar range. Packed ABGR like IM_COL32. Pure.
 inline unsigned radarThreatColor(bool enabled, bool enemyVisible,

@@ -488,7 +488,7 @@ static void testOffsetsFeed()
 static void testSelfUpdate()
 {
     using namespace app;
-    CHECK(std::string(versionString()) == "1.46");
+    CHECK(std::string(versionString()) == "1.47");
     // 1.10: Simple / Advanced view defaults to Simple and round-trips through config.
     CHECK(app::gSet.advancedView.load() == false);
     // 1.16: null bullet fallback helper + null_aim_fallback persistence.
@@ -749,7 +749,7 @@ static void testSelfUpdate()
         bool parsed = true;
         try { profile = nlohmann::json::parse(profileText); } catch (...) { parsed = false; }
         CHECK(parsed);
-        CHECK(profile.contains("version") && profile["version"] == "1.46");
+        CHECK(profile.contains("version") && profile["version"] == "1.47");
         CHECK(profile.contains("preset"));
         CHECK(profile.contains("settings") && profile["settings"].is_object());
         CHECK(profile["settings"].contains("aim_fov"));
@@ -1739,6 +1739,16 @@ int main()
         const unsigned farC = nf::radarThreatColor(true, true, 90.f, 100.f);
         const unsigned nearC = nf::radarThreatColor(true, true, 10.f, 100.f);
         CHECK(((nearC >> 24) & 0xFFu) > ((farC >> 24) & 0xFFu));
+    }
+
+    // 1.47: lock age suffix.
+    {
+        CHECK(nf::lockAgeSuffix(0, 1000) == "");       // no lock
+        CHECK(nf::lockAgeSuffix(2000, 1000) == "");    // clock behind
+        CHECK(nf::lockAgeSuffix(1000, 1500) == " 0s");
+        CHECK(nf::lockAgeSuffix(1000, 8300) == " 7s");
+        CHECK(nf::lockAgeSuffix(1000, 61000) == " 1:00");
+        CHECK(nf::lockAgeSuffix(1000, 95000) == " 1:34");
     }
 
     std::printf("\n%d checks, %d failures\n", gChecks, gFailures);
