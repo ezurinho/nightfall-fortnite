@@ -12,7 +12,22 @@ Overlay                 D3D11 -> DIB -> UpdateLayeredWindow, WS_EX_LAYERED | WS_
 Offsets                 offsets.json, hot-editable, one-command update from a public dump
 ```
 
-[![Download nightfall.exe](https://img.shields.io/badge/Download-v1.32-2f855a?style=for-the-badge&logo=github)](https://github.com/ezurinho/nightfall-fortnite/releases/latest)
+[![Download nightfall.exe](https://img.shields.io/badge/Download-v1.50-2f855a?style=for-the-badge&logo=github)](https://github.com/ezurinho/nightfall-fortnite/releases/latest)
+
+## Narrow HUD and preview version pill (1.50)
+
+On narrow displays (under 480 px wide, like 390x844) the overlay HUD now
+switches to a compact layout: the status line reads
+`world ok  p 7  42 m  cam ok  60 fps` at 15 px, hints have a short form
+(`launch Fortnite, then --update-offsets`, `in lobby? waiting for match`), and
+the bottom hotkey strip keeps only the pairs that fit inside the screen width
+(`menu INS  panic F8  esp F2  aim F4  aim key F6` when they fit). At 1920 and
+1440 the HUD is unchanged. The preview fixture now takes its version from
+`versionString()` and is marked up to date, so previews never show a stale
+`update 1.49` pill; the header pill still appears when a newer release exists.
+Pure helpers live in `src/hudlayout.hpp` (5047 checks, 0 failures).
+Renders: `docs/renders/menu-preview-{1920x1080,1440x900,390x844}.png`.
+Evidence: `nightfall.exe --version` -> `nightfall 1.50`.
 
 ## What 1.24 changes
 

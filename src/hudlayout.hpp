@@ -1,0 +1,74 @@
+#pragma once
+// 1.49: narrow HUD layout helpers. Pure, header-only, unit tested.
+// On displays narrower than 480 px (e.g. 390x844) the full HUD status line
+// ("nightfall  world ok  players 7  nearest 42 m  camera ok  60 fps") and the
+// bottom hotkey strip are wider than the screen and get clipped. These helpers
+// build short versions that fit, and drop hotkey pairs that do not fit.
+
+#include <cstdio>
+#include <string>
+#include <utility>
+#include <vector>
+
+namespace nf {
+
+inline constexpr float kNarrowHudWidth = 480.f;
+
+// True when the display is too narrow for the full HUD lines.
+inline bool narrowHud(float displayW) { return displayW < kNarrowHudWidth; }
+
+// Short status line for narrow displays. Keeps the same fields as the wide
+// line (world, players, nearest, camera, fps) with compact labels.
+inline std::string hudNarrowText(bool worldOk, size_t players, double nearest,
+    bool cameraOk, float fps)
+{
+    char text[192]{};
+    if (nearest >= 0.0)
+        std::snprintf(text, sizeof(text), "world %s  p %zu  %.0f m  cam %s  %.0f fps",
+            worldOk ? "ok" : "none", players, nearest, cameraOk ? "ok" : "none", fps);
+    else
+        std::snprintf(text, sizeof(text), "world %s  p %zu  cam %s  %.0f fps",
+            worldOk ? "ok" : "none", players, cameraOk ? "ok" : "none", fps);
+    return std::string(text);
+}
+
+// Short hint line for narrow displays, one per state (empty when in match).
+inline const char* hudNarrowHint(bool worldOk, bool listOk, bool hasPlayers, bool cameraOk)
+{
+    if (!worldOk) return "launch Fortnite, then --update-offsets";
+    if (!listOk) return "player list unreadable";
+    if (!hasPlayers) return "in lobby? waiting for match";
+    if (!cameraOk) return "camera unresolved";
+    return "";
+}
+
+// Hotkey strip that fits a character budget: pairs are appended in order
+// ("label key", two spaces between items) while the line stays within
+// maxChars. The first pair is always kept if it alone fits; items after a
+// pair that does not fit are dropped so the strip never clips.
+inline std::string hudKeyLine(const std::vector<std::pair<std::string, std::string>>& pairs,
+    size_t maxChars)
+{
+    std::string out;
+    for (const auto& kv : pairs) {
+        if (kv.first.empty() || kv.second.empty()) continue;
+        const std::string item = kv.first + " " + kv.second;
+        if (out.empty()) {
+            if (item.size() > maxChars) break;
+            out = item;
+        } else if (out.size() + 2 + item.size() <= maxChars) {
+            out += "  " + item;
+        } else {
+            break;
+        }
+    }
+    return out;
+}
+
+// True when a line of `chars` characters fits in `availPx` at `pxPerChar`.
+inline bool hudLineFits(size_t chars, float pxPerChar, float availPx)
+{
+    return static_cast<float>(chars) * pxPerChar <= availPx;
+}
+
+} // namespace nf

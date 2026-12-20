@@ -400,15 +400,17 @@ int main(int argc, char** argv)
     }
 
     // 1.23: real canvas sizes (NF_PREVIEW_SIZES=1): 1920x1080 and 1440x900
-    // menu frames with the update pill on, and a 390x844 portrait HUD frame.
+    // menu frames, and a 390x844 portrait HUD frame. 1.49: the fixture is
+    // derived from versionString() and marked up to date, so the preview never
+    // shows a stale "update X" pill; the real update pill is covered by tests.
     if (std::getenv("NF_PREVIEW_SIZES")) {
         app::UpdateInfo ui;
         ui.current = app::versionString();
-        ui.latest = "1.49";
-        ui.tag = "v1.49";
+        ui.latest = app::versionString();
+        ui.tag = std::string("v") + app::versionString();
         ui.exeUrl = "https://example.test/nightfall.exe";
         ui.checked = true;
-        ui.available = true;
+        ui.available = false;
         ui.notes = "Auto-update checks every 10 minutes and on focus\nUpdate pill in the header only when newer\nFull auto attach loop";
         app::setUpdateInfoForTest(ui);
         app::gSet.onboardingDone = true;

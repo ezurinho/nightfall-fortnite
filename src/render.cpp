@@ -4,6 +4,7 @@
 #include "selfupdate.hpp"
 #include "update_schedule.hpp"
 #include "session_clock.hpp" // 1.31: session clock in the footer
+#include "hudlayout.hpp" // 1.49: narrow HUD layout
 #include "theme.hpp"
 #include "undostack.hpp"
 #include "widgets.hpp"
@@ -618,11 +619,24 @@ void drawHud(const State& state)
     else if (state.players.empty()) hint = "in lobby? waiting for a match";
     else if (!state.camera.valid) hint = "camera unresolved";
 
+    // 1.49: narrow displays (< 480 px, e.g. 390x844) get the compact status
+    // line and short hint so nothing is clipped at the right edge.
+    const ImVec2 hudDsp = ImGui::GetIO().DisplaySize;
+    const bool narrow = nf::narrowHud(hudDsp.x);
+    const std::string narrowText = narrow
+        ? nf::hudNarrowText(state.world != 0, alive, nearest, state.camera.valid, ImGui::GetIO().Framerate)
+        : std::string();
+    const char* narrowHint = narrow
+        ? nf::hudNarrowHint(state.world != 0, state.listOk, !state.players.empty(), state.camera.valid)
+        : "";
+    const char* shownText = narrow ? narrowText.c_str() : text;
+    const char* shownHint = narrow ? narrowHint : hint;
     ImDrawList* draw = ImGui::GetBackgroundDrawList();
-    const ImVec2 at(18.f, 14.f);
-    ImFont* font = theme::mediumFont;
-    const ImVec2 size = font ? font->CalcTextSizeA(21.f, 100000.f, 0.f, text)
-                             : ImGui::CalcTextSize(text);
+    const ImVec2 at = narrow ? ImVec2(10.f, 12.f) : ImVec2(18.f, 14.f);
+    ImFont* font = narrow ? theme::smallFont : theme::mediumFont;
+    const float fontPx = narrow ? 15.f : 21.f;
+    const ImVec2 size = font ? font->CalcTextSizeA(fontPx, 100000.f, 0.f, shownText)
+                             : ImGui::CalcTextSize(shownText);
 
     // 1.24: panic-disable feedback: a top-centre banner that flashes for 1.5 s
     // after the panic disable key fires (alpha envelope in nf::panicFlashAlpha).
@@ -642,13 +656,13 @@ void drawHud(const State& state)
     }
 
     draw->AddRectFilled(ImVec2(at.x - 8.f, at.y - 5.f),
-        ImVec2(at.x + size.x + 8.f, at.y + size.y + 5.f), IM_COL32(0, 0, 0, 140), 4.f);
-    if (font) draw->AddText(font, 21.f, at, color, text);
-    else draw->AddText(at, color, text);
-    if (*hint) {
+        ImVec2(std::min(hudDsp.x - 2.f, at.x + size.x + 8.f), at.y + size.y + 5.f), IM_COL32(0, 0, 0, 140), 4.f);
+    if (font) draw->AddText(font, fontPx, at, color, shownText);
+    else draw->AddText(at, color, shownText);
+    if (*shownHint) {
         const ImVec2 hintAt(at.x, at.y + size.y + 2.f);
-        if (font) draw->AddText(font, 21.f, hintAt, color, hint);
-        else draw->AddText(hintAt, color, hint);
+        if (font) draw->AddText(font, fontPx, hintAt, color, shownHint);
+        else draw->AddText(hintAt, color, shownHint);
     }
 
     // 1.11: spectator count badge (top-left, below the status line).
@@ -716,11 +730,21 @@ void drawHud(const State& state)
     const std::string kAim = keyName(gSet.aimKey.load());
     const std::string keys = "menu " + kMenu + "   panic " + kPanic + "   esp " + kEsp
         + "   aim " + kAimbot + "   aim key " + kAim;
-    const ImVec2 keyPos(18.f, ImGui::GetIO().DisplaySize.y - 30.f);
+    // 1.49: on narrow displays the strip keeps only the hotkey pairs that fit
+    // inside the screen width, so it never runs off the right edge.
+    std::string shownKeys = keys;
+    if (narrow) {
+        const float zeroW = ImGui::CalcTextSize("000000").x / 6.f;
+        const size_t maxChars = static_cast<size_t>(std::max(10.f, (hudDsp.x - 28.f) / std::max(1.f, zeroW)));
+        shownKeys = nf::hudKeyLine({ { "menu", kMenu }, { "panic", kPanic }, { "esp", kEsp },
+            { "aim", kAimbot }, { "aim key", kAim } }, maxChars);
+    }
+    const ImVec2 keyPos(narrow ? 10.f : 18.f, ImGui::GetIO().DisplaySize.y - (narrow ? 26.f : 30.f));
+    const float keysW = ImGui::CalcTextSize(shownKeys.c_str()).x;
     draw->AddRectFilled(ImVec2(keyPos.x - 8.f, keyPos.y - 4.f),
-        ImVec2(keyPos.x + ImGui::CalcTextSize(keys.c_str()).x + 8.f, keyPos.y + 20.f),
+        ImVec2(std::min(hudDsp.x - 2.f, keyPos.x + keysW + 8.f), keyPos.y + 20.f),
         IM_COL32(0, 0, 0, 130), 4.f);
-    draw->AddText(keyPos, IM_COL32(225, 228, 235, 210), keys.c_str());
+    if (!shownKeys.empty()) draw->AddText(keyPos, IM_COL32(225, 228, 235, 210), shownKeys.c_str());
 }
 
 void drawEsp()
