@@ -488,7 +488,7 @@ static void testOffsetsFeed()
 static void testSelfUpdate()
 {
     using namespace app;
-    CHECK(std::string(versionString()) == "1.40");
+    CHECK(std::string(versionString()) == "1.41");
     // 1.10: Simple / Advanced view defaults to Simple and round-trips through config.
     CHECK(app::gSet.advancedView.load() == false);
     // 1.16: null bullet fallback helper + null_aim_fallback persistence.
@@ -749,7 +749,7 @@ static void testSelfUpdate()
         bool parsed = true;
         try { profile = nlohmann::json::parse(profileText); } catch (...) { parsed = false; }
         CHECK(parsed);
-        CHECK(profile.contains("version") && profile["version"] == "1.40");
+        CHECK(profile.contains("version") && profile["version"] == "1.41");
         CHECK(profile.contains("preset"));
         CHECK(profile.contains("settings") && profile["settings"].is_object());
         CHECK(profile["settings"].contains("aim_fov"));
@@ -1674,6 +1674,17 @@ int main()
         CHECK(crosshairGapBounce(8, 1150, 1000) == 10.f);   // half decay
         CHECK(crosshairGapBounce(8, 1300, 1000) == 8.f);    // settled
         CHECK(crosshairGapBounce(8, 1000, 0) == 8.f);       // no clicks yet
+    }
+
+    // 1.41: text clamp + pill bounds.
+    {
+        CHECK(nf::clampCenteredTextX(500.f, 100.f, 1000.f, 6.f) == 450.f);
+        CHECK(nf::clampCenteredTextX(100.f, 400.f, 1000.f, 6.f) == 6.f);
+        CHECK(nf::clampCenteredTextX(990.f, 400.f, 1000.f, 6.f) == 594.f);
+        CHECK(nf::clampCenteredTextX(500.f, 998.f, 1000.f, 6.f) == 6.f);
+        float pr[4]{};
+        nf::textPillBounds(10.f, 20.f, 30.f, 15.f, 3.f, pr);
+        CHECK(pr[0] == 7.f && pr[1] == 17.f && pr[2] == 43.f && pr[3] == 38.f);
     }
 
     std::printf("\n%d checks, %d failures\n", gChecks, gFailures);

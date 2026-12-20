@@ -140,6 +140,8 @@ struct Settings {
     // 1.40: zen HUD (crosshair + hit marker only) and click stamp for the gap
     // bounce.
     std::atomic<bool> zenHud{ false };
+    // 1.41: soft background pill behind ESP names.
+    std::atomic<bool> textPill{ true };
     // 1.31: session clock in the footer status bar.
     std::atomic<bool> sessionClock{ true };
     std::atomic<int> crosshairStyle{ 0 };

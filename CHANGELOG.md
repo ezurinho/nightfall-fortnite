@@ -8,6 +8,13 @@
   never widens it. Pure `aimPriorityScore` / `aimPriorityNext`.
 - 4912 checks, renders regenerated.
 
+## 1.41 — name pills, on-screen text clamp
+
+- **Name pills**: soft dark rounded pill behind player names (toggle).
+- **Text clamp**: names and distance text clamp inside the screen instead of
+  clipping at the edges (pure `clampCenteredTextX`).
+- 4982 checks, renders regenerated.
+
 ## 1.40 — zen HUD, crosshair gap bounce
 
 - **Zen HUD**: one toggle keeps only the crosshair and hit marker on screen

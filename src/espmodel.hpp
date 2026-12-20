@@ -632,6 +632,28 @@ inline float crosshairGapBounce(int baseGapPx, long long nowMs, long long lastCl
     return static_cast<float>(baseGapPx) + bounce;
 }
 
+// 1.41: keep centered ESP text on screen: returns the left x for text of
+// textW pixels centred on centerX, clamped inside [margin, screenW - margin].
+inline float clampCenteredTextX(float centerX, float textW, float screenW, float margin)
+{
+    if (screenW <= 2.f * margin + 1.f) return margin;
+    if (textW >= screenW - 2.f * margin) return margin;
+    float left = centerX - textW * 0.5f;
+    const float lo = margin, hi = screenW - textW - margin;
+    if (left < lo) left = lo;
+    if (left > hi) left = hi;
+    return left;
+}
+
+// 1.41: background pill bounds (left, top, right, bottom) for text at
+// (x, y) with size w x h and pad px of breathing room.
+inline void textPillBounds(float x, float y, float w, float h, float pad,
+    float out[4])
+{
+    out[0] = x - pad; out[1] = y - pad;
+    out[2] = x + w + pad; out[3] = y + h + pad;
+}
+
 // 1.39: trigger fire modes. 0 = hold (classic: fire while the key is down and
 // a candidate is under the crosshair), 1 = tap (one shot per crosshair entry;
 // re-arming needs the target to leave and come back).
