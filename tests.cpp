@@ -488,7 +488,7 @@ static void testOffsetsFeed()
 static void testSelfUpdate()
 {
     using namespace app;
-    CHECK(std::string(versionString()) == "1.42");
+    CHECK(std::string(versionString()) == "1.43");
     // 1.10: Simple / Advanced view defaults to Simple and round-trips through config.
     CHECK(app::gSet.advancedView.load() == false);
     // 1.16: null bullet fallback helper + null_aim_fallback persistence.
@@ -749,7 +749,7 @@ static void testSelfUpdate()
         bool parsed = true;
         try { profile = nlohmann::json::parse(profileText); } catch (...) { parsed = false; }
         CHECK(parsed);
-        CHECK(profile.contains("version") && profile["version"] == "1.42");
+        CHECK(profile.contains("version") && profile["version"] == "1.43");
         CHECK(profile.contains("preset"));
         CHECK(profile.contains("settings") && profile["settings"].is_object());
         CHECK(profile["settings"].contains("aim_fov"));
@@ -1695,6 +1695,17 @@ int main()
         CHECK(crosshairVisible(true, false, true, false) == true);
         CHECK(crosshairVisible(false, true, false, false) == false);
         CHECK(crosshairVisible(false, true, true, true) == false);
+    }
+
+    // 1.43: hit streak chaining + tint.
+    {
+        CHECK(nf::hitStreakNext(0, 1000, 0) == 1);          // first ever
+        CHECK(nf::hitStreakNext(3, 1500, 1200) == 4);       // chained
+        CHECK(nf::hitStreakNext(3, 3000, 1200) == 1);       // gap reset
+        CHECK(nf::hitStreakNext(3, 1000, 1200) == 4);       // clock behind
+        CHECK(nf::hitStreakColor(1) == nf::hitStreakColor(1));
+        CHECK(nf::hitStreakColor(9) == nf::hitStreakColor(5)); // cap
+        CHECK(nf::hitStreakColor(2) != nf::hitStreakColor(1)); // tint moves
     }
 
     std::printf("\n%d checks, %d failures\n", gChecks, gFailures);

@@ -144,6 +144,8 @@ struct Settings {
     std::atomic<bool> textPill{ true };
     // 1.42: hide the crosshair while the menu is open.
     std::atomic<bool> crosshairHideMenu{ true };
+    // 1.43: hit-marker streak counter display.
+    std::atomic<bool> hitStreak{ true };
     // 1.31: session clock in the footer status bar.
     std::atomic<bool> sessionClock{ true };
     std::atomic<int> crosshairStyle{ 0 };
@@ -169,6 +171,7 @@ std::string offsetsStatusShort();
 
 extern Settings gSet;
 extern std::atomic<double> gPanicFlashAt; // 1.24: last panic-disable press, for the status flash
+extern std::atomic<int> gHitStreak; // 1.43: chained trigger fires
 extern std::atomic<unsigned long long> gHitMarkerAtMs; // 1.28: last trigger fire (GetTickCount64 ms)
 extern std::atomic<long long> gSpectatorAlertAtMs; // 1.34: last 0 -> 1+ spectator edge
 extern std::atomic<long long> gLastClickMs; // 1.40: last sent left click (gap bounce)

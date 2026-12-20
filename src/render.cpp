@@ -374,7 +374,7 @@ const char* const kUndoFields[] = {
     "panicDisableKey", "fpsCap", "renderScale",
     "crosshairOn", "crosshairStyle", "crosshairSize", "crosshairThickness", "crosshairGap", "crosshairColor",
     "aimSmoothPercent", "soundAlerts", "soundVolume", "hudStrip", "snaplineStyle", "fpsGraph",
-    "hitMarker", "fovPulse", "streamProof", "autoUnbind", "presetCycleKey", "autoSave", "aimPriority", "sessionClock", "maxNameChars", "spectatorAlert", "radarTrails", "skeletonWidthPct", "skeletonColorMode", "boxFillPct", "boxRadiusPx", "fovCircleStyle", "triggerFireMode", "triggerTapMs", "zenHud", "textPill", "crosshairHideMenu"
+    "hitMarker", "fovPulse", "streamProof", "autoUnbind", "presetCycleKey", "autoSave", "aimPriority", "sessionClock", "maxNameChars", "spectatorAlert", "radarTrails", "skeletonWidthPct", "skeletonColorMode", "boxFillPct", "boxRadiusPx", "fovCircleStyle", "triggerFireMode", "triggerTapMs", "zenHud", "textPill", "crosshairHideMenu", "hitStreak"
 };
 
 std::string snapshotState()
@@ -429,6 +429,7 @@ std::string snapshotState()
     j["zenHud"] = gSet.zenHud.load(); // 1.40
     j["textPill"] = gSet.textPill.load(); // 1.41
     j["crosshairHideMenu"] = gSet.crosshairHideMenu.load(); // 1.42
+    j["hitStreak"] = gSet.hitStreak.load(); // 1.43
     j["crosshairOn"] = gSet.crosshairOn.load();
     j["crosshairSize"] = gSet.crosshairSize.load();
     j["crosshairThickness"] = gSet.crosshairThickness.load();
@@ -487,6 +488,7 @@ void applySnapshotState(const std::string& state)
     flag("zenHud", gSet.zenHud); // 1.40
     flag("textPill", gSet.textPill); // 1.41
     flag("crosshairHideMenu", gSet.crosshairHideMenu); // 1.42
+    flag("hitStreak", gSet.hitStreak); // 1.43
     flag("onboardingDone", gSet.onboardingDone);
     num("panicDisableKey", gSet.panicDisableKey); // 1.24
     num("fpsCap", gSet.fpsCap); // 1.24
@@ -736,11 +738,19 @@ void drawEsp()
             gHitMarkerAtMs.load())) {
         ImDrawList* hdraw = ImGui::GetBackgroundDrawList();
         const float r = 7.f, gap = 2.5f;
-        const ImU32 hc = IM_COL32(255, 255, 255, 230);
+        // 1.43: the marker tints toward gold as the streak grows.
+        const int streak = gHitStreak.load();
+        const ImU32 hc = static_cast<ImU32>(nf::hitStreakColor(streak)); // 1.43
         hdraw->AddLine(ImVec2(cx - gap - r, cy - gap - r), ImVec2(cx - gap, cy - gap), hc, 2.f);
         hdraw->AddLine(ImVec2(cx + gap, cy + gap), ImVec2(cx + gap + r, cy + gap + r), hc, 2.f);
         hdraw->AddLine(ImVec2(cx + gap, cy - gap), ImVec2(cx + gap + r, cy - gap - r), hc, 2.f);
         hdraw->AddLine(ImVec2(cx - gap - r, cy + gap + r), ImVec2(cx - gap, cy + gap), hc, 2.f);
+        if (gSet.hitStreak.load() && streak >= 2) { // 1.43: chain count
+            char sbuf[16]{};
+            std::snprintf(sbuf, sizeof(sbuf), "x%d", streak);
+            const ImVec2 tsz = ImGui::CalcTextSize(sbuf);
+            hdraw->AddText(ImVec2(cx - tsz.x * 0.5f, cy + gap + r + 3.f), hc, sbuf);
+        }
     }
     // 1.9: FOV arrows: for each player not on screen, a small triangle on the
     // FOV circle pointing at their bearing (classic external-cheat indicator).
@@ -1498,6 +1508,7 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
                 toggle("names", "Names", gSet.names, "Decrypted player names above the head");
                 toggle("namepill", "Name pills", gSet.textPill, "Soft dark pill behind player names"); // 1.41
                 toggle("xhairmenu", "Hide crosshair in menu", gSet.crosshairHideMenu, "Crosshair vanishes while the settings menu is open"); // 1.42
+                toggle("hitstreak", "Hit streak", gSet.hitStreak, "Chained trigger fires tint the marker gold and show the count"); // 1.43
                 toggle("distance", "Distance", gSet.distance, "Distance in metres below the box");
                 {
                     int nameMax = gSet.maxNameChars.load();
