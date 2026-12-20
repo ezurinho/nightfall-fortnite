@@ -614,6 +614,17 @@ inline int crosshairArms(int style, float size, float gap, CrossArm out[4])
     return n;
 }
 
+// 1.33: radar zoom presets for the hotkey: 100 m -> 200 m -> 400 m -> 800 m
+// -> back to 100. Picks the next preset strictly above the current value so
+// custom slider values land on the first preset bigger than them.
+inline float radarRangeNext(float current)
+{
+    constexpr float kPresets[] = { 100.f, 200.f, 400.f, 800.f };
+    for (const float preset : kPresets)
+        if (preset > current) return preset;
+    return kPresets[0];
+}
+
 // 1.31: aim priority modes. 0 = closest to crosshair (default), 1 = closest
 // physically (world metres, not pixels), 2 = visible first (unspotted
 // candidates get a flat penalty). The base score is the screen distance; the

@@ -119,12 +119,13 @@ void pollKeyCapture()
                     int binds[] = { gSet.menuKey.load(), gSet.aimKey.load(), gSet.triggerKey.load(),
                         gSet.panicKey.load(), gSet.espToggleKey.load(), gSet.aimBotToggleKey.load(),
                         gSet.panicDisableKey.load(), gSet.crosshairCycleKey.load(),
-                        gSet.presetCycleKey.load() };
-                    if (nf::resolveBindConflict(binds, 9, state.slot, vk)) {
+                        gSet.presetCycleKey.load(), gSet.radarCycleKey.load() };
+                    if (nf::resolveBindConflict(binds, 10, state.slot, vk)) {
                         gSet.menuKey = binds[0]; gSet.aimKey = binds[1]; gSet.triggerKey = binds[2];
                         gSet.panicKey = binds[3]; gSet.espToggleKey = binds[4];
                         gSet.aimBotToggleKey = binds[5]; gSet.panicDisableKey = binds[6];
                         gSet.crosshairCycleKey = binds[7]; gSet.presetCycleKey = binds[8];
+                        gSet.radarCycleKey = binds[9];
                     }
                 }
                 if (state.slot == 0) gSet.menuKey = vk;
@@ -136,6 +137,7 @@ void pollKeyCapture()
                 else if (state.slot == 6) gSet.panicDisableKey = vk;
                 else if (state.slot == 7) gSet.crosshairCycleKey = vk; // 1.26
                 else if (state.slot == 8) gSet.presetCycleKey = vk; // 1.30
+                else if (state.slot == 9) gSet.radarCycleKey = vk; // 1.33
             }
             state.slot = -1;
         }
@@ -1598,11 +1600,12 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
                 keybindRow("panicdis", "Panic disable key", 6, gSet.panicDisableKey); // 1.24
                 keybindRow("xhcycle", "Crosshair cycle key", 7, gSet.crosshairCycleKey); // 1.26
                 keybindRow("presetcycle", "Preset cycle key", 8, gSet.presetCycleKey); // 1.30
+                keybindRow("radarcycle", "Radar zoom cycle key", 9, gSet.radarCycleKey); // 1.33
                 const int bound[] = { gSet.menuKey.load(), gSet.aimKey.load(), gSet.triggerKey.load(),
                     gSet.panicKey.load(), gSet.espToggleKey.load(), gSet.aimBotToggleKey.load(),
                     gSet.panicDisableKey.load(), gSet.crosshairCycleKey.load(),
-                    gSet.presetCycleKey.load() };
-                const int conflicts = nf::keyConflictCount(bound, 9);
+                    gSet.presetCycleKey.load(), gSet.radarCycleKey.load() };
+                const int conflicts = nf::keyConflictCount(bound, 10);
                 if (conflicts > 0)
                     noteLine(("key conflict: " + std::to_string(conflicts) + " shared binding(s)").c_str(), theme::warning);
                 noteLine("Panic hides the overlay and stops aim. Panic disable (F12) turns aimbot, triggerbot and ESP off.");

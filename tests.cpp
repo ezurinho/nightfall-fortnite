@@ -488,7 +488,7 @@ static void testOffsetsFeed()
 static void testSelfUpdate()
 {
     using namespace app;
-    CHECK(std::string(versionString()) == "1.32");
+    CHECK(std::string(versionString()) == "1.33");
     // 1.10: Simple / Advanced view defaults to Simple and round-trips through config.
     CHECK(app::gSet.advancedView.load() == false);
     // 1.16: null bullet fallback helper + null_aim_fallback persistence.
@@ -749,7 +749,7 @@ static void testSelfUpdate()
         bool parsed = true;
         try { profile = nlohmann::json::parse(profileText); } catch (...) { parsed = false; }
         CHECK(parsed);
-        CHECK(profile.contains("version") && profile["version"] == "1.32");
+        CHECK(profile.contains("version") && profile["version"] == "1.33");
         CHECK(profile.contains("preset"));
         CHECK(profile.contains("settings") && profile["settings"].is_object());
         CHECK(profile["settings"].contains("aim_fov"));
@@ -1575,6 +1575,17 @@ int main()
         CHECK(sessionClockText(360000ULL) == "100:00:00");
         CHECK(footerRightText("1.32", true, 65) == "session 01:05  ·  nightfall 1.32  ·  read-only");
         CHECK(footerRightText("1.32", false, 65) == "nightfall 1.32  ·  read-only");
+    }
+
+    // 1.33: radar zoom presets.
+    {
+        using namespace nf;
+        CHECK(radarRangeNext(100.f) == 200.f);
+        CHECK(radarRangeNext(200.f) == 400.f);
+        CHECK(radarRangeNext(400.f) == 800.f);
+        CHECK(radarRangeNext(800.f) == 100.f);   // wraps to the start
+        CHECK(radarRangeNext(137.f) == 200.f);   // custom value -> next preset up
+        CHECK(radarRangeNext(50.f) == 100.f);
     }
 
     std::printf("\n%d checks, %d failures\n", gChecks, gFailures);

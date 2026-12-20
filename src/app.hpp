@@ -117,6 +117,8 @@ struct Settings {
     std::atomic<bool> autoSave{ true };
     // 1.31: aim priority mode (0 crosshair, 1 health, 2 visible-first).
     std::atomic<int> aimPriority{ 0 };
+    // 1.33: hotkey cycling the radar zoom presets (0 = none).
+    std::atomic<int> radarCycleKey{ 0 };
     // 1.31: session clock in the footer status bar.
     std::atomic<bool> sessionClock{ true };
     std::atomic<int> crosshairStyle{ 0 };
