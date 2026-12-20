@@ -8,6 +8,11 @@
   never widens it. Pure `aimPriorityScore` / `aimPriorityNext`.
 - 4912 checks, renders regenerated.
 
+## 1.47 — lock age
+
+- The locked-target chip ages the hold: "locked name 87 m 42s", then m:ss.
+- 5012 checks, renders regenerated.
+
 ## 1.46 — threat ring
 
 - The radar border reddens as the nearest visible enemy closes inside radar

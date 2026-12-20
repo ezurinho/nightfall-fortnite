@@ -28,6 +28,7 @@ Snapshot gSnapshot;
 std::mutex gConfigFileMtx;
 std::atomic<double> gPanicFlashAt{ -100.0 }; // 1.24: panic-disable status flash timestamp
 std::atomic<int> gHitStreak{ 0 }; // 1.43: chained trigger fires
+std::atomic<long long> gLockStartMs{ 0 }; // 1.47: when the current lock began
 std::atomic<unsigned long long> gHitMarkerAtMs{ 0 }; // 1.28: last trigger fire (GetTickCount64 ms)
 std::atomic<long long> gSpectatorAlertAtMs{ 0 }; // 1.34: last 0 -> 1+ spectator edge
 std::atomic<long long> gLastClickMs{ 0 }; // 1.40: last sent left click (gap bounce)

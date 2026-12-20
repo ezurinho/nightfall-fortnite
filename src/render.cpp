@@ -655,6 +655,12 @@ void drawHud(const State& state)
     // 1.15: locked target chip (aimbot tracking a player): name + distance.
     if (gSet.targetHud.load() && gAimTarget.load() != 0) {
         const uintptr_t lockedPawn = gAimTarget.load();
+        // 1.47: keep the lock-start stamp so the chip can age the hold.
+        static uintptr_t sLastPawn = 0;
+        if (lockedPawn != sLastPawn) {
+            sLastPawn = lockedPawn;
+            gLockStartMs = lockedPawn ? static_cast<long long>(GetTickCount64()) : 0;
+        }
         std::string targetName;
         double targetDistance = 0.0;
         bool locked = false;
@@ -666,7 +672,8 @@ void drawHud(const State& state)
                 break;
             }
         }
-        const std::string badge = nf::targetBadge(targetName, targetDistance, locked);
+        std::string badge = nf::targetBadge(targetName, targetDistance, locked);
+        if (locked) badge += nf::lockAgeSuffix(gLockStartMs.load(), static_cast<long long>(GetTickCount64())); // 1.47
         if (!badge.empty()) {
             const ImVec2 at3(at.x, nextY);
             const ImVec2 bs = ImGui::CalcTextSize(badge.c_str());
