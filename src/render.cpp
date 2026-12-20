@@ -301,7 +301,9 @@ void crosshairPreview(ImDrawList* draw, const ImVec2& center, int style, float s
 // 1.25: the real overlay crosshair, centred on the screen.
 void drawCrosshairOverlayImpl()
 {
-    if (!gSet.crosshairOn.load() || gPanic.load()) return;
+    if (!nf::crosshairVisible(app::gMenuOpen.load(), gSet.crosshairHideMenu.load(),
+        gSet.crosshairOn.load(), gPanic.load()))
+        return; // 1.42
     const int style = gSet.crosshairStyle.load();
     const ImVec2 center(ImGui::GetIO().DisplaySize.x * 0.5f, ImGui::GetIO().DisplaySize.y * 0.5f);
     // 1.40: the gap breathes open up to 4 px for 300 ms after each click.
@@ -372,7 +374,7 @@ const char* const kUndoFields[] = {
     "panicDisableKey", "fpsCap", "renderScale",
     "crosshairOn", "crosshairStyle", "crosshairSize", "crosshairThickness", "crosshairGap", "crosshairColor",
     "aimSmoothPercent", "soundAlerts", "soundVolume", "hudStrip", "snaplineStyle", "fpsGraph",
-    "hitMarker", "fovPulse", "streamProof", "autoUnbind", "presetCycleKey", "autoSave", "aimPriority", "sessionClock", "maxNameChars", "spectatorAlert", "radarTrails", "skeletonWidthPct", "skeletonColorMode", "boxFillPct", "boxRadiusPx", "fovCircleStyle", "triggerFireMode", "triggerTapMs", "zenHud", "textPill"
+    "hitMarker", "fovPulse", "streamProof", "autoUnbind", "presetCycleKey", "autoSave", "aimPriority", "sessionClock", "maxNameChars", "spectatorAlert", "radarTrails", "skeletonWidthPct", "skeletonColorMode", "boxFillPct", "boxRadiusPx", "fovCircleStyle", "triggerFireMode", "triggerTapMs", "zenHud", "textPill", "crosshairHideMenu"
 };
 
 std::string snapshotState()
@@ -426,6 +428,7 @@ std::string snapshotState()
     j["triggerFireMode"] = gSet.triggerFireMode.load(); j["triggerTapMs"] = gSet.triggerTapMs.load(); // 1.39
     j["zenHud"] = gSet.zenHud.load(); // 1.40
     j["textPill"] = gSet.textPill.load(); // 1.41
+    j["crosshairHideMenu"] = gSet.crosshairHideMenu.load(); // 1.42
     j["crosshairOn"] = gSet.crosshairOn.load();
     j["crosshairSize"] = gSet.crosshairSize.load();
     j["crosshairThickness"] = gSet.crosshairThickness.load();
@@ -483,6 +486,7 @@ void applySnapshotState(const std::string& state)
     num("triggerFireMode", gSet.triggerFireMode); num("triggerTapMs", gSet.triggerTapMs); // 1.39
     flag("zenHud", gSet.zenHud); // 1.40
     flag("textPill", gSet.textPill); // 1.41
+    flag("crosshairHideMenu", gSet.crosshairHideMenu); // 1.42
     flag("onboardingDone", gSet.onboardingDone);
     num("panicDisableKey", gSet.panicDisableKey); // 1.24
     num("fpsCap", gSet.fpsCap); // 1.24
@@ -1493,6 +1497,7 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
                 toggle("skeleton", "Skeleton", gSet.skeleton, "Bone lines for the 16 tracked bones");
                 toggle("names", "Names", gSet.names, "Decrypted player names above the head");
                 toggle("namepill", "Name pills", gSet.textPill, "Soft dark pill behind player names"); // 1.41
+                toggle("xhairmenu", "Hide crosshair in menu", gSet.crosshairHideMenu, "Crosshair vanishes while the settings menu is open"); // 1.42
                 toggle("distance", "Distance", gSet.distance, "Distance in metres below the box");
                 {
                     int nameMax = gSet.maxNameChars.load();

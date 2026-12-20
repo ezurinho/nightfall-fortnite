@@ -208,6 +208,7 @@ int runOverlay(wraith::Process& process, nf::Game& game, const std::string& conf
         menuWasDown = menuDown;
 
         ImGui::GetIO().MouseDrawCursor = menuOpen;
+    app::gMenuOpen = menuOpen; // 1.42: crosshair hide gate
         app::gMenuOpen = menuOpen;
 
         // 1.24: FPS cap and render scale are read from settings every frame so

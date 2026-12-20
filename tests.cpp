@@ -488,7 +488,7 @@ static void testOffsetsFeed()
 static void testSelfUpdate()
 {
     using namespace app;
-    CHECK(std::string(versionString()) == "1.41");
+    CHECK(std::string(versionString()) == "1.42");
     // 1.10: Simple / Advanced view defaults to Simple and round-trips through config.
     CHECK(app::gSet.advancedView.load() == false);
     // 1.16: null bullet fallback helper + null_aim_fallback persistence.
@@ -749,7 +749,7 @@ static void testSelfUpdate()
         bool parsed = true;
         try { profile = nlohmann::json::parse(profileText); } catch (...) { parsed = false; }
         CHECK(parsed);
-        CHECK(profile.contains("version") && profile["version"] == "1.41");
+        CHECK(profile.contains("version") && profile["version"] == "1.42");
         CHECK(profile.contains("preset"));
         CHECK(profile.contains("settings") && profile["settings"].is_object());
         CHECK(profile["settings"].contains("aim_fov"));
@@ -1685,6 +1685,16 @@ int main()
         float pr[4]{};
         nf::textPillBounds(10.f, 20.f, 30.f, 15.f, 3.f, pr);
         CHECK(pr[0] == 7.f && pr[1] == 17.f && pr[2] == 43.f && pr[3] == 38.f);
+    }
+
+    // 1.42: crosshair hide-while-menu gate.
+    {
+        using nf::crosshairVisible;
+        CHECK(crosshairVisible(true, true, true, false) == false);
+        CHECK(crosshairVisible(false, true, true, false) == true);
+        CHECK(crosshairVisible(true, false, true, false) == true);
+        CHECK(crosshairVisible(false, true, false, false) == false);
+        CHECK(crosshairVisible(false, true, true, true) == false);
     }
 
     std::printf("\n%d checks, %d failures\n", gChecks, gFailures);

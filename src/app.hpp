@@ -142,6 +142,8 @@ struct Settings {
     std::atomic<bool> zenHud{ false };
     // 1.41: soft background pill behind ESP names.
     std::atomic<bool> textPill{ true };
+    // 1.42: hide the crosshair while the menu is open.
+    std::atomic<bool> crosshairHideMenu{ true };
     // 1.31: session clock in the footer status bar.
     std::atomic<bool> sessionClock{ true };
     std::atomic<int> crosshairStyle{ 0 };
