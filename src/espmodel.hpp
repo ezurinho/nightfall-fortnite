@@ -614,6 +614,24 @@ inline int crosshairArms(int style, float size, float gap, CrossArm out[4])
     return n;
 }
 
+// 1.40: zen HUD gate — when zen mode is on the HUD keeps only the crosshair
+// and the hit marker; strips, sparkline, radar, chips and spectators drop.
+inline bool hudSectionVisible(bool zenMode, bool section)
+{
+    return !zenMode || section; // section=true marks zen-kept elements
+}
+
+// 1.40: crosshair gap bounce while firing: base gap + up to 4 px, decaying
+// linearly over the 300 ms window since the last click. Pure.
+inline float crosshairGapBounce(int baseGapPx, long long nowMs, long long lastClickMs)
+{
+    long long since = lastClickMs <= 0 ? 1000 : (nowMs - lastClickMs);
+    if (since < 0) since = 0;
+    const long long window = 300;
+    const float bounce = since >= window ? 0.f : 4.f * (1.f - static_cast<float>(since) / window);
+    return static_cast<float>(baseGapPx) + bounce;
+}
+
 // 1.39: trigger fire modes. 0 = hold (classic: fire while the key is down and
 // a candidate is under the crosshair), 1 = tap (one shot per crosshair entry;
 // re-arming needs the target to leave and come back).

@@ -8,6 +8,14 @@
   never widens it. Pure `aimPriorityScore` / `aimPriorityNext`.
 - 4912 checks, renders regenerated.
 
+## 1.40 — zen HUD, crosshair gap bounce
+
+- **Zen HUD**: one toggle keeps only the crosshair and hit marker on screen
+  (strips, sparkline, radar, chips, spectators all drop).
+- **Gap bounce**: the crosshair gap breathes open up to 4 px for 300 ms after
+  each sent click, decaying linearly (pure `crosshairGapBounce`).
+- 4977 checks, renders regenerated.
+
 ## 1.39 — trigger fire mode
 
 - **Hold / Tap trigger modes**: tap fires exactly one shot per crosshair entry

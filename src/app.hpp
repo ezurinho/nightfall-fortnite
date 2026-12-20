@@ -137,6 +137,9 @@ struct Settings {
     // 1.39: trigger fire mode (0 hold, 1 tap) + ms between shots in tap mode.
     std::atomic<int> triggerFireMode{ 0 };
     std::atomic<int> triggerTapMs{ 250 };
+    // 1.40: zen HUD (crosshair + hit marker only) and click stamp for the gap
+    // bounce.
+    std::atomic<bool> zenHud{ false };
     // 1.31: session clock in the footer status bar.
     std::atomic<bool> sessionClock{ true };
     std::atomic<int> crosshairStyle{ 0 };
@@ -164,6 +167,7 @@ extern Settings gSet;
 extern std::atomic<double> gPanicFlashAt; // 1.24: last panic-disable press, for the status flash
 extern std::atomic<unsigned long long> gHitMarkerAtMs; // 1.28: last trigger fire (GetTickCount64 ms)
 extern std::atomic<long long> gSpectatorAlertAtMs; // 1.34: last 0 -> 1+ spectator edge
+extern std::atomic<long long> gLastClickMs; // 1.40: last sent left click (gap bounce)
 extern std::atomic<int> gLastSpectatorCount; // 1.34: previous spectator count for edge detect
 
 // 1.11: NUL-terminated view of the std::atomic<char> name filter.
