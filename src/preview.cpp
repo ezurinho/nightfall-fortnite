@@ -404,8 +404,8 @@ int main(int argc, char** argv)
     if (std::getenv("NF_PREVIEW_SIZES")) {
         app::UpdateInfo ui;
         ui.current = app::versionString();
-        ui.latest = "1.38";
-        ui.tag = "v1.38";
+        ui.latest = "1.39";
+        ui.tag = "v1.39";
         ui.exeUrl = "https://example.test/nightfall.exe";
         ui.checked = true;
         ui.available = true;

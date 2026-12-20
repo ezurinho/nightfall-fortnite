@@ -375,6 +375,9 @@ void triggerStep(const nf::Camera& cam, uintptr_t mePawn,
         ULONGLONG upAt = 0;
         ULONGLONG lastShot = 0;
         ULONGLONG lastBeep = 0; // 1.25: sound alert cadence
+        // 1.39: tap mode — one shot per crosshair entry, min cadence.
+        bool firedForTarget = false;
+        ULONGLONG tapReadyAt = 0;
     };
     static TriggerState trig;
 
@@ -402,6 +405,13 @@ void triggerStep(const nf::Camera& cam, uintptr_t mePawn,
     }
     if (trig.holding) return;
     if (now - trig.lastShot < 60) return;
+    // 1.39: tap mode — after a shot the trigger re-arms only once the
+    // crosshair leaves a target, and not before the tap cadence elapses.
+    if (gSet.triggerFireMode.load() == 1) {
+        if (now < trig.tapReadyAt) return;
+    } else {
+        trig.firedForTarget = false;
+    }
 
     const int width = gScreenWidth.load();
     const int height = gScreenHeight.load();
@@ -432,9 +442,12 @@ void triggerStep(const nf::Camera& cam, uintptr_t mePawn,
     if (!hit) {
         trig.pending = false;
         trig.target = 0;
+        trig.firedForTarget = false; // 1.39: crosshair left -> re-arm tap mode
         return;
     }
 
+    // 1.39: tap mode refuses a second shot on the same crosshair entry.
+    if (gSet.triggerFireMode.load() == 1 && trig.firedForTarget) return;
     if (!trig.pending || trig.target != hit->pawn) {
         trig.pending = true;
         trig.target = hit->pawn;
@@ -454,6 +467,10 @@ void triggerStep(const nf::Camera& cam, uintptr_t mePawn,
     trig.pending = false;
     trig.target = 0;
     trig.upAt = now + static_cast<ULONGLONG>(hold);
+    if (gSet.triggerFireMode.load() == 1) { // 1.39
+        trig.firedForTarget = true;
+        trig.tapReadyAt = now + static_cast<ULONGLONG>(gSet.triggerTapMs.load());
+    }
     // 1.25: optional beep on fire, capped cadence so bursts do not drone.
     if (gSet.soundAlerts.load()) {
         if (nf::soundBeepAllowed(now, trig.lastBeep)) {
