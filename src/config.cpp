@@ -223,6 +223,8 @@ void loadSettings(const nlohmann::json& j)
     gSet.triggerTapMs = clampInt(jsonInt(s, "trigger_tap_ms", gSet.triggerTapMs.load()), 50, 2000);
     // 1.40: zen HUD.
     gSet.zenHud = jsonBool(s, "zen_hud", gSet.zenHud.load());
+    // 1.41: name pills.
+    gSet.textPill = jsonBool(s, "text_pill", gSet.textPill.load());
     gSet.sessionClock = jsonBool(s, "session_clock", gSet.sessionClock.load());
     gSet.crosshairStyle = clampInt(jsonInt(s, "crosshair_style", gSet.crosshairStyle.load()), 0, 3);
     gSet.crosshairSize = clampFloat(jsonFloat(s, "crosshair_size", gSet.crosshairSize.load()), 2.f, 60.f);
@@ -311,7 +313,8 @@ void resetSettingsDefaults()
     gSet.boxFillPct = 30;
     gSet.boxRadiusPx = 0; gSet.fovCircleStyle = 0;
     gSet.triggerFireMode = 0; gSet.triggerTapMs = 250;
-    gSet.zenHud = false; gSet.crosshairSize = 7.f; gSet.crosshairThickness = 2.f;
+    gSet.zenHud = false;
+    gSet.textPill = true; gSet.crosshairSize = 7.f; gSet.crosshairThickness = 2.f;
     gSet.crosshairGap = 3.f; gSet.crosshairColor = 0;
     gSet.aimSmoothPercent = 0;
     gSet.soundAlerts = false; gSet.soundVolume = 70;
@@ -406,6 +409,7 @@ bool saveSettings(const std::string& path)
         { "trigger_fire_mode", gSet.triggerFireMode.load() },
         { "trigger_tap_ms", gSet.triggerTapMs.load() },
         { "zen_hud", gSet.zenHud.load() },
+        { "text_pill", gSet.textPill.load() },
         { "session_clock", gSet.sessionClock.load() },
         { "crosshair_style", gSet.crosshairStyle.load() },
         { "crosshair_size", gSet.crosshairSize.load() },

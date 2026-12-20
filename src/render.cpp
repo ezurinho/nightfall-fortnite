@@ -372,7 +372,7 @@ const char* const kUndoFields[] = {
     "panicDisableKey", "fpsCap", "renderScale",
     "crosshairOn", "crosshairStyle", "crosshairSize", "crosshairThickness", "crosshairGap", "crosshairColor",
     "aimSmoothPercent", "soundAlerts", "soundVolume", "hudStrip", "snaplineStyle", "fpsGraph",
-    "hitMarker", "fovPulse", "streamProof", "autoUnbind", "presetCycleKey", "autoSave", "aimPriority", "sessionClock", "maxNameChars", "spectatorAlert", "radarTrails", "skeletonWidthPct", "skeletonColorMode", "boxFillPct", "boxRadiusPx", "fovCircleStyle", "triggerFireMode", "triggerTapMs", "zenHud"
+    "hitMarker", "fovPulse", "streamProof", "autoUnbind", "presetCycleKey", "autoSave", "aimPriority", "sessionClock", "maxNameChars", "spectatorAlert", "radarTrails", "skeletonWidthPct", "skeletonColorMode", "boxFillPct", "boxRadiusPx", "fovCircleStyle", "triggerFireMode", "triggerTapMs", "zenHud", "textPill"
 };
 
 std::string snapshotState()
@@ -425,6 +425,7 @@ std::string snapshotState()
     j["fovCircleStyle"] = gSet.fovCircleStyle.load(); // 1.38
     j["triggerFireMode"] = gSet.triggerFireMode.load(); j["triggerTapMs"] = gSet.triggerTapMs.load(); // 1.39
     j["zenHud"] = gSet.zenHud.load(); // 1.40
+    j["textPill"] = gSet.textPill.load(); // 1.41
     j["crosshairOn"] = gSet.crosshairOn.load();
     j["crosshairSize"] = gSet.crosshairSize.load();
     j["crosshairThickness"] = gSet.crosshairThickness.load();
@@ -481,6 +482,7 @@ void applySnapshotState(const std::string& state)
     num("fovCircleStyle", gSet.fovCircleStyle); // 1.38
     num("triggerFireMode", gSet.triggerFireMode); num("triggerTapMs", gSet.triggerTapMs); // 1.39
     flag("zenHud", gSet.zenHud); // 1.40
+    flag("textPill", gSet.textPill); // 1.41
     flag("onboardingDone", gSet.onboardingDone);
     num("panicDisableKey", gSet.panicDisableKey); // 1.24
     num("fpsCap", gSet.fpsCap); // 1.24
@@ -919,9 +921,17 @@ void drawEsp()
             const std::string label = nf::namePlaceholder(p.name, static_cast<int>(pi), zeroDecrypt);
             if (!label.empty()) {
                 const ImVec2 textSize = ImGui::CalcTextSize(label.c_str());
-                draw->AddText(ImVec2(rx - textSize.x * 0.5f, top - textSize.y - 2.f),
-                    IM_COL32(0, 0, 0, 180), label.c_str());
-                draw->AddText(ImVec2(rx - textSize.x * 0.5f, top - textSize.y - 3.f), color, label.c_str());
+                // 1.41: clamp inside the screen, optional soft pill behind.
+                const float nx = nf::clampCenteredTextX(rx, textSize.x, display.x, 6.f);
+                const float ny = top - textSize.y - 3.f;
+                if (gSet.textPill.load()) {
+                    float pr[4];
+                    nf::textPillBounds(nx, ny, textSize.x, textSize.y, 3.f, pr);
+                    draw->AddRectFilled(ImVec2(pr[0], pr[1]), ImVec2(pr[2], pr[3]),
+                        IM_COL32(0, 0, 0, 120), 2.f);
+                }
+                draw->AddText(ImVec2(nx, ny + 1.f), IM_COL32(0, 0, 0, 180), label.c_str());
+                draw->AddText(ImVec2(nx, ny), color, label.c_str());
             }
         }
 
@@ -929,7 +939,8 @@ void drawEsp()
             char text[48]{};
             std::snprintf(text, sizeof(text), "%.0f m", p.distance);
             const ImVec2 textSize = ImGui::CalcTextSize(text);
-            draw->AddText(ImVec2(rx - textSize.x * 0.5f, bottom + 2.f), color, text);
+            const float dx = nf::clampCenteredTextX(rx, textSize.x, display.x, 6.f); // 1.41
+            draw->AddText(ImVec2(dx, bottom + 2.f), color, text);
         }
 
         if (gSet.headDot.load()) {
@@ -1481,6 +1492,7 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
                 }
                 toggle("skeleton", "Skeleton", gSet.skeleton, "Bone lines for the 16 tracked bones");
                 toggle("names", "Names", gSet.names, "Decrypted player names above the head");
+                toggle("namepill", "Name pills", gSet.textPill, "Soft dark pill behind player names"); // 1.41
                 toggle("distance", "Distance", gSet.distance, "Distance in metres below the box");
                 {
                     int nameMax = gSet.maxNameChars.load();
