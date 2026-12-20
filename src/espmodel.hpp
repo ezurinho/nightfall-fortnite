@@ -614,6 +614,67 @@ inline int crosshairArms(int style, float size, float gap, CrossArm out[4])
     return n;
 }
 
+// 1.27: snapline anchor styles: 0 bottom-centre (classic), 1 bottom-left
+// screen corner, 2 top-centre (dropdown).
+inline int snaplineStyleCount() { return 3; }
+inline const char* snaplineStyleName(int style)
+{
+    switch (style) {
+    case 1: return "Corner";
+    case 2: return "Top";
+    default: return "Bottom";
+    }
+}
+inline bool snaplineStyleValid(int style) { return style >= 0 && style < snaplineStyleCount(); }
+
+// 1.27: FPS sparkline — a fixed-size rolling window of frame-rate samples with
+// a min/max envelope, pure so the HUD only owns the clock. Push returns true
+// when the sample was accepted (non-finite and absurd values are dropped).
+struct FpsSparkline {
+    static constexpr int kCapacity = 64;
+    float samples[kCapacity] = {};
+    int count = 0;
+    int head = 0; // next write slot (ring)
+
+    bool push(float fps)
+    {
+        if (!std::isfinite(fps) || fps < 0.f || fps > 1000.f) return false;
+        samples[head] = fps;
+        head = (head + 1) % kCapacity;
+        if (count < kCapacity) ++count;
+        return true;
+    }
+    float at(int index) const
+    {
+        // index 0 = oldest visible sample.
+        if (index < 0 || index >= count) return 0.f;
+        const int start = (head - count + kCapacity) % kCapacity;
+        return samples[(start + index) % kCapacity];
+    }
+    void minMax(float& lo, float& hi) const
+    {
+        lo = 0.f; hi = 0.f;
+        for (int i = 0; i < count; ++i) {
+            const float v = at(i);
+            if (i == 0 || v < lo) lo = v;
+            if (i == 0 || v > hi) hi = v;
+        }
+    }
+};
+
+// 1.27: one sparkline bar height in px for the HUD graph, clamped to the box.
+inline float sparklineBarHeight(float fps, float lo, float hi, float boxHeight)
+{
+    if (!std::isfinite(fps) || boxHeight <= 0.f) return 1.f;
+    const float span = hi - lo;
+    if (span < 1.f) return boxHeight; // flat window: full bars
+    float t = (fps - lo) / span;
+    if (t < 0.f) t = 0.f;
+    if (t > 1.f) t = 1.f;
+    const float h = t * boxHeight;
+    return h < 1.f ? 1.f : h;
+}
+
 // 1.26: ESP distance fade. Full alpha up to 60 % of the max range, then an
 // eased ramp down to ~35 % at the max so far boxes stop screaming for
 // attention. No max range set -> full alpha. Pure so tests pin the curve.

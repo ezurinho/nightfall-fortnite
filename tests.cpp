@@ -487,7 +487,7 @@ static void testOffsetsFeed()
 static void testSelfUpdate()
 {
     using namespace app;
-    CHECK(std::string(versionString()) == "1.26");
+    CHECK(std::string(versionString()) == "1.27");
     // 1.10: Simple / Advanced view defaults to Simple and round-trips through config.
     CHECK(app::gSet.advancedView.load() == false);
     // 1.16: null bullet fallback helper + null_aim_fallback persistence.
@@ -748,7 +748,7 @@ static void testSelfUpdate()
         bool parsed = true;
         try { profile = nlohmann::json::parse(profileText); } catch (...) { parsed = false; }
         CHECK(parsed);
-        CHECK(profile.contains("version") && profile["version"] == "1.26");
+        CHECK(profile.contains("version") && profile["version"] == "1.27");
         CHECK(profile.contains("preset"));
         CHECK(profile.contains("settings") && profile["settings"].is_object());
         CHECK(profile["settings"].contains("aim_fov"));
@@ -1466,6 +1466,37 @@ int main()
         CHECK(crosshairStyleNext(3) == 0);
         CHECK(crosshairStyleNext(-1) == 0);
         CHECK(crosshairStyleNext(99) == 0);
+    }
+
+    // 1.27: snapline styles + FPS sparkline.
+    {
+        using namespace nf;
+        CHECK(snaplineStyleCount() == 3);
+        CHECK(std::string(snaplineStyleName(0)) == "Bottom");
+        CHECK(std::string(snaplineStyleName(1)) == "Corner");
+        CHECK(std::string(snaplineStyleName(2)) == "Top");
+        CHECK(std::string(snaplineStyleName(7)) == "Bottom");
+        CHECK(snaplineStyleValid(0) && snaplineStyleValid(2));
+        CHECK(!snaplineStyleValid(-1) && !snaplineStyleValid(3));
+        FpsSparkline spark;
+        CHECK(!spark.push(std::numeric_limits<float>::quiet_NaN()));
+        CHECK(!spark.push(-1.f));
+        CHECK(!spark.push(2000.f));
+        CHECK(spark.count == 0);
+        for (int i = 1; i <= 80; ++i) CHECK(spark.push(static_cast<float>(i)));
+        CHECK(spark.count == FpsSparkline::kCapacity);
+        CHECK(spark.at(0) == 17.f); // oldest visible after the ring wrapped
+        CHECK(spark.at(FpsSparkline::kCapacity - 1) == 80.f);
+        float lo = 0.f, hi = 0.f;
+        spark.minMax(lo, hi);
+        CHECK(lo == 17.f && hi == 80.f);
+        CHECK(spark.at(-1) == 0.f && spark.at(999) == 0.f);
+        CHECK(!spark.push(std::numeric_limits<float>::infinity())); // +inf rejected
+        CHECK(spark.count == FpsSparkline::kCapacity);
+        CHECK_NEAR(sparklineBarHeight(50.f, 0.f, 100.f, 20.f), 10.f, 1e-6f);
+        CHECK_NEAR(sparklineBarHeight(0.f, 0.f, 0.f, 20.f), 20.f, 1e-6f); // flat window
+        CHECK_NEAR(sparklineBarHeight(-5.f, 0.f, 100.f, 20.f), 1.f, 1e-6f);
+        CHECK_NEAR(sparklineBarHeight(std::numeric_limits<float>::quiet_NaN(), 0.f, 100.f, 20.f), 1.f, 1e-6f);
     }
 
     std::printf("\n%d checks, %d failures\n", gChecks, gFailures);

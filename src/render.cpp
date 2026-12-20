@@ -347,7 +347,7 @@ const char* const kUndoFields[] = {
     "zeroDecrypt", "nullAimFallback", "themeId", "radarPulse", "onboardingDone",
     "panicDisableKey", "fpsCap", "renderScale",
     "crosshairOn", "crosshairStyle", "crosshairSize", "crosshairThickness", "crosshairGap", "crosshairColor",
-    "aimSmoothPercent", "soundAlerts", "soundVolume", "hudStrip"
+    "aimSmoothPercent", "soundAlerts", "soundVolume", "hudStrip", "snaplineStyle", "fpsGraph"
 };
 
 std::string snapshotState()
@@ -388,6 +388,7 @@ std::string snapshotState()
     j["crosshairStyle"] = gSet.crosshairStyle.load(); j["aimSmoothPercent"] = gSet.aimSmoothPercent.load(); // 1.25
     j["soundAlerts"] = gSet.soundAlerts.load(); j["soundVolume"] = gSet.soundVolume.load();
     j["hudStrip"] = gSet.hudStrip.load();
+    j["snaplineStyle"] = gSet.snaplineStyle.load(); j["fpsGraph"] = gSet.fpsGraph.load(); // 1.27
     j["crosshairOn"] = gSet.crosshairOn.load();
     j["crosshairSize"] = gSet.crosshairSize.load();
     j["crosshairThickness"] = gSet.crosshairThickness.load();
@@ -432,6 +433,7 @@ void applySnapshotState(const std::string& state)
     flag("radarPulse", gSet.radarPulse);
     flag("soundAlerts", gSet.soundAlerts); flag("hudStrip", gSet.hudStrip); // 1.25
     flag("crosshairOn", gSet.crosshairOn); // 1.25
+    num("snaplineStyle", gSet.snaplineStyle); flag("fpsGraph", gSet.fpsGraph); // 1.27
     flag("onboardingDone", gSet.onboardingDone);
     num("panicDisableKey", gSet.panicDisableKey); // 1.24
     num("fpsCap", gSet.fpsCap); // 1.24
@@ -469,6 +471,30 @@ void drawHudStrip(const State& state) { drawHudStripImpl(state); }
 void drawHud(const State& state)
 {
     if (!gSet.hud.load() || gPanic.load()) return;
+
+    // 1.27: FPS sparkline — one sample per frame, rendered as bars at the
+    // top-left. Pure logic (FpsSparkline) is unit tested; this only feeds it.
+    if (gSet.fpsGraph.load()) {
+        static nf::FpsSparkline spark;
+        spark.push(ImGui::GetIO().Framerate);
+        ImDrawList* sdraw = ImGui::GetBackgroundDrawList();
+        const float boxW = 90.f, boxH = 26.f;
+        const ImVec2 origin(10.f, 10.f);
+        sdraw->AddRectFilled(origin, ImVec2(origin.x + boxW, origin.y + boxH),
+            IM_COL32(8, 10, 12, 130), 4.f);
+        float lo = 0.f, hi = 0.f;
+        spark.minMax(lo, hi);
+        const int n = spark.count;
+        for (int i = 0; i < n; ++i) {
+            const float v = spark.at(i);
+            const float h = nf::sparklineBarHeight(v, lo, hi, boxH - 4.f);
+            const float x = origin.x + 3.f + i * (boxW - 6.f) / static_cast<float>(nf::FpsSparkline::kCapacity);
+            sdraw->AddRectFilled(ImVec2(x, origin.y + boxH - 2.f - h),
+                ImVec2(x + std::max(1.f, (boxW - 6.f) / static_cast<float>(nf::FpsSparkline::kCapacity) - 1.f),
+                    origin.y + boxH - 2.f),
+                IM_COL32(120, 230, 150, 200), 0.f);
+        }
+    }
 
     size_t alive = 0;
     for (const auto& p : state.players)
@@ -785,8 +811,14 @@ void drawEsp()
             }
         }
 
-        if (gSet.snaplines.load())
-            draw->AddLine(ImVec2(cx, display.y), ImVec2(rx, bottom), color, 1.2f);
+        if (gSet.snaplines.load()) {
+            // 1.27: anchor styles — 0 bottom-centre, 1 bottom-left corner, 2 top-centre.
+            ImVec2 from(cx, display.y);
+            const int slStyle = gSet.snaplineStyle.load();
+            if (slStyle == 1) from = ImVec2(0.f, display.y);
+            else if (slStyle == 2) from = ImVec2(display.x * 0.5f, 0.f);
+            draw->AddLine(from, ImVec2(rx, bottom), color, 1.2f);
+        }
 
         if (gSet.names.load()) {
             // 1.16: names are resolved by the read worker; render never decrypts.
@@ -1311,7 +1343,15 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
                 toggle("skeleton", "Skeleton", gSet.skeleton, "Bone lines for the 16 tracked bones");
                 toggle("names", "Names", gSet.names, "Decrypted player names above the head");
                 toggle("distance", "Distance", gSet.distance, "Distance in metres below the box");
-                toggle("snaplines", "Snaplines", gSet.snaplines, "Line from the bottom of the screen");
+                toggle("snaplines", "Snaplines", gSet.snaplines, "Line to each visible player");
+                {
+                    static const char* kSnapStyles[] = { "Bottom", "Corner", "Top" };
+                    int snapStyle = gSet.snaplineStyle.load();
+                    if (!nf::snaplineStyleValid(snapStyle)) snapStyle = 0;
+                    if (widgets::comboRow("snapstyle", "Snapline anchor", &snapStyle, kSnapStyles, 3,
+                            "Where the lines start"))
+                        gSet.snaplineStyle = snapStyle;
+                }
                 toggle("headdot", "Head dot", gSet.headDot, "Small dot on each visible player's head");
                 toggle("badges", "Badges (BOT / KNOCKED)", gSet.badges, "Small label above the box for bots and knocked players");
                 toggle("teamcolors", "Team colors", gSet.teamColors, "Same team cyan, enemies red instead of a per-team palette");
@@ -1575,6 +1615,7 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
                     if (gSet.soundAlerts.load() && widgets::sliderIntRow("sndvol", "Beep volume", &vol, 0, 100, "%d %%"))
                         gSet.soundVolume = vol;
                     toggle("hudstrip", "HUD stats strip", gSet.hudStrip, "Small top-centre strip: profile, players, nearest, fps");
+                    toggle("fpsgraph", "FPS sparkline", gSet.fpsGraph, "Tiny frame-rate graph at the top-left");
                 }
                 // 1.24: overlay performance sliders (Simple view).
                 {
@@ -1625,6 +1666,7 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
                 // 1.25: sound alerts + HUD strip toggles (Advanced view).
                 toggle("sndalertsA", "Sound alerts", gSet.soundAlerts, "Short beep when the trigger fires");
                 toggle("hudstripA", "HUD stats strip", gSet.hudStrip, "Small top-centre strip: profile, players, nearest, fps");
+                toggle("fpsgraphA", "FPS sparkline", gSet.fpsGraph, "Tiny frame-rate graph at the top-left");
                 toggle("rgbaccent", "RGB accent cycle", gSet.rgbAccent, "Cycle the accent hue through the menu in real time");
                 toggle("autoplay", "Full auto", gSet.autoPlay,
                     "Attach alone (also after the game restarts) and keep aimbot, triggerbot and ESP on");
