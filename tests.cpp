@@ -487,7 +487,7 @@ static void testOffsetsFeed()
 static void testSelfUpdate()
 {
     using namespace app;
-    CHECK(std::string(versionString()) == "1.27");
+    CHECK(std::string(versionString()) == "1.28");
     // 1.10: Simple / Advanced view defaults to Simple and round-trips through config.
     CHECK(app::gSet.advancedView.load() == false);
     // 1.16: null bullet fallback helper + null_aim_fallback persistence.
@@ -748,7 +748,7 @@ static void testSelfUpdate()
         bool parsed = true;
         try { profile = nlohmann::json::parse(profileText); } catch (...) { parsed = false; }
         CHECK(parsed);
-        CHECK(profile.contains("version") && profile["version"] == "1.27");
+        CHECK(profile.contains("version") && profile["version"] == "1.28");
         CHECK(profile.contains("preset"));
         CHECK(profile.contains("settings") && profile["settings"].is_object());
         CHECK(profile["settings"].contains("aim_fov"));
@@ -1497,6 +1497,23 @@ int main()
         CHECK_NEAR(sparklineBarHeight(0.f, 0.f, 0.f, 20.f), 20.f, 1e-6f); // flat window
         CHECK_NEAR(sparklineBarHeight(-5.f, 0.f, 100.f, 20.f), 1.f, 1e-6f);
         CHECK_NEAR(sparklineBarHeight(std::numeric_limits<float>::quiet_NaN(), 0.f, 100.f, 20.f), 1.f, 1e-6f);
+    }
+
+    // 1.28: hit marker window + FOV pulse.
+    {
+        using namespace nf;
+        CHECK(!hitMarkerVisible(1000, 0));                       // never fired
+        CHECK(hitMarkerVisible(1000, 1000));                     // just fired
+        CHECK(hitMarkerVisible(1000, 850));                      // 150 ms into the 180 window
+        CHECK(!hitMarkerVisible(1180, 1000));                    // 180 ms -> expired
+        CHECK(!hitMarkerVisible(900, 1000));                     // stamp in the future
+        CHECK_NEAR(fovPulseScale(0.0, false), 1.f, 1e-6f);
+        CHECK_NEAR(fovPulseScale(0.0, true), 1.f, 1e-6f);        // sine(0) = 0
+        CHECK_NEAR(fovPulseScale(0.3, true, 6.f), 1.06f, 1e-4f); // sin(2pi*0.3/1.2) = sin(pi/2) = 1
+        CHECK_NEAR(fovPulseScale(0.6, true, 6.f), 1.f, 1e-4f);   // full cycle phase -> sin(2pi*0.5)
+        CHECK(fovPulseScale(0.15, true, 25.f) > fovPulseScale(0.15, true, 6.f));
+        CHECK_NEAR(fovPulseScale(1.0, true, 100.f), 1.f - 0.25f * 0.8660254f, 1e-4f); // clamp 25 %, sin(300 deg)
+        CHECK_NEAR(fovPulseScale(std::numeric_limits<double>::quiet_NaN(), true), 1.f, 1e-6f);
     }
 
     std::printf("\n%d checks, %d failures\n", gChecks, gFailures);

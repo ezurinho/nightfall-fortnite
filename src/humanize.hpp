@@ -145,6 +145,30 @@ inline bool soundBeepAllowed(ULONGLONG nowTick, ULONGLONG lastBeepTick, unsigned
     return nowTick >= lastBeepTick && (nowTick - lastBeepTick) >= minGapMs;
 }
 
+// 1.28: hit-marker visibility window. True during the windowMs after the
+// marker started; both stamps are GetTickCount64 ms so the worker thread can
+// set the start and the render thread can test it without a clock bridge.
+// A stamp of 0 means "never fired".
+inline bool hitMarkerVisible(unsigned long long nowTickMs, unsigned long long startedMs,
+    unsigned windowMs = 180)
+{
+    if (startedMs == 0) return false;
+    return nowTickMs >= startedMs && (nowTickMs - startedMs) < static_cast<unsigned long long>(windowMs);
+}
+
+// 1.28: FOV circle pulse scale when a target is locked: the ring breathes
+// between 1.0x and 1.0x + kPulse using a sine of the clock. Unlocked -> 1.0.
+inline float fovPulseScale(double nowSeconds, bool locked, float pulsePercent = 6.f)
+{
+    if (!locked) return 1.f;
+    if (!std::isfinite(nowSeconds)) return 1.f;
+    if (!std::isfinite(pulsePercent)) pulsePercent = 0.f;
+    if (pulsePercent < 0.f) pulsePercent = 0.f;
+    if (pulsePercent > 25.f) pulsePercent = 25.f;
+    const double s = std::sin(nowSeconds * 6.283185307179586 / 1.2); // ~0.83 s cycle
+    return 1.f + static_cast<float>(s) * pulsePercent / 100.f;
+}
+
 // 1.25: wave-out volume for a 0..100 percent setting mapped to 0..0xFFFF.
 inline unsigned soundVolumeLevel(int percent)
 {

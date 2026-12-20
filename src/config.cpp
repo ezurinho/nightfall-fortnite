@@ -27,6 +27,7 @@ Settings gSet;
 Snapshot gSnapshot;
 std::mutex gConfigFileMtx;
 std::atomic<double> gPanicFlashAt{ -100.0 }; // 1.24: panic-disable status flash timestamp
+std::atomic<unsigned long long> gHitMarkerAtMs{ 0 }; // 1.28: last trigger fire (GetTickCount64 ms)
 
 namespace {
 std::mutex gOffsetsStatusMtx;
@@ -188,6 +189,9 @@ void loadSettings(const nlohmann::json& j)
     // 1.27: snapline style + fps graph.
     gSet.snaplineStyle = clampInt(jsonInt(s, "snapline_style", gSet.snaplineStyle.load()), 0, 2);
     gSet.fpsGraph = jsonBool(s, "fps_graph", gSet.fpsGraph.load());
+    // 1.28: hit marker + fov pulse.
+    gSet.hitMarker = jsonBool(s, "hit_marker", gSet.hitMarker.load());
+    gSet.fovPulse = jsonBool(s, "fov_pulse", gSet.fovPulse.load());
     gSet.crosshairStyle = clampInt(jsonInt(s, "crosshair_style", gSet.crosshairStyle.load()), 0, 3);
     gSet.crosshairSize = clampFloat(jsonFloat(s, "crosshair_size", gSet.crosshairSize.load()), 2.f, 60.f);
     gSet.crosshairThickness = clampFloat(jsonFloat(s, "crosshair_thickness", gSet.crosshairThickness.load()), 1.f, 8.f);
@@ -263,7 +267,8 @@ void resetSettingsDefaults()
     gSet.crosshairOn = false;
     gSet.crosshairCycleKey = 0;
     gSet.crosshairStyle = 0;
-    gSet.snaplineStyle = 0; gSet.fpsGraph = false; gSet.crosshairSize = 7.f; gSet.crosshairThickness = 2.f;
+    gSet.snaplineStyle = 0; gSet.fpsGraph = false;
+    gSet.hitMarker = false; gSet.fovPulse = false; gSet.crosshairSize = 7.f; gSet.crosshairThickness = 2.f;
     gSet.crosshairGap = 3.f; gSet.crosshairColor = 0;
     gSet.aimSmoothPercent = 0;
     gSet.soundAlerts = false; gSet.soundVolume = 70;
@@ -339,6 +344,8 @@ bool saveSettings(const std::string& path)
         { "crosshair_cycle_key", gSet.crosshairCycleKey.load() },
         { "snapline_style", gSet.snaplineStyle.load() },
         { "fps_graph", gSet.fpsGraph.load() },
+        { "hit_marker", gSet.hitMarker.load() },
+        { "fov_pulse", gSet.fovPulse.load() },
         { "crosshair_style", gSet.crosshairStyle.load() },
         { "crosshair_size", gSet.crosshairSize.load() },
         { "crosshair_thickness", gSet.crosshairThickness.load() },
@@ -444,6 +451,8 @@ std::string exportProfileJson()
         { "crosshair_cycle_key", gSet.crosshairCycleKey.load() },
         { "snapline_style", gSet.snaplineStyle.load() },
         { "fps_graph", gSet.fpsGraph.load() },
+        { "hit_marker", gSet.hitMarker.load() },
+        { "fov_pulse", gSet.fovPulse.load() },
         { "crosshair_style", gSet.crosshairStyle.load() },
         { "crosshair_size", gSet.crosshairSize.load() },
         { "crosshair_thickness", gSet.crosshairThickness.load() },

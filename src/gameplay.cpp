@@ -457,6 +457,8 @@ void triggerStep(const nf::Camera& cam, uintptr_t mePawn,
             if (Beep(880, 40)) trig.lastBeep = now;
         }
     }
+    // 1.28: hit-marker window (render reads the clock; seconds here via QPC-free tick math).
+    if (gSet.hitMarker.load()) gHitMarkerAtMs = static_cast<unsigned long long>(GetTickCount64());
 }
 
 void cheatLoop(nf::Game& game)

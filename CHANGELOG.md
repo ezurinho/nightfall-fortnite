@@ -1,5 +1,15 @@
 # nightfall changelog
 
+## 1.28 — hit marker, FOV pulse
+
+- **Hit marker**: small white X at the crosshair for 180 ms after each trigger
+  fire (Config toggle). The worker stamps GetTickCount64 ms and the render
+  thread tests the window — no clock bridge between threads
+  (`hitMarkerVisible`, pure + tested).
+- **FOV pulse**: the FOV circle breathes (sine, ~0.83 s cycle, up to 25 %)
+  while a target is locked (`fovPulseScale`, pure + tested).
+- 4888 checks, renders regenerated.
+
 ## 1.27 — snapline anchors, FPS sparkline
 
 - **Snapline anchor styles**: Bottom (classic), Corner (bottom-left) and Top
