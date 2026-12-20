@@ -488,7 +488,7 @@ static void testOffsetsFeed()
 static void testSelfUpdate()
 {
     using namespace app;
-    CHECK(std::string(versionString()) == "1.38");
+    CHECK(std::string(versionString()) == "1.39");
     // 1.10: Simple / Advanced view defaults to Simple and round-trips through config.
     CHECK(app::gSet.advancedView.load() == false);
     // 1.16: null bullet fallback helper + null_aim_fallback persistence.
@@ -749,7 +749,7 @@ static void testSelfUpdate()
         bool parsed = true;
         try { profile = nlohmann::json::parse(profileText); } catch (...) { parsed = false; }
         CHECK(parsed);
-        CHECK(profile.contains("version") && profile["version"] == "1.38");
+        CHECK(profile.contains("version") && profile["version"] == "1.39");
         CHECK(profile.contains("preset"));
         CHECK(profile.contains("settings") && profile["settings"].is_object());
         CHECK(profile["settings"].contains("aim_fov"));
@@ -1649,6 +1649,19 @@ int main()
         CHECK(fovDashSegments(40.f) == 12);                 // floor
         CHECK(fovDashSegments(600.f) == 96);                // ceiling
         CHECK(fovDashSegments(120.f) == 20);                // scales
+    }
+
+    // 1.39: trigger fire modes.
+    {
+        using namespace nf;
+        // Hold: fires whenever a target is present.
+        CHECK(triggerShouldFire(0, true, false));
+        CHECK(triggerShouldFire(0, true, true));
+        CHECK(!triggerShouldFire(0, false, false));
+        // Tap: one shot per entry; re-arms when the target leaves.
+        CHECK(triggerShouldFire(1, true, false));
+        CHECK(!triggerShouldFire(1, true, true));
+        CHECK(!triggerShouldFire(1, false, false));
     }
 
     std::printf("\n%d checks, %d failures\n", gChecks, gFailures);

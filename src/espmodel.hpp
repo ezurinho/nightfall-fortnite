@@ -614,6 +614,15 @@ inline int crosshairArms(int style, float size, float gap, CrossArm out[4])
     return n;
 }
 
+// 1.39: trigger fire modes. 0 = hold (classic: fire while the key is down and
+// a candidate is under the crosshair), 1 = tap (one shot per crosshair entry;
+// re-arming needs the target to leave and come back).
+inline bool triggerShouldFire(int fireMode, bool targetPresent, bool alreadyFiredForTarget)
+{
+    if (!targetPresent) return false;
+    return fireMode == 1 ? !alreadyFiredForTarget : true;
+}
+
 // 1.38: box corner radius in px, clamped so a tiny box never rounds itself
 // into a blob: max is 40% of the shorter side.
 inline float boxCornerRadius(float radiusPx, float w, float h)

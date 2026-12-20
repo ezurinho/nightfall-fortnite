@@ -369,7 +369,7 @@ const char* const kUndoFields[] = {
     "panicDisableKey", "fpsCap", "renderScale",
     "crosshairOn", "crosshairStyle", "crosshairSize", "crosshairThickness", "crosshairGap", "crosshairColor",
     "aimSmoothPercent", "soundAlerts", "soundVolume", "hudStrip", "snaplineStyle", "fpsGraph",
-    "hitMarker", "fovPulse", "streamProof", "autoUnbind", "presetCycleKey", "autoSave", "aimPriority", "sessionClock", "maxNameChars", "spectatorAlert", "radarTrails", "skeletonWidthPct", "skeletonColorMode", "boxFillPct", "boxRadiusPx", "fovCircleStyle"
+    "hitMarker", "fovPulse", "streamProof", "autoUnbind", "presetCycleKey", "autoSave", "aimPriority", "sessionClock", "maxNameChars", "spectatorAlert", "radarTrails", "skeletonWidthPct", "skeletonColorMode", "boxFillPct", "boxRadiusPx", "fovCircleStyle", "triggerFireMode", "triggerTapMs"
 };
 
 std::string snapshotState()
@@ -420,6 +420,7 @@ std::string snapshotState()
     j["skeletonWidthPct"] = gSet.skeletonWidthPct.load(); j["skeletonColorMode"] = gSet.skeletonColorMode.load(); // 1.36
     j["boxFillPct"] = gSet.boxFillPct.load(); j["boxRadiusPx"] = gSet.boxRadiusPx.load(); // 1.37/1.38
     j["fovCircleStyle"] = gSet.fovCircleStyle.load(); // 1.38
+    j["triggerFireMode"] = gSet.triggerFireMode.load(); j["triggerTapMs"] = gSet.triggerTapMs.load(); // 1.39
     j["crosshairOn"] = gSet.crosshairOn.load();
     j["crosshairSize"] = gSet.crosshairSize.load();
     j["crosshairThickness"] = gSet.crosshairThickness.load();
@@ -474,6 +475,7 @@ void applySnapshotState(const std::string& state)
     num("skeletonWidthPct", gSet.skeletonWidthPct); num("skeletonColorMode", gSet.skeletonColorMode); // 1.36
     num("boxFillPct", gSet.boxFillPct); num("boxRadiusPx", gSet.boxRadiusPx); // 1.37/1.38
     num("fovCircleStyle", gSet.fovCircleStyle); // 1.38
+    num("triggerFireMode", gSet.triggerFireMode); num("triggerTapMs", gSet.triggerTapMs); // 1.39
     flag("onboardingDone", gSet.onboardingDone);
     num("panicDisableKey", gSet.panicDisableKey); // 1.24
     num("fpsCap", gSet.fpsCap); // 1.24
@@ -1624,6 +1626,18 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
                 int hitbox = gSet.aimHitbox.load();
                 if (hitbox < 0 || hitbox > 2) hitbox = 0;
                 if (widgets::comboRow("hitbox", "Hitbox", &hitbox, kHitboxes, 3)) gSet.aimHitbox = hitbox;
+                static const char* kFireModes[] = { "Hold", "Tap (one shot)" };
+                int fireMode = gSet.triggerFireMode.load();
+                if (fireMode < 0 || fireMode > 1) fireMode = 0;
+                if (widgets::comboRow("firemode", "Trigger fire mode", &fireMode, kFireModes, 2,
+                        "Tap fires once per crosshair entry"))
+                    gSet.triggerFireMode = fireMode; // 1.39
+                if (fireMode == 1) {
+                    int tapMs = gSet.triggerTapMs.load();
+                    if (widgets::sliderIntRow("tapms", "Tap cadence", &tapMs, 50, 2000, "%d ms",
+                            "Minimum time between shots in tap mode"))
+                        gSet.triggerTapMs = tapMs; // 1.39
+                }
                 static const char* kFovStyles[] = { "Solid", "Dashed" };
                 int fovStyle = gSet.fovCircleStyle.load();
                 if (fovStyle < 0 || fovStyle > 1) fovStyle = 0;

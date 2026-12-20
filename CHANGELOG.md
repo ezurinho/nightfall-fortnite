@@ -8,6 +8,13 @@
   never widens it. Pure `aimPriorityScore` / `aimPriorityNext`.
 - 4912 checks, renders regenerated.
 
+## 1.39 — trigger fire mode
+
+- **Hold / Tap trigger modes**: tap fires exactly one shot per crosshair entry
+  (re-arms when the target leaves) with a minimum tap cadence slider
+  (50-2000 ms). Pure `triggerShouldFire` gates.
+- 4970 checks, renders regenerated.
+
 ## 1.38 — rounded boxes, dashed FOV ring
 
 - **Corner radius slider** (0-16 px, clamped to 40 % of the short side) for

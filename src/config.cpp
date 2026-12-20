@@ -217,6 +217,9 @@ void loadSettings(const nlohmann::json& j)
     // 1.38: box corner radius + FOV circle style.
     gSet.boxRadiusPx = clampInt(jsonInt(s, "box_radius_px", gSet.boxRadiusPx.load()), 0, 16);
     gSet.fovCircleStyle = clampInt(jsonInt(s, "fov_circle_style", gSet.fovCircleStyle.load()), 0, 1);
+    // 1.39: trigger fire mode + tap cadence.
+    gSet.triggerFireMode = clampInt(jsonInt(s, "trigger_fire_mode", gSet.triggerFireMode.load()), 0, 1);
+    gSet.triggerTapMs = clampInt(jsonInt(s, "trigger_tap_ms", gSet.triggerTapMs.load()), 50, 2000);
     gSet.sessionClock = jsonBool(s, "session_clock", gSet.sessionClock.load());
     gSet.crosshairStyle = clampInt(jsonInt(s, "crosshair_style", gSet.crosshairStyle.load()), 0, 3);
     gSet.crosshairSize = clampFloat(jsonFloat(s, "crosshair_size", gSet.crosshairSize.load()), 2.f, 60.f);
@@ -303,7 +306,8 @@ void resetSettingsDefaults()
     gSet.radarTrails = true;
     gSet.skeletonWidthPct = 100; gSet.skeletonColorMode = 0;
     gSet.boxFillPct = 30;
-    gSet.boxRadiusPx = 0; gSet.fovCircleStyle = 0; gSet.crosshairSize = 7.f; gSet.crosshairThickness = 2.f;
+    gSet.boxRadiusPx = 0; gSet.fovCircleStyle = 0;
+    gSet.triggerFireMode = 0; gSet.triggerTapMs = 250; gSet.crosshairSize = 7.f; gSet.crosshairThickness = 2.f;
     gSet.crosshairGap = 3.f; gSet.crosshairColor = 0;
     gSet.aimSmoothPercent = 0;
     gSet.soundAlerts = false; gSet.soundVolume = 70;
@@ -395,6 +399,8 @@ bool saveSettings(const std::string& path)
         { "box_fill_pct", gSet.boxFillPct.load() },
         { "box_radius_px", gSet.boxRadiusPx.load() },
         { "fov_circle_style", gSet.fovCircleStyle.load() },
+        { "trigger_fire_mode", gSet.triggerFireMode.load() },
+        { "trigger_tap_ms", gSet.triggerTapMs.load() },
         { "session_clock", gSet.sessionClock.load() },
         { "crosshair_style", gSet.crosshairStyle.load() },
         { "crosshair_size", gSet.crosshairSize.load() },
@@ -517,6 +523,8 @@ std::string exportProfileJson()
         { "box_fill_pct", gSet.boxFillPct.load() },
         { "box_radius_px", gSet.boxRadiusPx.load() },
         { "fov_circle_style", gSet.fovCircleStyle.load() },
+        { "trigger_fire_mode", gSet.triggerFireMode.load() },
+        { "trigger_tap_ms", gSet.triggerTapMs.load() },
         { "session_clock", gSet.sessionClock.load() },
         { "crosshair_style", gSet.crosshairStyle.load() },
         { "crosshair_size", gSet.crosshairSize.load() },

@@ -134,6 +134,9 @@ struct Settings {
     // 1 dashed).
     std::atomic<int> boxRadiusPx{ 0 };
     std::atomic<int> fovCircleStyle{ 0 };
+    // 1.39: trigger fire mode (0 hold, 1 tap) + ms between shots in tap mode.
+    std::atomic<int> triggerFireMode{ 0 };
+    std::atomic<int> triggerTapMs{ 250 };
     // 1.31: session clock in the footer status bar.
     std::atomic<bool> sessionClock{ true };
     std::atomic<int> crosshairStyle{ 0 };
