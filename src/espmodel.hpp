@@ -614,6 +614,24 @@ inline int crosshairArms(int style, float size, float gap, CrossArm out[4])
     return n;
 }
 
+// 1.34: ESP name truncation. 0 = full name; otherwise clip to N characters
+// and mark the cut with an ellipsis. Shorter names pass untouched.
+inline std::string truncateEspName(const std::string& name, int maxChars)
+{
+    if (maxChars <= 0) return name;
+    if (static_cast<int>(name.size()) <= maxChars) return name;
+    if (maxChars <= 3) return name.substr(0, static_cast<size_t>(maxChars));
+    return name.substr(0, static_cast<size_t>(maxChars - 3)) + "...";
+}
+
+// 1.34: spectator alert — fires on the 0 -> 1+ edge (someone is watching) and
+// not on count growth or the 1+ -> 0 settle, so the badge flash marks the
+// moment eyes appear, not every frame.
+inline bool spectatorAlertShouldFire(int previousCount, int currentCount)
+{
+    return previousCount <= 0 && currentCount > 0;
+}
+
 // 1.33: radar zoom presets for the hotkey: 100 m -> 200 m -> 400 m -> 800 m
 // -> back to 100. Picks the next preset strictly above the current value so
 // custom slider values land on the first preset bigger than them.

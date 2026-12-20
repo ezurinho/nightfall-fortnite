@@ -8,6 +8,14 @@
   never widens it. Pure `aimPriorityScore` / `aimPriorityNext`.
 - 4912 checks, renders regenerated.
 
+## 1.34 — name limit, spectator alert
+
+- **Name limit slider** (Visuals): clip long ESP names to N characters with an
+  ellipsis (0 = full). Pure `truncateEspName`.
+- **Spectator alert**: an "eyes" chip flashes for 6 s when the local spectator
+  count goes 0 -> 1+ (pure edge detect, no spam on count growth).
+- 4939 checks, renders regenerated.
+
 ## 1.33 — radar zoom cycle key
 
 - **Radar zoom cycle hotkey** (slot 9 in key binds): one key steps the radar
