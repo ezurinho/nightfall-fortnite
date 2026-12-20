@@ -108,6 +108,7 @@ int runOverlay(wraith::Process& process, nf::Game& game, const std::string& conf
     bool menuOpen = startWithMenu;
     bool quit = false;
     bool menuWasDown = false;
+    bool xhCycleWasDown = false; // 1.26
     bool panicWasDown = false;
     bool panicDisableWasDown = false; // 1.24: panic disable key edge
     bool espToggleWasDown = false;
@@ -161,6 +162,14 @@ int runOverlay(wraith::Process& process, nf::Game& game, const std::string& conf
         const bool espToggleDown = app::keyDown(app::gSet.espToggleKey.load());
         if (espToggleDown && !espToggleWasDown) app::gSet.esp = app::nextToggleState(app::gSet.esp.load());
         espToggleWasDown = espToggleDown;
+        // 1.26: crosshair cycle hotkey — steps dot -> cross -> T-shape -> circle
+        // without opening the menu. Edge-detected like the other toggles.
+        {
+            const bool cycDown = app::keyDown(app::gSet.crosshairCycleKey.load());
+            if (cycDown && !xhCycleWasDown && app::gSet.crosshairCycleKey.load() != 0)
+                app::gSet.crosshairStyle = nf::crosshairStyleNext(app::gSet.crosshairStyle.load());
+            xhCycleWasDown = cycDown;
+        }
         const bool aimToggleDown = app::keyDown(app::gSet.aimBotToggleKey.load());
         if (aimToggleDown && !aimToggleWasDown) {
             app::gSet.aimbot = app::nextToggleState(app::gSet.aimbot.load());

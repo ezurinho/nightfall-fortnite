@@ -184,6 +184,7 @@ void loadSettings(const nlohmann::json& j)
     gSet.renderScale = clampInt(jsonInt(s, "render_scale", gSet.renderScale.load()), 50, 150);
     // 1.25: crosshair customization.
     gSet.crosshairOn = jsonBool(s, "crosshair_on", gSet.crosshairOn.load());
+    gSet.crosshairCycleKey = clampInt(jsonInt(s, "crosshair_cycle_key", gSet.crosshairCycleKey.load()), 0, 255);
     gSet.crosshairStyle = clampInt(jsonInt(s, "crosshair_style", gSet.crosshairStyle.load()), 0, 3);
     gSet.crosshairSize = clampFloat(jsonFloat(s, "crosshair_size", gSet.crosshairSize.load()), 2.f, 60.f);
     gSet.crosshairThickness = clampFloat(jsonFloat(s, "crosshair_thickness", gSet.crosshairThickness.load()), 1.f, 8.f);
@@ -257,6 +258,7 @@ void resetSettingsDefaults()
     gSet.panicDisableKey = VK_F12; gSet.fpsCap = 60; gSet.renderScale = 100;
     // 1.25: crosshair, smoothing, sound, strip defaults.
     gSet.crosshairOn = false;
+    gSet.crosshairCycleKey = 0;
     gSet.crosshairStyle = 0; gSet.crosshairSize = 7.f; gSet.crosshairThickness = 2.f;
     gSet.crosshairGap = 3.f; gSet.crosshairColor = 0;
     gSet.aimSmoothPercent = 0;
@@ -330,6 +332,7 @@ bool saveSettings(const std::string& path)
         { "fps_cap", gSet.fpsCap.load() },
         { "render_scale", gSet.renderScale.load() },
         { "crosshair_on", gSet.crosshairOn.load() },
+        { "crosshair_cycle_key", gSet.crosshairCycleKey.load() },
         { "crosshair_style", gSet.crosshairStyle.load() },
         { "crosshair_size", gSet.crosshairSize.load() },
         { "crosshair_thickness", gSet.crosshairThickness.load() },
@@ -432,6 +435,7 @@ std::string exportProfileJson()
         { "panic_disable_key", gSet.panicDisableKey.load() },
         { "fps_cap", gSet.fpsCap.load() }, { "render_scale", gSet.renderScale.load() },
         { "crosshair_on", gSet.crosshairOn.load() },
+        { "crosshair_cycle_key", gSet.crosshairCycleKey.load() },
         { "crosshair_style", gSet.crosshairStyle.load() },
         { "crosshair_size", gSet.crosshairSize.load() },
         { "crosshair_thickness", gSet.crosshairThickness.load() },

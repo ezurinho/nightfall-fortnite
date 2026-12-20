@@ -1,5 +1,15 @@
 # nightfall changelog
 
+## 1.26 — crosshair cycle key, ESP distance fade
+
+- **Crosshair cycle key**: bindable hotkey (Config → Key binds) that steps the
+  overlay crosshair through dot → cross → T-shape → circle without opening the
+  menu; included in key-conflict detection, undo and NF1 bundles.
+- **ESP distance fade**: boxes and their colors ease down to ~35 % alpha as a
+  player approaches the max-distance filter (full alpha under 60 %); locked
+  targets keep full highlight (`distanceFadeAlpha`, pure + tested).
+- 4774 checks, renders regenerated.
+
 ## 1.25 — crosshair customization, aim smoothing curve, sound alerts, HUD strip
 
 - **Crosshair customization**: dot / cross / T-shape / circle with size, thickness,

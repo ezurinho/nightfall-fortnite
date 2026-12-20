@@ -116,6 +116,7 @@ void pollKeyCapture()
                 else if (state.slot == 4) gSet.espToggleKey = vk;
                 else if (state.slot == 5) gSet.aimBotToggleKey = vk;
                 else if (state.slot == 6) gSet.panicDisableKey = vk;
+                else if (state.slot == 7) gSet.crosshairCycleKey = vk; // 1.26
             }
             state.slot = -1;
         }
@@ -336,7 +337,7 @@ ImVec4 offsetStatusColor()
 // 1.7: Ctrl+Z / Ctrl+Y undo stack for settings changes. A snapshot is the
 // settings value list, so adding a setting means adding it to one list.
 const char* const kUndoFields[] = {
-    "menuKey", "aimKey", "triggerKey", "panicKey", "espToggleKey", "aimBotToggleKey",
+    "menuKey", "aimKey", "triggerKey", "panicKey", "espToggleKey", "aimBotToggleKey", "crosshairCycleKey",
     "esp", "box", "snaplines", "names", "distance", "skeleton", "teamCheck", "showBots", "showDbno",
     "aimbot", "triggerbot", "badges", "visibleOnly", "radar", "radarCone", "smartRadar", "fovCircle", "fovArrows", "hud",
     "humanize", "aimPrediction", "aimToggle", "triggerRequireAim", "triggerHumanize", "headDot",
@@ -355,6 +356,7 @@ std::string snapshotState()
     j["menuKey"] = gSet.menuKey.load(); j["aimKey"] = gSet.aimKey.load();
     j["triggerKey"] = gSet.triggerKey.load(); j["panicKey"] = gSet.panicKey.load();
     j["espToggleKey"] = gSet.espToggleKey.load(); j["aimBotToggleKey"] = gSet.aimBotToggleKey.load();
+    j["crosshairCycleKey"] = gSet.crosshairCycleKey.load(); // 1.26
     j["esp"] = gSet.esp.load(); j["box"] = gSet.box.load(); j["snaplines"] = gSet.snaplines.load();
     j["names"] = gSet.names.load(); j["distance"] = gSet.distance.load(); j["skeleton"] = gSet.skeleton.load();
     j["teamCheck"] = gSet.teamCheck.load(); j["showBots"] = gSet.showBots.load(); j["showDbno"] = gSet.showDbno.load();
@@ -410,6 +412,7 @@ void applySnapshotState(const std::string& state)
     };
     num("menuKey", gSet.menuKey); num("aimKey", gSet.aimKey); num("triggerKey", gSet.triggerKey);
     num("panicKey", gSet.panicKey); num("espToggleKey", gSet.espToggleKey); num("aimBotToggleKey", gSet.aimBotToggleKey);
+    num("crosshairCycleKey", gSet.crosshairCycleKey); // 1.26
     flag("esp", gSet.esp); flag("box", gSet.box); flag("snaplines", gSet.snaplines); flag("names", gSet.names);
     flag("distance", gSet.distance); flag("skeleton", gSet.skeleton); flag("teamCheck", gSet.teamCheck);
     flag("showBots", gSet.showBots); flag("showDbno", gSet.showDbno); flag("aimbot", gSet.aimbot);
@@ -705,7 +708,14 @@ void drawEsp()
         const float left = box.left;
 
         const bool locked = target != 0 && p.pawn == target;
-        const ImU32 color = locked ? IM_COL32(255, 205, 70, 255) : teamColor(p.team);
+        // 1.26: distance fade — the locked target keeps full alpha so the aim
+        // never loses its highlight; everything else eases down near max range.
+        const float distFade = locked ? 1.f : nf::distanceFadeAlpha(p.distance, gSet.maxDistance.load());
+        ImU32 color = locked ? IM_COL32(255, 205, 70, 255) : teamColor(p.team);
+        if (distFade < 1.f) {
+            const unsigned a0 = (color & 0xFF000000u) >> 24;
+            color = (color & 0x00FFFFFFu) | (static_cast<unsigned>(static_cast<float>(a0) * distFade) << 24);
+        }
 
         // 1.4: ESP parity pack. Box style (full / corner / filled / 3D) and
         // badges (BOT, KNOCKED) so the overlay carries the same information as
@@ -1494,10 +1504,11 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
                 keybindRow("espkey", "ESP toggle key", 4, gSet.espToggleKey);
                 keybindRow("aimkey", "Aimbot toggle key", 5, gSet.aimBotToggleKey);
                 keybindRow("panicdis", "Panic disable key", 6, gSet.panicDisableKey); // 1.24
+                keybindRow("xhcycle", "Crosshair cycle key", 7, gSet.crosshairCycleKey); // 1.26
                 const int bound[] = { gSet.menuKey.load(), gSet.aimKey.load(), gSet.triggerKey.load(),
                     gSet.panicKey.load(), gSet.espToggleKey.load(), gSet.aimBotToggleKey.load(),
-                    gSet.panicDisableKey.load() };
-                const int conflicts = nf::keyConflictCount(bound, 7);
+                    gSet.panicDisableKey.load(), gSet.crosshairCycleKey.load() };
+                const int conflicts = nf::keyConflictCount(bound, 8);
                 if (conflicts > 0)
                     noteLine(("key conflict: " + std::to_string(conflicts) + " shared binding(s)").c_str(), theme::warning);
                 noteLine("Panic hides the overlay and stops aim. Panic disable (F12) turns aimbot, triggerbot and ESP off.");
