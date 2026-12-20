@@ -1334,8 +1334,11 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
     }
     // 1.34: "eyes" chip flashes for 6 s after a 0 -> 1+ spectator edge.
     if (gSet.spectatorAlert.load() && gSpectatorAlertAtMs != 0
-        && static_cast<long long>(GetTickCount64()) - gSpectatorAlertAtMs.load() < 6000)
-        placeChip("eyes", theme::danger, true);
+        && static_cast<long long>(GetTickCount64()) - gSpectatorAlertAtMs.load() < 6000) {
+        // 1.45: the chip carries the live watcher count.
+        const std::string eyes = nf::spectatorChipText(gLastSpectatorCount.load());
+        placeChip(eyes.c_str(), theme::danger, true);
+    }
 
     // ---- sidebar ----
     const float contentY = winPos.y + headerH;

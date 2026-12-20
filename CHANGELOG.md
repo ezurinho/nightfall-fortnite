@@ -8,6 +8,11 @@
   never widens it. Pure `aimPriorityScore` / `aimPriorityNext`.
 - 4912 checks, renders regenerated.
 
+## 1.45 — spectator chip count
+
+- The "eyes" flash chip carries the live watcher count ("eyes x2" and up).
+- 5001 checks, renders regenerated.
+
 ## 1.44 — knocked tint
 
 - Boxes of knocked (DBNO) players blend 60% toward knock orange so downs
