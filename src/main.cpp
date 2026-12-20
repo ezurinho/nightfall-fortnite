@@ -225,6 +225,7 @@ int runOverlay(wraith::Process& process, nf::Game& game, const std::string& conf
             if (nowTick - lastAutoSaveTick >= 30000) {
                 lastAutoSaveTick = nowTick;
                 app::saveSettings(configPath);
+                app::gAutoSaveAtMs = nowTick; // 1.48: "saved" pill
             }
         }
 

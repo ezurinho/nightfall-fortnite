@@ -531,6 +531,24 @@ void drawHud(const State& state)
 {
     if (!gSet.hud.load() || gPanic.load()) return;
 
+    // 1.48: auto-save confirmation pill (top-right), survives zen mode off only.
+    if (!gSet.zenHud.load()) {
+        const float savedA = nf::savedFlashAlpha(static_cast<long long>(GetTickCount64()),
+            gAutoSaveAtMs.load());
+        if (savedA > 0.01f) {
+            const ImVec2 dsp = ImGui::GetIO().DisplaySize;
+            ImDrawList* sdraw = ImGui::GetBackgroundDrawList();
+            const char* label = "saved";
+            const ImVec2 tsz = ImGui::CalcTextSize(label);
+            const float w = tsz.x + 16.f, h = tsz.y + 8.f;
+            const float x1 = dsp.x - 10.f, y1 = 10.f, x0 = x1 - w, y0 = y1;
+            sdraw->AddRectFilled(ImVec2(x0, y0), ImVec2(x1, y0 + h),
+                IM_COL32(8, 10, 12, static_cast<int>(130 * savedA)), 4.f);
+            sdraw->AddText(ImVec2(x0 + 8.f, y0 + 4.f),
+                IM_COL32(120, 220, 120, static_cast<int>(235 * savedA)), label);
+        }
+    }
+
     // 1.40: zen mode drops the chrome (sparkline, chips, radar); the crosshair
     // overlay and hit marker keep drawing.
     const bool zen = gSet.zenHud.load();

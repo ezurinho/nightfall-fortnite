@@ -177,6 +177,7 @@ extern Settings gSet;
 extern std::atomic<double> gPanicFlashAt; // 1.24: last panic-disable press, for the status flash
 extern std::atomic<int> gHitStreak; // 1.43: chained trigger fires
 extern std::atomic<long long> gLockStartMs; // 1.47: when the current lock began
+extern std::atomic<long long> gAutoSaveAtMs; // 1.48: last auto-save stamp
 extern std::atomic<unsigned long long> gHitMarkerAtMs; // 1.28: last trigger fire (GetTickCount64 ms)
 extern std::atomic<long long> gSpectatorAlertAtMs; // 1.34: last 0 -> 1+ spectator edge
 extern std::atomic<long long> gLastClickMs; // 1.40: last sent left click (gap bounce)

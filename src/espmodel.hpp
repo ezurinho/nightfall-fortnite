@@ -640,6 +640,15 @@ inline float crosshairGapBounce(int baseGapPx, long long nowMs, long long lastCl
     return static_cast<float>(baseGapPx) + bounce;
 }
 
+// 1.48: auto-save "saved" pill alpha - steady 1 s then 0.5 s fade. Pure.
+inline float savedFlashAlpha(long long nowMs, long long atMs)
+{
+    const long long age = atMs <= 0 ? 100000 : nowMs - atMs;
+    if (age < 0 || age >= 1500) return 0.f;
+    if (age <= 1000) return 1.f;
+    return 1.f - static_cast<float>(age - 1000) / 500.f;
+}
+
 // 1.47: lock age suffix for the target chip - seconds under a minute, then
 // m:ss. Pure.
 inline std::string lockAgeSuffix(long long lockStartMs, long long nowMs)
