@@ -110,6 +110,7 @@ int runOverlay(wraith::Process& process, nf::Game& game, const std::string& conf
     bool menuWasDown = false;
     bool xhCycleWasDown = false; // 1.26
     bool presetCycleWasDown = false; // 1.30
+    bool radarCycleWasDown = false; // 1.33
     long long lastAutoSaveTick = 0; // 1.30
     bool panicWasDown = false;
     bool panicDisableWasDown = false; // 1.24: panic disable key edge
@@ -174,6 +175,15 @@ int runOverlay(wraith::Process& process, nf::Game& game, const std::string& conf
                 app::saveSettings(configPath);
             }
             presetCycleWasDown = pcDown;
+        }
+        // 1.33: radar zoom cycle hotkey — steps 100/200/400/800 m presets.
+        {
+            const bool rcDown = app::keyDown(app::gSet.radarCycleKey.load());
+            if (rcDown && !radarCycleWasDown && app::gSet.radarCycleKey.load() != 0) {
+                app::gSet.radarRange = nf::radarRangeNext(app::gSet.radarRange.load());
+                app::saveSettings(configPath);
+            }
+            radarCycleWasDown = rcDown;
         }
         // 1.26: crosshair cycle hotkey — steps dot -> cross -> T-shape -> circle
         // without opening the menu. Edge-detected like the other toggles.

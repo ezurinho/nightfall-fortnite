@@ -8,6 +8,13 @@
   never widens it. Pure `aimPriorityScore` / `aimPriorityNext`.
 - 4912 checks, renders regenerated.
 
+## 1.33 — radar zoom cycle key
+
+- **Radar zoom cycle hotkey** (slot 9 in key binds): one key steps the radar
+  through 100 / 200 / 400 / 800 m presets, wrapping back to 100 and saving.
+  Pure `radarRangeNext`; custom slider values land on the next preset up.
+- 4929 checks, renders regenerated.
+
 ## 1.32 — session clock
 
 - **Session clock**: the footer status bar shows how long the overlay has been
