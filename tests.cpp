@@ -487,7 +487,7 @@ static void testOffsetsFeed()
 static void testSelfUpdate()
 {
     using namespace app;
-    CHECK(std::string(versionString()) == "1.30");
+    CHECK(std::string(versionString()) == "1.31");
     // 1.10: Simple / Advanced view defaults to Simple and round-trips through config.
     CHECK(app::gSet.advancedView.load() == false);
     // 1.16: null bullet fallback helper + null_aim_fallback persistence.
@@ -748,7 +748,7 @@ static void testSelfUpdate()
         bool parsed = true;
         try { profile = nlohmann::json::parse(profileText); } catch (...) { parsed = false; }
         CHECK(parsed);
-        CHECK(profile.contains("version") && profile["version"] == "1.30");
+        CHECK(profile.contains("version") && profile["version"] == "1.31");
         CHECK(profile.contains("preset"));
         CHECK(profile.contains("settings") && profile["settings"].is_object());
         CHECK(profile["settings"].contains("aim_fov"));
@@ -1543,6 +1543,21 @@ int main()
         CHECK(presetCycleNext(2) == 3);
         CHECK(presetCycleNext(-1) == 0); // custom config restarts at Legit
         CHECK(presetCycleNext(9) == 0);
+    }
+
+    // 1.31: aim priority re-ranking.
+    {
+        using namespace nf;
+        CHECK(aimPriorityScore(100.f, 10.f, true, AimPriority::Crosshair) == 100.f);
+        // Physical: world distance weighs in (2 px per metre).
+        CHECK(aimPriorityScore(100.f, 10.f, true, AimPriority::Physical) > 100.f);
+        CHECK(aimPriorityScore(100.f, 0.f, true, AimPriority::Physical) == 100.f);
+        // Visible first: unspotted takes the flat penalty.
+        CHECK(aimPriorityScore(100.f, 0.f, false, AimPriority::Visible) == 1100.f);
+        CHECK(aimPriorityScore(100.f, 0.f, true, AimPriority::Visible) == 100.f);
+        // cycle
+        CHECK(aimPriorityNext(0) == AimPriority::Physical);
+        CHECK(aimPriorityNext(2) == AimPriority::Crosshair);
     }
 
     std::printf("\n%d checks, %d failures\n", gChecks, gFailures);

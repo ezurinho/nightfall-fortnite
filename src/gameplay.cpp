@@ -276,6 +276,9 @@ void aimStep(nf::Game& game, const nf::Camera& cam, uintptr_t mePawn,
         float score = std::sqrt(dx * dx + dy * dy);
         if (!locked && score > fovPx) continue;
         if (locked) score = std::max(0.f, score - sticky);
+        // 1.31: priority re-ranking inside the FOV.
+        score = nf::aimPriorityScore(score, static_cast<float>(p.distance), p.visible,
+            static_cast<nf::AimPriority>(gSet.aimPriority.load()));
 
         if (score < bestScore) {
             bestScore = score;

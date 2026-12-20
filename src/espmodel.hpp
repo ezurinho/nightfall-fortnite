@@ -614,6 +614,26 @@ inline int crosshairArms(int style, float size, float gap, CrossArm out[4])
     return n;
 }
 
+// 1.31: aim priority modes. 0 = closest to crosshair (default), 1 = closest
+// physically (world metres, not pixels), 2 = visible first (unspotted
+// candidates get a flat penalty). The base score is the screen distance; the
+// mode re-ranks candidates already inside the FOV, never widens it.
+enum class AimPriority { Crosshair = 0, Physical = 1, Visible = 2 };
+
+inline float aimPriorityScore(float screenDist, float worldDist, bool visible, AimPriority mode)
+{
+    float score = screenDist;
+    if (mode == AimPriority::Physical) score += static_cast<float>(worldDist) * 2.f;
+    if (mode == AimPriority::Visible && !visible) score += 1000.f;
+    return score;
+}
+
+inline AimPriority aimPriorityNext(int current)
+{
+    const int next = current + 1;
+    return static_cast<AimPriority>(next > 2 ? 0 : next);
+}
+
 // 1.30: preset cycle for the hotkey: 0 Legit -> 1 Legit+ -> 2 Semi-rage ->
 // 3 Rage -> back to 0. Current comes from detectPreset (-1 = custom) and a
 // custom config restarts at Legit.

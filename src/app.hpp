@@ -115,6 +115,8 @@ struct Settings {
     // 1.30: hotkey cycling the preset list (0 = none) + config auto-save.
     std::atomic<int> presetCycleKey{ 0 };
     std::atomic<bool> autoSave{ true };
+    // 1.31: aim priority mode (0 crosshair, 1 health, 2 visible-first).
+    std::atomic<int> aimPriority{ 0 };
     std::atomic<int> crosshairStyle{ 0 };
     std::atomic<float> crosshairSize{ 7.f };
     std::atomic<float> crosshairThickness{ 2.f };

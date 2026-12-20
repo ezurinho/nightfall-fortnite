@@ -364,7 +364,7 @@ const char* const kUndoFields[] = {
     "panicDisableKey", "fpsCap", "renderScale",
     "crosshairOn", "crosshairStyle", "crosshairSize", "crosshairThickness", "crosshairGap", "crosshairColor",
     "aimSmoothPercent", "soundAlerts", "soundVolume", "hudStrip", "snaplineStyle", "fpsGraph",
-    "hitMarker", "fovPulse", "streamProof", "autoUnbind", "presetCycleKey", "autoSave"
+    "hitMarker", "fovPulse", "streamProof", "autoUnbind", "presetCycleKey", "autoSave", "aimPriority"
 };
 
 std::string snapshotState()
@@ -409,6 +409,7 @@ std::string snapshotState()
     j["hitMarker"] = gSet.hitMarker.load(); j["fovPulse"] = gSet.fovPulse.load(); // 1.28
     j["streamProof"] = gSet.streamProof.load(); j["autoUnbind"] = gSet.autoUnbind.load(); // 1.29
     j["presetCycleKey"] = gSet.presetCycleKey.load(); j["autoSave"] = gSet.autoSave.load(); // 1.30
+    j["aimPriority"] = gSet.aimPriority.load(); // 1.31
     j["crosshairOn"] = gSet.crosshairOn.load();
     j["crosshairSize"] = gSet.crosshairSize.load();
     j["crosshairThickness"] = gSet.crosshairThickness.load();
@@ -457,6 +458,7 @@ void applySnapshotState(const std::string& state)
     flag("hitMarker", gSet.hitMarker); flag("fovPulse", gSet.fovPulse); // 1.28
     flag("streamProof", gSet.streamProof); flag("autoUnbind", gSet.autoUnbind); // 1.29
     num("presetCycleKey", gSet.presetCycleKey); flag("autoSave", gSet.autoSave); // 1.30
+    num("aimPriority", gSet.aimPriority); // 1.31
     flag("onboardingDone", gSet.onboardingDone);
     num("panicDisableKey", gSet.panicDisableKey); // 1.24
     num("fpsCap", gSet.fpsCap); // 1.24
@@ -1510,6 +1512,12 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
                 int hitbox = gSet.aimHitbox.load();
                 if (hitbox < 0 || hitbox > 2) hitbox = 0;
                 if (widgets::comboRow("hitbox", "Hitbox", &hitbox, kHitboxes, 3)) gSet.aimHitbox = hitbox;
+                static const char* kPriorities[] = { "Crosshair", "Physical", "Visible first" };
+                int prio = gSet.aimPriority.load();
+                if (prio < 0 || prio > 2) prio = 0;
+                if (widgets::comboRow("priority", "Priority", &prio, kPriorities, 3,
+                        "How in-FOV targets are ranked"))
+                    gSet.aimPriority = prio; // 1.31
                 if (advOnly()) {
                     toggle("targethud", "Target HUD", gSet.targetHud, "Locked target name and distance chip in the top-left HUD");
                     toggle("prediction", "Prediction", gSet.aimPrediction, "Lead targets that are moving");
