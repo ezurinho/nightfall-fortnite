@@ -369,7 +369,7 @@ const char* const kUndoFields[] = {
     "panicDisableKey", "fpsCap", "renderScale",
     "crosshairOn", "crosshairStyle", "crosshairSize", "crosshairThickness", "crosshairGap", "crosshairColor",
     "aimSmoothPercent", "soundAlerts", "soundVolume", "hudStrip", "snaplineStyle", "fpsGraph",
-    "hitMarker", "fovPulse", "streamProof", "autoUnbind", "presetCycleKey", "autoSave", "aimPriority", "sessionClock", "maxNameChars", "spectatorAlert", "radarTrails", "skeletonWidthPct", "skeletonColorMode"
+    "hitMarker", "fovPulse", "streamProof", "autoUnbind", "presetCycleKey", "autoSave", "aimPriority", "sessionClock", "maxNameChars", "spectatorAlert", "radarTrails", "skeletonWidthPct", "skeletonColorMode", "boxFillPct"
 };
 
 std::string snapshotState()
@@ -418,6 +418,7 @@ std::string snapshotState()
     j["maxNameChars"] = gSet.maxNameChars.load(); j["spectatorAlert"] = gSet.spectatorAlert.load(); // 1.34
     j["radarTrails"] = gSet.radarTrails.load(); // 1.35
     j["skeletonWidthPct"] = gSet.skeletonWidthPct.load(); j["skeletonColorMode"] = gSet.skeletonColorMode.load(); // 1.36
+    j["boxFillPct"] = gSet.boxFillPct.load(); // 1.37
     j["crosshairOn"] = gSet.crosshairOn.load();
     j["crosshairSize"] = gSet.crosshairSize.load();
     j["crosshairThickness"] = gSet.crosshairThickness.load();
@@ -470,6 +471,7 @@ void applySnapshotState(const std::string& state)
     num("maxNameChars", gSet.maxNameChars); flag("spectatorAlert", gSet.spectatorAlert); // 1.34
     flag("radarTrails", gSet.radarTrails); // 1.35
     num("skeletonWidthPct", gSet.skeletonWidthPct); num("skeletonColorMode", gSet.skeletonColorMode); // 1.36
+    num("boxFillPct", gSet.boxFillPct); // 1.37
     flag("onboardingDone", gSet.onboardingDone);
     num("panicDisableKey", gSet.panicDisableKey); // 1.24
     num("fpsCap", gSet.fpsCap); // 1.24
@@ -818,7 +820,11 @@ void drawEsp()
             }
         }
         if (gSet.box.load() && style != 3) {
-            const ImU32 fill = locked ? IM_COL32(255, 205, 70, 26) : ((color & 0x00FFFFFFu) | (30u << 24));
+            // 1.37: fill opacity from the percent slider (locked keeps the
+            // accent flash at the user-chosen alpha, 0 pct = outline only).
+            const int fillA = locked ? nf::boxFillAlpha(gSet.boxFillPct.load())
+                                     : nf::boxFillAlpha(gSet.boxFillPct.load());
+            const ImU32 fill = locked ? IM_COL32(255, 205, 70, fillA) : ((color & 0x00FFFFFFu) | (static_cast<unsigned>(fillA) << 24));
             if (style == 2) draw->AddRectFilled(ImVec2(left, top), ImVec2(left + boxWidth, bottom), fill, 0.f);
             if (style == 0 || style == 2) {
                 draw->AddRect(ImVec2(left, top), ImVec2(left + boxWidth, bottom), color, 0.f, 0,
@@ -1469,6 +1475,10 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
                 toggle("specalert", "Spectator alert", gSet.spectatorAlert, "Flash an eyes chip when someone starts watching"); // 1.34
                 toggle("radartrails", "Radar trails", gSet.radarTrails, "Fading motion trail behind each radar blip"); // 1.35
                 {
+                    int fillPct = gSet.boxFillPct.load();
+                    if (widgets::sliderIntRow("boxfill", "Box fill", &fillPct, 0, 100, "%d %%",
+                            "Box fill opacity (0 = outline only)"))
+                        gSet.boxFillPct = fillPct; // 1.37
                     int skelPct = gSet.skeletonWidthPct.load();
                     if (widgets::sliderIntRow("skelw", "Skeleton width", &skelPct, 50, 300, "%d %%",
                             "Bone line thickness (100 = the classic 1.3 px)"))

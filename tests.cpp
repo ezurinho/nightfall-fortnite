@@ -488,7 +488,7 @@ static void testOffsetsFeed()
 static void testSelfUpdate()
 {
     using namespace app;
-    CHECK(std::string(versionString()) == "1.36");
+    CHECK(std::string(versionString()) == "1.37");
     // 1.10: Simple / Advanced view defaults to Simple and round-trips through config.
     CHECK(app::gSet.advancedView.load() == false);
     // 1.16: null bullet fallback helper + null_aim_fallback persistence.
@@ -749,7 +749,7 @@ static void testSelfUpdate()
         bool parsed = true;
         try { profile = nlohmann::json::parse(profileText); } catch (...) { parsed = false; }
         CHECK(parsed);
-        CHECK(profile.contains("version") && profile["version"] == "1.36");
+        CHECK(profile.contains("version") && profile["version"] == "1.37");
         CHECK(profile.contains("preset"));
         CHECK(profile.contains("settings") && profile["settings"].is_object());
         CHECK(profile["settings"].contains("aim_fov"));
@@ -1627,6 +1627,16 @@ int main()
         CHECK(skeletonLineWidth(999) == 3.9f);
         CHECK(skeletonColorNext(0) == 1);
         CHECK(skeletonColorNext(2) == 0);        // wraps
+    }
+
+    // 1.37: box fill alpha.
+    {
+        using namespace nf;
+        CHECK(boxFillAlpha(0) == 0);      // outline only
+        CHECK(boxFillAlpha(100) == 120);  // the classic solid look
+        CHECK(boxFillAlpha(50) == 67);    // mid ramp
+        CHECK(boxFillAlpha(-5) == 0);     // clamped
+        CHECK(boxFillAlpha(400) == 120);
     }
 
     std::printf("\n%d checks, %d failures\n", gChecks, gFailures);

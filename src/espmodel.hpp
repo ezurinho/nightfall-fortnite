@@ -614,6 +614,15 @@ inline int crosshairArms(int style, float size, float gap, CrossArm out[4])
     return n;
 }
 
+// 1.37: box fill alpha from the fill percent: 0 = no fill, 100 = the classic
+// solid look. Clamped, mapped into the 15-120 alpha band used by the painter.
+inline int boxFillAlpha(int fillPct)
+{
+    const int clamped = fillPct < 0 ? 0 : (fillPct > 100 ? 100 : fillPct);
+    if (clamped == 0) return 0;
+    return 15 + (105 * clamped) / 100;
+}
+
 // 1.36: skeleton line width in px: percent of the 1.3 px base, clamped to
 // [50, 300] and to a sane [0.5, 5] window.
 inline float skeletonLineWidth(int widthPct)
