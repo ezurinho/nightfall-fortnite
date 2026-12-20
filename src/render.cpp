@@ -369,7 +369,7 @@ const char* const kUndoFields[] = {
     "panicDisableKey", "fpsCap", "renderScale",
     "crosshairOn", "crosshairStyle", "crosshairSize", "crosshairThickness", "crosshairGap", "crosshairColor",
     "aimSmoothPercent", "soundAlerts", "soundVolume", "hudStrip", "snaplineStyle", "fpsGraph",
-    "hitMarker", "fovPulse", "streamProof", "autoUnbind", "presetCycleKey", "autoSave", "aimPriority", "sessionClock"
+    "hitMarker", "fovPulse", "streamProof", "autoUnbind", "presetCycleKey", "autoSave", "aimPriority", "sessionClock", "maxNameChars", "spectatorAlert", "radarTrails"
 };
 
 std::string snapshotState()
@@ -415,6 +415,8 @@ std::string snapshotState()
     j["streamProof"] = gSet.streamProof.load(); j["autoUnbind"] = gSet.autoUnbind.load(); // 1.29
     j["presetCycleKey"] = gSet.presetCycleKey.load(); j["autoSave"] = gSet.autoSave.load(); // 1.30
     j["aimPriority"] = gSet.aimPriority.load(); // 1.31, "sessionClock"
+    j["maxNameChars"] = gSet.maxNameChars.load(); j["spectatorAlert"] = gSet.spectatorAlert.load(); // 1.34
+    j["radarTrails"] = gSet.radarTrails.load(); // 1.35
     j["crosshairOn"] = gSet.crosshairOn.load();
     j["crosshairSize"] = gSet.crosshairSize.load();
     j["crosshairThickness"] = gSet.crosshairThickness.load();
@@ -464,6 +466,8 @@ void applySnapshotState(const std::string& state)
     flag("streamProof", gSet.streamProof); flag("autoUnbind", gSet.autoUnbind); // 1.29
     num("presetCycleKey", gSet.presetCycleKey); flag("autoSave", gSet.autoSave); // 1.30
     num("aimPriority", gSet.aimPriority); // 1.31, "sessionClock"
+    num("maxNameChars", gSet.maxNameChars); flag("spectatorAlert", gSet.spectatorAlert); // 1.34
+    flag("radarTrails", gSet.radarTrails); // 1.35
     flag("onboardingDone", gSet.onboardingDone);
     num("panicDisableKey", gSet.panicDisableKey); // 1.24
     num("fpsCap", gSet.fpsCap); // 1.24
@@ -983,6 +987,28 @@ void drawRadar()
             nearestIdx = i;
         }
     }
+    // 1.35: motion trails — one ring per tracked enemy, fed every radar frame.
+    // Render-thread only (radar is drawn from the render loop), no locks.
+    static std::unordered_map<uintptr_t, nf::RadarTrail> gTrails;
+    if (gSet.radarTrails.load()) {
+        const unsigned long long nowMs = GetTickCount64();
+        for (size_t i = 0; i < st.players.size(); ++i) {
+            const auto& p = st.players[i];
+            if (!visiblePlayer(p, myTeam) || !p.hasRoot) continue;
+            gTrails[p.pawn].push(static_cast<float>(p.root.x), static_cast<float>(p.root.y),
+                static_cast<float>(p.root.z), nowMs);
+        }
+        // drop trails for pawns that left the snapshot; bounded, rare churn
+        if (gTrails.size() > 64) gTrails.clear();
+        for (auto it = gTrails.begin(); it != gTrails.end();) {
+            bool present = false;
+            for (const auto& p : st.players) if (p.pawn == it->first) { present = true; break; }
+            if (!present) it = gTrails.erase(it); else ++it;
+        }
+    } else {
+        gTrails.clear();
+    }
+
     const bool pulseOn = gSet.radarPulse.load();
     const float pulseT = static_cast<float>(ImGui::GetTime());
     const bool pulseActive = pulseOn && nf::radarPulseActive(pulseT);
@@ -1001,6 +1027,25 @@ void drawRadar()
 
         const bool locked = gAimTarget.load() != 0 && p.pawn == gAimTarget.load();
         const ImVec2 at(center.x + blip.x * radius, center.y - blip.y * radius);
+
+        // 1.35: fading trail dots old -> new (alpha 20 -> 90), skipping the
+        // newest sample: the blip itself marks the current position.
+        if (gSet.radarTrails.load()) {
+            const auto it = gTrails.find(p.pawn);
+            if (it != gTrails.end()) {
+                const nf::RadarTrail& trail = it->second;
+                for (int ti = 0; ti < trail.size - 1; ++ti) {
+                    const nf::Vec3 tp{ trail.xAt(ti), trail.yAt(ti), trail.zAt(ti) };
+                    const nf::Vec3 tDelta = tp - origin;
+                    const float tlx = static_cast<float>(tDelta.x * right.x + tDelta.y * right.y);
+                    const float tlz = static_cast<float>(tDelta.x * forward.x + tDelta.y * forward.y);
+                    const nf::RadarBlip tb = nf::radarBlip(tlx / 100.f, tlz / 100.f, range);
+                    const int alpha = 20 + (70 * ti) / (trail.size > 1 ? trail.size - 1 : 1);
+                    draw->AddCircleFilled(ImVec2(center.x + tb.x * radius, center.y - tb.y * radius),
+                        1.6f, IM_COL32(235, 235, 235, alpha), 8);
+                }
+            }
+        }
         // 1.17: distance-scaled blip radius (5 px close -> 2 px at range).
         const float blipR = static_cast<float>(nf::radarBlipSize(p.distance, range, 3));
         // 1.8: smart radar classifies a blip as on-screen, far (rim) or
@@ -1415,6 +1460,7 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
                 toggle("teamcolors", "Team colors", gSet.teamColors, "Same team cyan, enemies red instead of a per-team palette");
                 toggle("loot", "Loot ESP", gSet.lootEsp, "Names and rarity colors for world loot actors");
                 toggle("specalert", "Spectator alert", gSet.spectatorAlert, "Flash an eyes chip when someone starts watching"); // 1.34
+                toggle("radartrails", "Radar trails", gSet.radarTrails, "Fading motion trail behind each radar blip"); // 1.35
             }
             {
                 widgets::Card card("filters", "Visibility & filters", "Who is drawn and at what range");

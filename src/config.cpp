@@ -207,6 +207,8 @@ void loadSettings(const nlohmann::json& j)
     // 1.34: name truncation + spectator alert.
     gSet.maxNameChars = clampInt(jsonInt(s, "max_name_chars", gSet.maxNameChars.load()), 0, 32);
     gSet.spectatorAlert = jsonBool(s, "spectator_alert", gSet.spectatorAlert.load());
+    // 1.35: radar motion trails.
+    gSet.radarTrails = jsonBool(s, "radar_trails", gSet.radarTrails.load());
     gSet.sessionClock = jsonBool(s, "session_clock", gSet.sessionClock.load());
     gSet.crosshairStyle = clampInt(jsonInt(s, "crosshair_style", gSet.crosshairStyle.load()), 0, 3);
     gSet.crosshairSize = clampFloat(jsonFloat(s, "crosshair_size", gSet.crosshairSize.load()), 2.f, 60.f);
@@ -289,7 +291,8 @@ void resetSettingsDefaults()
     gSet.presetCycleKey = 0; gSet.autoSave = true; gSet.sessionClock = true;
     gSet.aimPriority = 0;
     gSet.radarCycleKey = 0;
-    gSet.maxNameChars = 0; gSet.spectatorAlert = true; gSet.crosshairSize = 7.f; gSet.crosshairThickness = 2.f;
+    gSet.maxNameChars = 0; gSet.spectatorAlert = true;
+    gSet.radarTrails = true; gSet.crosshairSize = 7.f; gSet.crosshairThickness = 2.f;
     gSet.crosshairGap = 3.f; gSet.crosshairColor = 0;
     gSet.aimSmoothPercent = 0;
     gSet.soundAlerts = false; gSet.soundVolume = 70;
@@ -375,6 +378,7 @@ bool saveSettings(const std::string& path)
         { "radar_cycle_key", gSet.radarCycleKey.load() },
         { "max_name_chars", gSet.maxNameChars.load() },
         { "spectator_alert", gSet.spectatorAlert.load() },
+        { "radar_trails", gSet.radarTrails.load() },
         { "session_clock", gSet.sessionClock.load() },
         { "crosshair_style", gSet.crosshairStyle.load() },
         { "crosshair_size", gSet.crosshairSize.load() },
@@ -491,6 +495,7 @@ std::string exportProfileJson()
         { "radar_cycle_key", gSet.radarCycleKey.load() },
         { "max_name_chars", gSet.maxNameChars.load() },
         { "spectator_alert", gSet.spectatorAlert.load() },
+        { "radar_trails", gSet.radarTrails.load() },
         { "session_clock", gSet.sessionClock.load() },
         { "crosshair_style", gSet.crosshairStyle.load() },
         { "crosshair_size", gSet.crosshairSize.load() },

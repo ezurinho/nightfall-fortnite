@@ -614,6 +614,51 @@ inline int crosshairArms(int style, float size, float gap, CrossArm out[4])
     return n;
 }
 
+// 1.35: radar motion trails. A tiny fixed ring of past world positions per
+// pawn class: push on every radar frame, walk old-to-new for the fading dots.
+// Positions beyond the ring radius fall out naturally by age.
+struct RadarTrail {
+    static constexpr int kCapacity = 12;
+    // Plain floats: espmodel.hpp must not depend on sdk.hpp (Vec3).
+    float xs[kCapacity]{}, ys[kCapacity]{}, zs[kCapacity]{};
+    unsigned long long stamps[kCapacity]{}; // GetTickCount64 ms, 0 = empty
+    int head = 0; // next write index
+    int size = 0;
+
+    void push(float x, float y, float z, unsigned long long nowMs)
+    {
+        xs[head] = x; ys[head] = y; zs[head] = z;
+        stamps[head] = nowMs;
+        head = (head + 1) % kCapacity;
+        if (size < kCapacity) ++size;
+    }
+
+    // oldest-to-newest walk: index 0 is the oldest still-held sample.
+    float xAt(int i) const
+    {
+        const int start = (head - size + kCapacity) % kCapacity;
+        return xs[(start + i) % kCapacity];
+    }
+
+    float yAt(int i) const
+    {
+        const int start = (head - size + kCapacity) % kCapacity;
+        return ys[(start + i) % kCapacity];
+    }
+
+    float zAt(int i) const
+    {
+        const int start = (head - size + kCapacity) % kCapacity;
+        return zs[(start + i) % kCapacity];
+    }
+
+    unsigned long long stampAt(int i) const
+    {
+        const int start = (head - size + kCapacity) % kCapacity;
+        return stamps[(start + i) % kCapacity];
+    }
+};
+
 // 1.34: ESP name truncation. 0 = full name; otherwise clip to N characters
 // and mark the cut with an ellipsis. Shorter names pass untouched.
 inline std::string truncateEspName(const std::string& name, int maxChars)
