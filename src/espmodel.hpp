@@ -561,4 +561,106 @@ inline bool keyBindPreset(int index, KeyBindPreset& out)
 }
 inline int keyBindPresetCount() { return 2; }
 
+// ===== 1.25: crosshair customization =====
+
+// Styles: 0 dot, 1 cross, 2 T-shape, 3 circle.
+inline int crosshairStyleCount() { return 4; }
+inline const char* crosshairStyleName(int style)
+{
+    switch (style) {
+    case 0: return "Dot";
+    case 1: return "Cross";
+    case 2: return "T-shape";
+    case 3: return "Circle";
+    default: return "Dot";
+    }
+}
+
+// Segments for a crosshair draw call: shape-clamped, validated for the widget
+// loop so a bad config value never throws off the draw primitives.
+inline int crosshairSegments(int style, int segments)
+{
+    if (!std::isfinite(static_cast<double>(segments))) return 16;
+    int seg = segments;
+    if (seg < 8) seg = 8;
+    if (seg > 64) seg = 64;
+    if (style == 3) return seg; // circle needs the full segment budget
+    return 0;                    // straight-line styles draw primitives, no arc
+}
+
+// One crosshair arm. The dot style draws a filled circle instead, so it has no
+// arms; the T-shape skips the bottom arm (y grows down).
+struct CrossArm { float x1, y1, x2, y2; };
+inline int crosshairArms(int style, float size, float gap, CrossArm out[4])
+{
+    if (!std::isfinite(size) || !std::isfinite(gap) || size <= 0.f) return 0;
+    float s = size;
+    if (s > 100.f) s = 100.f;
+    float g = gap;
+    if (g < 0.f) g = 0.f;
+    if (g > 50.f) g = 50.f;
+    if (style == 0) return 0; // dot: drawn as a filled circle, no arms
+    int n = 0;
+    // top, right, bottom, left (y grows down)
+    const float dirs[4][2] = { { 0.f, -1.f }, { 1.f, 0.f }, { 0.f, 1.f }, { -1.f, 0.f } };
+    for (int i = 0; i < 4; ++i) {
+        if (style == 2 && i == 2) continue; // T-shape: no bottom arm
+        out[n].x1 = dirs[i][0] * g;
+        out[n].y1 = dirs[i][1] * g;
+        out[n].x2 = dirs[i][0] * (g + s);
+        out[n].y2 = dirs[i][1] * (g + s);
+        ++n;
+    }
+    return n;
+}
+
+// ===== 1.25: aim smoothing curve =====
+
+// Extra smoothing factor over the existing smooth value. 0 % keeps the legacy
+// behaviour, 100 % doubles the smoothing constant and adds an ease-out settle
+// tail so the last pixels approach slower. Clamped, NaN-safe.
+inline float aimSmoothFactor(float smoothingPercent)
+{
+    if (!std::isfinite(smoothingPercent)) return 0.f;
+    float f = smoothingPercent;
+    if (f < 0.f) f = 0.f;
+    if (f > 100.f) f = 100.f;
+    return f / 100.f;
+}
+
+// Reaction delay in ms for a new target: the configured delay plus the extra
+// curve delay (0..150 ms scaled by the smoothing percent). Pure so tests can
+// pin the mapping.
+inline int aimReactionTotalMs(int configuredMs, float smoothingPercent)
+{
+    if (!std::isfinite(smoothingPercent)) return configuredMs;
+    float f = smoothingPercent;
+    if (f < 0.f) f = 0.f;
+    if (f > 100.f) f = 100.f;
+    const int extra = static_cast<int>(150.f * f / 100.f + 0.5f);
+    int total = configuredMs + extra;
+    if (total < 0) total = 0;
+    if (total > 900) total = 900;
+    return total;
+}
+
+// ===== 1.25: HUD stats strip =====
+
+// One-line strip text. Same wording as the HUD chip line so the strip and the
+// HUD never disagree.
+inline std::string hudStripText(bool worldOk, size_t players, double nearest,
+    bool cameraOk, float fps, const char* profile)
+{
+    char text[256]{};
+    if (nearest >= 0.0)
+        std::snprintf(text, sizeof(text), "%s | %s | %zu players | nearest %.0f m | %s | %.0f fps",
+            profile ? profile : "nightfall", worldOk ? "world ok" : "no world", players,
+            nearest, cameraOk ? "camera ok" : "no camera", fps);
+    else
+        std::snprintf(text, sizeof(text), "%s | %s | %zu players | %s | %.0f fps",
+            profile ? profile : "nightfall", worldOk ? "world ok" : "no world", players,
+            cameraOk ? "camera ok" : "no camera", fps);
+    return std::string(text);
+}
+
 } // namespace nf

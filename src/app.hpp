@@ -98,6 +98,20 @@ struct Settings {
     // weaker GPUs.
     std::atomic<int> fpsCap{ 60 };
     std::atomic<int> renderScale{ 100 };
+    // 1.25: crosshair customization (dot / cross / T-shape / circle).
+    std::atomic<bool> crosshairOn{ false };
+    std::atomic<int> crosshairStyle{ 0 };
+    std::atomic<float> crosshairSize{ 7.f };
+    std::atomic<float> crosshairThickness{ 2.f };
+    std::atomic<float> crosshairGap{ 3.f };
+    std::atomic<int> crosshairColor{ 0 }; // 0 red, 1 cyan, 2 green, 3 yellow
+    // 1.25: extra aim smoothing (0-100 %) on top of the smoothing slider.
+    std::atomic<int> aimSmoothPercent{ 0 };
+    // 1.25: sound alerts (enable + volume percent).
+    std::atomic<bool> soundAlerts{ false };
+    std::atomic<int> soundVolume{ 70 };
+    // 1.25: dismissible HUD stats strip.
+    std::atomic<bool> hudStrip{ true };
 };
 
 // 1.7: serializes read-modify-write access to offsets.json between the overlay
@@ -215,6 +229,8 @@ void drawEsp();
 void drawRadar();
 void drawLoot(); // 1.11: world loot ESP
 void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen, bool& quit);
+void drawCrosshairOverlay(); // 1.25: crosshair on the overlay centre
+void drawHudStrip(const State& state); // 1.25: dismissible stats strip
 
 // ---- modes -----------------------------------------------------------------
 

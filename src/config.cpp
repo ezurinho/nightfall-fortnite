@@ -182,6 +182,18 @@ void loadSettings(const nlohmann::json& j)
     // 1.24: overlay performance sliders.
     gSet.fpsCap = clampInt(jsonInt(s, "fps_cap", gSet.fpsCap.load()), 30, 240);
     gSet.renderScale = clampInt(jsonInt(s, "render_scale", gSet.renderScale.load()), 50, 150);
+    // 1.25: crosshair customization.
+    gSet.crosshairOn = jsonBool(s, "crosshair_on", gSet.crosshairOn.load());
+    gSet.crosshairStyle = clampInt(jsonInt(s, "crosshair_style", gSet.crosshairStyle.load()), 0, 3);
+    gSet.crosshairSize = clampFloat(jsonFloat(s, "crosshair_size", gSet.crosshairSize.load()), 2.f, 60.f);
+    gSet.crosshairThickness = clampFloat(jsonFloat(s, "crosshair_thickness", gSet.crosshairThickness.load()), 1.f, 8.f);
+    gSet.crosshairGap = clampFloat(jsonFloat(s, "crosshair_gap", gSet.crosshairGap.load()), 0.f, 30.f);
+    gSet.crosshairColor = clampInt(jsonInt(s, "crosshair_color", gSet.crosshairColor.load()), 0, 3);
+    // 1.25: aim smoothing percent, sound alerts, HUD strip.
+    gSet.aimSmoothPercent = clampInt(jsonInt(s, "aim_smooth_percent", gSet.aimSmoothPercent.load()), 0, 100);
+    gSet.soundAlerts = jsonBool(s, "sound_alerts", gSet.soundAlerts.load());
+    gSet.soundVolume = clampInt(jsonInt(s, "sound_volume", gSet.soundVolume.load()), 0, 100);
+    gSet.hudStrip = jsonBool(s, "hud_strip", gSet.hudStrip.load());
     gSet.aimToggle = jsonBool(s, "aim_toggle", gSet.aimToggle.load());
     gSet.triggerRequireAim = jsonBool(s, "trigger_require_aim", gSet.triggerRequireAim.load());
     gSet.headDot = jsonBool(s, "head_dot", gSet.headDot.load());
@@ -243,6 +255,13 @@ void resetSettingsDefaults()
     gSet.aimReactionMs = 110; gSet.aimHitbox = 0; gSet.aimPrediction = true; gSet.aimSticky = 120.f;
     gSet.triggerHumanize = true; gSet.triggerHoldMs = 45; gSet.panicKey = VK_END; gSet.aimToggle = false;
     gSet.panicDisableKey = VK_F12; gSet.fpsCap = 60; gSet.renderScale = 100;
+    // 1.25: crosshair, smoothing, sound, strip defaults.
+    gSet.crosshairOn = false;
+    gSet.crosshairStyle = 0; gSet.crosshairSize = 7.f; gSet.crosshairThickness = 2.f;
+    gSet.crosshairGap = 3.f; gSet.crosshairColor = 0;
+    gSet.aimSmoothPercent = 0;
+    gSet.soundAlerts = false; gSet.soundVolume = 70;
+    gSet.hudStrip = true;
     gSet.triggerRequireAim = false; gSet.headDot = false; gSet.espToggleKey = VK_INSERT;
     gSet.aimBotToggleKey = VK_DELETE;
     gSet.autoUpdateOffsets = true; gSet.spectators = true; gSet.lootEsp = false; gSet.minDistance = 0.f;
@@ -310,6 +329,16 @@ bool saveSettings(const std::string& path)
         { "panic_disable_key", gSet.panicDisableKey.load() },
         { "fps_cap", gSet.fpsCap.load() },
         { "render_scale", gSet.renderScale.load() },
+        { "crosshair_on", gSet.crosshairOn.load() },
+        { "crosshair_style", gSet.crosshairStyle.load() },
+        { "crosshair_size", gSet.crosshairSize.load() },
+        { "crosshair_thickness", gSet.crosshairThickness.load() },
+        { "crosshair_gap", gSet.crosshairGap.load() },
+        { "crosshair_color", gSet.crosshairColor.load() },
+        { "aim_smooth_percent", gSet.aimSmoothPercent.load() },
+        { "sound_alerts", gSet.soundAlerts.load() },
+        { "sound_volume", gSet.soundVolume.load() },
+        { "hud_strip", gSet.hudStrip.load() },
         { "aim_toggle", gSet.aimToggle.load() },
         { "trigger_require_aim", gSet.triggerRequireAim.load() },
         { "head_dot", gSet.headDot.load() },
@@ -402,6 +431,16 @@ std::string exportProfileJson()
         { "trigger_hold_ms", gSet.triggerHoldMs.load() }, { "panic_key", gSet.panicKey.load() },
         { "panic_disable_key", gSet.panicDisableKey.load() },
         { "fps_cap", gSet.fpsCap.load() }, { "render_scale", gSet.renderScale.load() },
+        { "crosshair_on", gSet.crosshairOn.load() },
+        { "crosshair_style", gSet.crosshairStyle.load() },
+        { "crosshair_size", gSet.crosshairSize.load() },
+        { "crosshair_thickness", gSet.crosshairThickness.load() },
+        { "crosshair_gap", gSet.crosshairGap.load() },
+        { "crosshair_color", gSet.crosshairColor.load() },
+        { "aim_smooth_percent", gSet.aimSmoothPercent.load() },
+        { "sound_alerts", gSet.soundAlerts.load() },
+        { "sound_volume", gSet.soundVolume.load() },
+        { "hud_strip", gSet.hudStrip.load() },
         { "aim_toggle", gSet.aimToggle.load() }, { "trigger_require_aim", gSet.triggerRequireAim.load() },
         { "head_dot", gSet.headDot.load() }, { "esp_toggle_key", gSet.espToggleKey.load() },
         { "aim_toggle_key", gSet.aimBotToggleKey.load() }, { "auto_update_offsets", gSet.autoUpdateOffsets.load() },
