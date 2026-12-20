@@ -117,6 +117,8 @@ struct Settings {
     std::atomic<bool> autoSave{ true };
     // 1.31: aim priority mode (0 crosshair, 1 health, 2 visible-first).
     std::atomic<int> aimPriority{ 0 };
+    // 1.31: session clock in the footer status bar.
+    std::atomic<bool> sessionClock{ true };
     std::atomic<int> crosshairStyle{ 0 };
     std::atomic<float> crosshairSize{ 7.f };
     std::atomic<float> crosshairThickness{ 2.f };
