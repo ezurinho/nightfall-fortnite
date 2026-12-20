@@ -479,7 +479,12 @@ void triggerStep(const nf::Camera& cam, uintptr_t mePawn,
         }
     }
     // 1.28: hit-marker window (render reads the clock; seconds here via QPC-free tick math).
-    if (gSet.hitMarker.load()) gHitMarkerAtMs = static_cast<unsigned long long>(GetTickCount64());
+    if (gSet.hitMarker.load()) {
+        const unsigned long long nowMs = static_cast<unsigned long long>(GetTickCount64());
+        // 1.43: chain streaks off the previous fire stamp.
+        gHitStreak = nf::hitStreakNext(gHitStreak.load(), nowMs, gHitMarkerAtMs.load());
+        gHitMarkerAtMs = nowMs;
+    }
 }
 
 void cheatLoop(nf::Game& game)

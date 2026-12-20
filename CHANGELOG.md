@@ -8,6 +8,12 @@
   never widens it. Pure `aimPriorityScore` / `aimPriorityNext`.
 - 4912 checks, renders regenerated.
 
+## 1.43 — hit streak
+
+- Consecutive chained trigger fires tint the hit marker toward gold and show
+  the chain count under it (pure `hitStreakNext` / `hitStreakColor`).
+- 4994 checks, renders regenerated.
+
 ## 1.42 — crosshair hide-in-menu
 
 - Toggle that vanishes the crosshair while the settings menu is open

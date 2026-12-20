@@ -156,6 +156,30 @@ inline bool hitMarkerVisible(unsigned long long nowTickMs, unsigned long long st
     return nowTickMs >= startedMs && (nowTickMs - startedMs) < static_cast<unsigned long long>(windowMs);
 }
 
+// 1.43: hit-marker streak — consecutive trigger fires chained within
+// chainMs bump the counter; a longer gap resets to 1. A zero last stamp is
+// the first fire ever. Pure.
+inline int hitStreakNext(int current, unsigned long long nowMs,
+    unsigned long long lastMs, unsigned chainMs = 1000)
+{
+    if (lastMs == 0) return 1;
+    if (nowMs < lastMs) return current + 1; // clock behind: keep chaining
+    return (nowMs - lastMs) <= chainMs ? current + 1 : 1;
+}
+
+// 1.43: streak tint — ramps the marker toward gold as the streak grows,
+// capped at 5. Pure.
+inline unsigned hitStreakColor(int streak)
+{
+    // packed ABGR, same layout as IM_COL32(r,g,b,a) on little-endian
+    if (streak <= 1) return 230u << 24 | 255u << 16 | 255u << 8 | 255u;
+    const int capped = streak > 5 ? 5 : streak;
+    const float tf = static_cast<float>(capped - 1) / 4.f;
+    const unsigned g = static_cast<unsigned>(255 - static_cast<int>(tf * 90.f));
+    const unsigned bl = static_cast<unsigned>(255 - static_cast<int>(tf * 255.f));
+    return 230u << 24 | bl << 16 | g << 8 | 255u;
+}
+
 // 1.28: FOV circle pulse scale when a target is locked: the ring breathes
 // between 1.0x and 1.0x + kPulse using a sine of the clock. Unlocked -> 1.0.
 inline float fovPulseScale(double nowSeconds, bool locked, float pulsePercent = 6.f)

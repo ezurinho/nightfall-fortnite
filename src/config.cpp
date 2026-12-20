@@ -27,6 +27,7 @@ Settings gSet;
 Snapshot gSnapshot;
 std::mutex gConfigFileMtx;
 std::atomic<double> gPanicFlashAt{ -100.0 }; // 1.24: panic-disable status flash timestamp
+std::atomic<int> gHitStreak{ 0 }; // 1.43: chained trigger fires
 std::atomic<unsigned long long> gHitMarkerAtMs{ 0 }; // 1.28: last trigger fire (GetTickCount64 ms)
 std::atomic<long long> gSpectatorAlertAtMs{ 0 }; // 1.34: last 0 -> 1+ spectator edge
 std::atomic<long long> gLastClickMs{ 0 }; // 1.40: last sent left click (gap bounce)
@@ -227,6 +228,8 @@ void loadSettings(const nlohmann::json& j)
     gSet.textPill = jsonBool(s, "text_pill", gSet.textPill.load());
     // 1.42: crosshair hide-while-menu.
     gSet.crosshairHideMenu = jsonBool(s, "crosshair_hide_menu", gSet.crosshairHideMenu.load());
+    // 1.43: hit streak.
+    gSet.hitStreak = jsonBool(s, "hit_streak", gSet.hitStreak.load());
     gSet.sessionClock = jsonBool(s, "session_clock", gSet.sessionClock.load());
     gSet.crosshairStyle = clampInt(jsonInt(s, "crosshair_style", gSet.crosshairStyle.load()), 0, 3);
     gSet.crosshairSize = clampFloat(jsonFloat(s, "crosshair_size", gSet.crosshairSize.load()), 2.f, 60.f);
@@ -317,7 +320,8 @@ void resetSettingsDefaults()
     gSet.triggerFireMode = 0; gSet.triggerTapMs = 250;
     gSet.zenHud = false;
     gSet.textPill = true;
-    gSet.crosshairHideMenu = true; gSet.crosshairSize = 7.f; gSet.crosshairThickness = 2.f;
+    gSet.crosshairHideMenu = true;
+    gSet.hitStreak = true; gSet.crosshairSize = 7.f; gSet.crosshairThickness = 2.f;
     gSet.crosshairGap = 3.f; gSet.crosshairColor = 0;
     gSet.aimSmoothPercent = 0;
     gSet.soundAlerts = false; gSet.soundVolume = 70;
@@ -414,6 +418,7 @@ bool saveSettings(const std::string& path)
         { "zen_hud", gSet.zenHud.load() },
         { "text_pill", gSet.textPill.load() },
         { "crosshair_hide_menu", gSet.crosshairHideMenu.load() },
+        { "hit_streak", gSet.hitStreak.load() },
         { "session_clock", gSet.sessionClock.load() },
         { "crosshair_style", gSet.crosshairStyle.load() },
         { "crosshair_size", gSet.crosshairSize.load() },
