@@ -1,5 +1,20 @@
 # nightfall changelog
 
+## 1.25 — crosshair customization, aim smoothing curve, sound alerts, HUD strip
+
+- **Crosshair customization**: dot / cross / T-shape / circle with size, thickness,
+  gap and color (red / cyan / green / yellow), drawn at the overlay centre and shown
+  live in a mini preview on the Visuals page (`drawCrosshairOverlay`, pure helpers in
+  `src/espmodel.hpp`). Persists as `crosshair_*` settings, included in undo + NF1 bundles.
+- **Aim smoothing curve**: 0-100 % extra smoothing on top of the smoothing slider
+  (`aim_smooth_percent`). Scales the smoothing constant, adds an eased settle tail under
+  15 px and extends the reaction delay on new targets via `aimReactionTotalMs`.
+- **Sound alerts**: short 880 Hz beep when the trigger fires, cadence-capped
+  (`soundBeepAllowed`, 250 ms floor) with a 0-100 % volume setting.
+- **HUD stats strip**: dismissible top-centre strip with profile, player count,
+  nearest enemy and fps (`hudStripText`, same wording as the HUD chip line).
+- 4760 checks, renders regenerated for 1920/1440/390.
+
 ## 1.24 — profile share (clipboard + file), panic disable key, FPS cap / render scale, 3D box style
 
 - **Profile import/export as a share blob**: the whole settings bundle is encoded as
