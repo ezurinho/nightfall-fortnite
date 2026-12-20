@@ -8,6 +8,12 @@
   never widens it. Pure `aimPriorityScore` / `aimPriorityNext`.
 - 4912 checks, renders regenerated.
 
+## 1.48 — auto-save pill
+
+- A quiet "saved" pill fades in the top-right for 1.5 s after each auto-save
+  (pure `savedFlashAlpha`).
+- 5017 checks, renders regenerated.
+
 ## 1.47 — lock age
 
 - The locked-target chip ages the hold: "locked name 87 m 42s", then m:ss.
