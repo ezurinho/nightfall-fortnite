@@ -62,6 +62,7 @@ struct Settings {
     std::atomic<bool> triggerHumanize{ true };   // jitter the click timing
     std::atomic<int> triggerHoldMs{ 45 };        // how long the click is held
     std::atomic<int> panicKey{ VK_END };         // hide overlay + stop aim, press again to restore
+    std::atomic<int> panicDisableKey{ VK_F12 };  // 1.24: one press kills aimbot + triggerbot + ESP and flashes the status bar
     std::atomic<bool> aimToggle{ false };        // aim key latches aim on/off instead of holding
     std::atomic<bool> triggerRequireAim{ false }; // triggerbot only fires while aim is active
     std::atomic<bool> headDot{ false };          // small dot on the target head
@@ -91,6 +92,12 @@ struct Settings {
     // 1.20: first-run quick setup wizard. Default false so a fresh config opens
     // the wizard once; persisted in offsets.json as "onboarding_done".
     std::atomic<bool> onboardingDone{ false };
+    // 1.24: overlay performance: FPS cap (30..240) and render scale percent
+    // (50..150). The cap feeds the overlay frame pacing; the scale sizes the
+    // D3D render target (upscaled to the window by the present path) for
+    // weaker GPUs.
+    std::atomic<int> fpsCap{ 60 };
+    std::atomic<int> renderScale{ 100 };
 };
 
 // 1.7: serializes read-modify-write access to offsets.json between the overlay
@@ -101,6 +108,7 @@ std::string offsetsStatusText();
 std::string offsetsStatusShort();
 
 extern Settings gSet;
+extern std::atomic<double> gPanicFlashAt; // 1.24: last panic-disable press, for the status flash
 
 // 1.11: NUL-terminated view of the std::atomic<char> name filter.
 inline const char* nameFilterPtr()
@@ -145,6 +153,17 @@ void resetSettingsDefaults(); // 1.21: back to compiled defaults
 extern std::atomic<int> gMenuScale; // 1.21: menu scale percent (80..140)
 // 1.12: portable settings bundle (JSON): version, preset name, every setting.
 std::string exportProfileJson();
+// 1.24: the same bundle as a shareable "NF1:" + base64(gzip) text for the
+// clipboard; decodeProfileBlob validates and applies it.
+std::string exportProfileBlob();
+bool importProfileBlobText(const std::string& text, std::string& error);
+// 1.24: clipboard round-trip for the profile blob (CF_TEXT, no UI thread needs).
+bool copyTextToClipboard(const std::string& text);
+std::string clipboardText();
+// 1.24: profile file save/load via std::filesystem (JSON text; a blob is also
+// accepted on load). Missing/bad files report through the bool + error text.
+bool exportProfileFile(const std::string& path);
+bool importProfileFile(const std::string& path, std::string& error);
 // 1.13: import a bundle written by exportProfileJson (or just a {"settings":...}
 // object). Missing keys keep current values; returns false on bad JSON.
 bool importProfileJsonText(const std::string& text, std::string& error);

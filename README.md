@@ -12,7 +12,35 @@ Overlay                 D3D11 -> DIB -> UpdateLayeredWindow, WS_EX_LAYERED | WS_
 Offsets                 offsets.json, hot-editable, one-command update from a public dump
 ```
 
-[![Download nightfall.exe](https://img.shields.io/badge/Download-v1.23-2f855a?style=for-the-badge&logo=github)](https://github.com/ezurinho/nightfall-fortnite/releases/latest)
+[![Download nightfall.exe](https://img.shields.io/badge/Download-v1.24-2f855a?style=for-the-badge&logo=github)](https://github.com/ezurinho/nightfall-fortnite/releases/latest)
+
+## What 1.24 changes
+
+- **Profile share, clipboard + file (Config → Profile share)**: "Copy profile" puts the
+  whole setup on the clipboard as `NF1:` + base64(gzip); "Paste profile" validates and
+  applies it. "Save to file" / "Load from file" round-trip a readable JSON bundle
+  through `nightfall-profile.txt` next to the exe (`std::filesystem`). The gzip codec
+  (`src/profile_codec.hpp`) is self-contained: stored-block DEFLATE out, full inflate
+  (fixed/dynamic Huffman) + CRC32/ISIZE verify in, so blobs from real gzip tools
+  decode too.
+- **Panic disable key** (`panic_disable_key`, default **F12**, rebindable): one press
+  instantly turns aimbot, triggerbot and ESP off and flashes the status bar (menu
+  outline) and the HUD banner for 1.5 s (`nf::panicDisableApply`,
+  `nf::panicFlashAlpha` — pure and tested). The old panic key (END, hides the
+  overlay) is unchanged.
+- **FPS cap and render scale** (`fps_cap` 30–240, `render_scale` 50–150 %): sliders in
+  Config → Settings (Simple and Advanced). The cap paces the overlay loop (replacing
+  the hard-coded 66 fps wait); the scale sizes the D3D render target and the present
+  path stretches it back onto the full-size DIB. Both clamp on load and persist.
+- **ESP box style "3D box"**: the combo gains a fourth style that projects the eight
+  world corners (`nf::box3DCorners`, 35 cm half-width, 8 % head margin) and draws the
+  12-edge cage when every corner projects; a mini preview next to the combo shows the
+  selected style (`menu-preview-visuals-1920x1080.png`).
+- Tests: **4713 checks, 0 failures** (`tests.bat`), including base64 RFC 4648 vectors,
+  gzip round trip + corruption rejection, blob round trip, panic-disable handler,
+  clamp/persistence checks and the 3D box geometry. Renders regenerated at
+  1920x1080, 1440x900 and 390x844.
+- Evidence: `nightfall.exe --version` → `nightfall 1.24`.
 
 ## Auto-update every 10 minutes, update pill, full auto (1.23)
 
@@ -228,6 +256,8 @@ The menu header now has a visible **Simple / Advanced** pill (next to the logo):
   valid list and exits 1. This makes switching presets scriptable and testable without the game.
 - **Panic key** — `END` by default: hides the overlay and stops aim and trigger immediately;
   press it again to restore. Rebindable in the Config tab.
+- **Panic disable key (1.24)** — a second panic bind (`panic_disable_key`, default F12, rebindable in Key binds) that instantly turns aimbot, triggerbot and ESP off and flashes the status bar / HUD banner for 1.5 s; holding it does not re-trigger.
+- **Profile share (1.24)** — copy the whole setup to the clipboard as `NF1:` + base64(gzip) or save/load it as a file (`nightfall-profile.txt`) from Config → Profile share; same bundle as `--export-profile` / `--import-profile`.
 - **Quick toggle keys (1.2)** — `INSERT` toggles ESP and `DELETE` toggles the aimbot without opening the menu; both keys appear in the Aimbot tab and can be rebound from the Config tab like the menu, aim, trigger and panic keys. New `esp_toggle_key` / `aim_toggle_key` settings are saved and loaded with the rest.
 - **Offsets age line (1.2)** — the Config tab shows `offsets <build> · updated N days ago` (or `updated today` / `age unknown`) read from the loaded offsets.json mtime and build string, so it is obvious when Fortnite patched and `--update-offsets` should be run.
 - **Offsets updater** — `nightfall --update-offsets` downloads the current public
@@ -396,6 +426,7 @@ src/render.cpp    ESP, radar, menu, HUD
 src/modes.cpp     --verify / --dump / --update-offsets / --update-check / --update
 src/selfupdate.hpp/.cpp  auto update: GitHub release feed, SHA-256 verify, exe swap
 src/espmodel.hpp  pure ESP/radar helpers (feet box, circular radar clamp, visibility filter)
+src/profile_codec.hpp  pure gzip (RFC 1952) + base64 codec for the profile share blob (1.24)
 offsets.json      every version-dependent number
 third_party/      ImGui 1.90 WIP (LianFlow kit), nlohmann/json v3.11.3 (vendored, offline build)
 ```
@@ -453,7 +484,7 @@ tests.bat          :: projection, name decrypt, JSON hex, offsets loading, human
 
 `cmake -B build -A x64 && cmake --build build --config Release` works too.
 
-Version **1.23**: `build\nightfall-tests.exe` prints `4371 checks, 0 failures`; `--preset` from the command line, the quick toggle keys / offsets age line (1.2), the auto-update helpers (1.7), undo/redo and the Simple/Advanced detector (1.10) keep their coverage. Settings round-trip through `offsets.json` and `--export-profile` / `--import-profile` (including `theme_id`, `onboarding_done`, `radar_pulse`, `menu_scale`, `auto_play`, `rgb_accent`).
+Version **1.24**: `build\nightfall-tests.exe` prints `4713 checks, 0 failures`; `--preset` from the command line, the quick toggle keys / offsets age line (1.2), the auto-update helpers (1.7), undo/redo and the Simple/Advanced detector (1.10) keep their coverage. Settings round-trip through `offsets.json` and `--export-profile` / `--import-profile` (including `theme_id`, `onboarding_done`, `radar_pulse`, `menu_scale`, `auto_play`, `rgb_accent`, `fps_cap`, `render_scale`, `panic_disable_key`).
 
 ## Detection notes
 

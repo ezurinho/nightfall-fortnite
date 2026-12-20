@@ -1,11 +1,14 @@
 #include "app.hpp"
 #include "selfupdate.hpp"
+#include "profile_codec.hpp"
 #include <cctype>
 
 #include <windows.h>
 
 #include <cmath>
 #include <cstdio>
+#include <cstring>
+#include <filesystem>
 #include <fstream>
 
 namespace app {
@@ -23,6 +26,7 @@ std::atomic<int> gMenuPageOverride{ -1 };
 Settings gSet;
 Snapshot gSnapshot;
 std::mutex gConfigFileMtx;
+std::atomic<double> gPanicFlashAt{ -100.0 }; // 1.24: panic-disable status flash timestamp
 
 namespace {
 std::mutex gOffsetsStatusMtx;
@@ -138,7 +142,7 @@ void loadSettings(const nlohmann::json& j)
     gSet.triggerKey = jsonInt(s, "trigger_key", gSet.triggerKey.load());
     gSet.esp = jsonBool(s, "esp_enabled", gSet.esp.load());
     gSet.box = jsonBool(s, "box", gSet.box.load());
-    gSet.boxStyle = clampInt(jsonInt(s, "box_style", gSet.boxStyle.load()), 0, 2);
+    gSet.boxStyle = clampInt(jsonInt(s, "box_style", gSet.boxStyle.load()), 0, 3); // 1.24: + 3D
     gSet.badges = jsonBool(s, "badges", gSet.badges.load());
     gSet.visibleOnly = jsonBool(s, "visible_only", gSet.visibleOnly.load());
     gSet.snaplines = jsonBool(s, "snaplines", gSet.snaplines.load());
@@ -174,6 +178,10 @@ void loadSettings(const nlohmann::json& j)
     gSet.triggerHumanize = jsonBool(s, "trigger_humanize", gSet.triggerHumanize.load());
     gSet.triggerHoldMs = clampInt(jsonInt(s, "trigger_hold_ms", gSet.triggerHoldMs.load()), 15, 300);
     gSet.panicKey = clampInt(jsonInt(s, "panic_key", gSet.panicKey.load()), 1, 255);
+    gSet.panicDisableKey = clampInt(jsonInt(s, "panic_disable_key", gSet.panicDisableKey.load()), 1, 255);
+    // 1.24: overlay performance sliders.
+    gSet.fpsCap = clampInt(jsonInt(s, "fps_cap", gSet.fpsCap.load()), 30, 240);
+    gSet.renderScale = clampInt(jsonInt(s, "render_scale", gSet.renderScale.load()), 50, 150);
     gSet.aimToggle = jsonBool(s, "aim_toggle", gSet.aimToggle.load());
     gSet.triggerRequireAim = jsonBool(s, "trigger_require_aim", gSet.triggerRequireAim.load());
     gSet.headDot = jsonBool(s, "head_dot", gSet.headDot.load());
@@ -234,6 +242,7 @@ void resetSettingsDefaults()
     gSet.hud = true; gSet.humanize = true; gSet.humanizeJitter = 0.45f; gSet.humanizeCurve = 1;
     gSet.aimReactionMs = 110; gSet.aimHitbox = 0; gSet.aimPrediction = true; gSet.aimSticky = 120.f;
     gSet.triggerHumanize = true; gSet.triggerHoldMs = 45; gSet.panicKey = VK_END; gSet.aimToggle = false;
+    gSet.panicDisableKey = VK_F12; gSet.fpsCap = 60; gSet.renderScale = 100;
     gSet.triggerRequireAim = false; gSet.headDot = false; gSet.espToggleKey = VK_INSERT;
     gSet.aimBotToggleKey = VK_DELETE;
     gSet.autoUpdateOffsets = true; gSet.spectators = true; gSet.lootEsp = false; gSet.minDistance = 0.f;
@@ -298,6 +307,9 @@ bool saveSettings(const std::string& path)
         { "trigger_humanize", gSet.triggerHumanize.load() },
         { "trigger_hold_ms", gSet.triggerHoldMs.load() },
         { "panic_key", gSet.panicKey.load() },
+        { "panic_disable_key", gSet.panicDisableKey.load() },
+        { "fps_cap", gSet.fpsCap.load() },
+        { "render_scale", gSet.renderScale.load() },
         { "aim_toggle", gSet.aimToggle.load() },
         { "trigger_require_aim", gSet.triggerRequireAim.load() },
         { "head_dot", gSet.headDot.load() },
@@ -388,6 +400,8 @@ std::string exportProfileJson()
         { "aim_hitbox", gSet.aimHitbox.load() }, { "aim_prediction", gSet.aimPrediction.load() },
         { "aim_sticky", gSet.aimSticky.load() }, { "trigger_humanize", gSet.triggerHumanize.load() },
         { "trigger_hold_ms", gSet.triggerHoldMs.load() }, { "panic_key", gSet.panicKey.load() },
+        { "panic_disable_key", gSet.panicDisableKey.load() },
+        { "fps_cap", gSet.fpsCap.load() }, { "render_scale", gSet.renderScale.load() },
         { "aim_toggle", gSet.aimToggle.load() }, { "trigger_require_aim", gSet.triggerRequireAim.load() },
         { "head_dot", gSet.headDot.load() }, { "esp_toggle_key", gSet.espToggleKey.load() },
         { "aim_toggle_key", gSet.aimBotToggleKey.load() }, { "auto_update_offsets", gSet.autoUpdateOffsets.load() },
@@ -431,6 +445,95 @@ bool importProfileJsonText(const std::string& text, std::string& error)
     }
     error = "bundle has no settings object";
     return false;
+}
+
+// 1.24: shareable profile blob ("NF1:" + base64(gzip)). The gzip wrapper and
+// the base64 live in profile_codec.hpp (pure, tested); this only glues the
+// settings bundle to it and funnels the result through the same import path
+// as --import-profile so validation stays in one place.
+std::string exportProfileBlob()
+{
+    return nf::profile::encodeProfileBlob(exportProfileJson());
+}
+
+bool importProfileBlobText(const std::string& text, std::string& error)
+{
+    std::string json;
+    if (!nf::profile::decodeProfileBlob(text, json)) {
+        error = "not a nightfall profile blob";
+        return false;
+    }
+    return importProfileJsonText(json, error);
+}
+
+// 1.24: clipboard (CF_TEXT) helpers. The app owns no window here, so the
+// clipboard is opened against nullptr; a failed open (clipboard locked by
+// another process) reports false instead of silently dropping the profile.
+bool copyTextToClipboard(const std::string& text)
+{
+    if (!OpenClipboard(nullptr)) return false;
+    if (!EmptyClipboard()) { CloseClipboard(); return false; }
+    HGLOBAL mem = GlobalAlloc(GMEM_MOVEABLE, text.size() + 1);
+    if (!mem) { CloseClipboard(); return false; }
+    char* dst = static_cast<char*>(GlobalLock(mem));
+    if (!dst) { GlobalFree(mem); CloseClipboard(); return false; }
+    std::memcpy(dst, text.c_str(), text.size() + 1);
+    GlobalUnlock(mem);
+    // On success the system owns the allocation; do not free it.
+    const bool set = SetClipboardData(CF_TEXT, mem) != nullptr;
+    CloseClipboard();
+    return set;
+}
+
+std::string clipboardText()
+{
+    if (!OpenClipboard(nullptr)) return {};
+    std::string out;
+    HANDLE h = GetClipboardData(CF_TEXT);
+    if (h) {
+        const char* src = static_cast<const char*>(GlobalLock(h));
+        if (src) {
+            out = src; // CF_TEXT is NUL-terminated
+            GlobalUnlock(h);
+        }
+    }
+    CloseClipboard();
+    return out;
+}
+
+// 1.24: profile file save/load via std::filesystem. The saved file is the
+// readable JSON bundle; loading accepts a JSON bundle or a NF1: blob either
+// way, so a file that was pasted around and re-saved still imports.
+bool exportProfileFile(const std::string& path)
+{
+    try {
+        const std::filesystem::path fsPath = widen(path);
+        std::filesystem::create_directories(fsPath.parent_path());
+        std::ofstream out(fsPath, std::ios::binary | std::ios::trunc);
+        if (!out) return false;
+        const std::string text = exportProfileJson();
+        out.write(text.data(), static_cast<std::streamsize>(text.size()));
+        return out.good();
+    } catch (const std::exception&) {
+        return false;
+    }
+}
+
+bool importProfileFile(const std::string& path, std::string& error)
+{
+    try {
+        std::ifstream in(std::filesystem::path(widen(path)), std::ios::binary);
+        if (!in) {
+            error = "cannot read " + path;
+            return false;
+        }
+        std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+        if (text.find("NF1:") != std::string::npos) return importProfileBlobText(text, error);
+        return importProfileJsonText(text, error);
+    } catch (const std::exception& e) {
+        error = std::string("profile file failed: ") + e.what();
+        return false;
+    }
 }
 
 std::string offsetsAgeText(long long mtimeSeconds, long long nowSeconds, const std::string& build)

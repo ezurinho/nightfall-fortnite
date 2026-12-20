@@ -1,0 +1,65 @@
+# nightfall changelog
+
+## 1.24 — profile share (clipboard + file), panic disable key, FPS cap / render scale, 3D box style
+
+- **Profile import/export as a share blob**: the whole settings bundle is encoded as
+  `NF1:` + base64(gzip) and copied to the clipboard ("Copy profile") or restored from
+  it ("Paste profile"). The gzip codec is self-contained (`src/profile_codec.hpp`):
+  the encoder writes valid stored-block DEFLATE (any tool can gunzip it), the decoder
+  is a full inflate (stored / fixed / dynamic Huffman) with CRC32 + ISIZE verification,
+  so blobs produced by real gzip implementations also decode. Rounded-trip tested.
+- **Profile file save/load**: "Save to file" writes the readable JSON bundle to
+  `nightfall-profile.txt` next to the exe via `std::filesystem`; "Load from file"
+  accepts the JSON bundle or an `NF1:` blob. Menu buttons live in Config →
+  **Profile share** (Simple and Advanced).
+- **Panic disable key** (`panic_disable_key`, default **F12**, rebindable in Key
+  binds): one press instantly turns aimbot, triggerbot and ESP off and flashes the
+  status bar (accent outline around the menu) and the HUD banner for 1.5 s. Edge
+  triggered — holding the key does not re-flash. Pure handler `nf::panicDisableApply`
+  + flash envelope `nf::panicFlashAlpha` covered by tests.
+- **FPS cap** (`fps_cap`, 30–240, default 60) and **render scale** (`render_scale`,
+  50–150 %, default 100 %) sliders in Config → Settings (both views), wired into the
+  overlay loop: the cap paces frames (replacing the hard-coded 66 fps wait), the
+  scale sizes the D3D render target and the present path stretches it back onto the
+  full-size DIB (fast memcpy path at 100 %). Both clamp on load and persist.
+- **ESP box style "3D box"** (`box_style` 3, combo now "Full (2D) / Corners (2D) /
+  Filled (2D) / 3D box"): projects the eight world corners (`nf::box3DCorners`,
+  half-width 35 cm, 8 % head margin) and draws the 12 edges only when every corner
+  projects. A mini preview next to the combo shows the selected style before it hits
+  the overlay.
+- New settings (`fps_cap`, `render_scale`, `panic_disable_key`) round-trip through
+  offsets.json load/save, profile export/import (JSON and blob), the undo snapshot
+  list and reset-to-defaults; `box_style` clamps to 0..3 everywhere.
+- Tests: **4713 checks, 0 failures** (`tests.bat`), including base64 RFC 4648
+  vectors, gzip round trip + corruption rejection, blob round trip, panic-disable
+  handler, clamps and the 3D box geometry.
+- Renders regenerated at 1920x1080, 1440x900 and 390x844 (`NF_PREVIEW_SIZES=1`) plus
+  the page / advanced / RGB frames.
+
+## 1.23 — periodic auto-update, update pill, full auto
+
+- Auto-update check at launch, every 10 minutes and on game-window focus
+  (`pollUpdateCheck`, pure schedule helpers in `src/update_schedule.hpp`), background
+  thread, never blocks the render loop.
+- Update pill in the header when a newer release with a `nightfall.exe` asset exists;
+  Updates card with tag, 3-line changelog and **Update now**.
+- Download with 3 retries and `Range` resume, SHA-256 verify against
+  `SHA256SUMS.txt`, in-place swap (`nightfall.exe.old` kept), relaunch with the same
+  arguments.
+- **Full auto** (`auto_play`, on by default): attach alone, keep aimbot + triggerbot +
+  ESP on for the whole session, re-attach after the game restarts. `--auto` forces it
+  for one run.
+- RGB accent cycle on by default (`rgb_accent`).
+- 4371 checks, 0 failures.
+
+## Older releases
+
+Condensed history lives in the `RELEASE-NOTES-1.*.md` files in the repo root
+(1.3 auto-update helpers, 1.4 ESP parity + radar 2.0, 1.5 visibility heuristic +
+keybind conflicts, 1.6 config caching, 1.7 offsets 44.10 + menu redesign + undo/redo,
+1.8 smart radar + page fade, 1.9 FOV arrows, 1.10 Simple/Advanced view, 1.11 loot ESP
++ spectators + filters, 1.12 portable profiles + `--info` + verified updates,
+1.13 profile import + in-menu update check, 1.14 RGB accent cycle, 1.15 target HUD,
+1.16 zero-decrypt names + null bullet fallback, 1.17 radar pulse, 1.18 UI themes,
+1.19 animated glass sheen, 1.20 setup wizard + UX polish, 1.22 key bind presets +
+menu scale + reset defaults).
