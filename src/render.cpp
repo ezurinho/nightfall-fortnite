@@ -374,7 +374,7 @@ const char* const kUndoFields[] = {
     "panicDisableKey", "fpsCap", "renderScale",
     "crosshairOn", "crosshairStyle", "crosshairSize", "crosshairThickness", "crosshairGap", "crosshairColor",
     "aimSmoothPercent", "soundAlerts", "soundVolume", "hudStrip", "snaplineStyle", "fpsGraph",
-    "hitMarker", "fovPulse", "streamProof", "autoUnbind", "presetCycleKey", "autoSave", "aimPriority", "sessionClock", "maxNameChars", "spectatorAlert", "radarTrails", "skeletonWidthPct", "skeletonColorMode", "boxFillPct", "boxRadiusPx", "fovCircleStyle", "triggerFireMode", "triggerTapMs", "zenHud", "textPill", "crosshairHideMenu", "hitStreak"
+    "hitMarker", "fovPulse", "streamProof", "autoUnbind", "presetCycleKey", "autoSave", "aimPriority", "sessionClock", "maxNameChars", "spectatorAlert", "radarTrails", "skeletonWidthPct", "skeletonColorMode", "boxFillPct", "boxRadiusPx", "fovCircleStyle", "triggerFireMode", "triggerTapMs", "zenHud", "textPill", "crosshairHideMenu", "hitStreak", "knockedTintOn"
 };
 
 std::string snapshotState()
@@ -430,6 +430,7 @@ std::string snapshotState()
     j["textPill"] = gSet.textPill.load(); // 1.41
     j["crosshairHideMenu"] = gSet.crosshairHideMenu.load(); // 1.42
     j["hitStreak"] = gSet.hitStreak.load(); // 1.43
+    j["knockedTintOn"] = gSet.knockedTintOn.load(); // 1.44
     j["crosshairOn"] = gSet.crosshairOn.load();
     j["crosshairSize"] = gSet.crosshairSize.load();
     j["crosshairThickness"] = gSet.crosshairThickness.load();
@@ -489,6 +490,7 @@ void applySnapshotState(const std::string& state)
     flag("textPill", gSet.textPill); // 1.41
     flag("crosshairHideMenu", gSet.crosshairHideMenu); // 1.42
     flag("hitStreak", gSet.hitStreak); // 1.43
+    flag("knockedTintOn", gSet.knockedTintOn); // 1.44
     flag("onboardingDone", gSet.onboardingDone);
     num("panicDisableKey", gSet.panicDisableKey); // 1.24
     num("fpsCap", gSet.fpsCap); // 1.24
@@ -837,6 +839,12 @@ void drawEsp()
         // never loses its highlight; everything else eases down near max range.
         const float distFade = locked ? 1.f : nf::distanceFadeAlpha(p.distance, gSet.maxDistance.load());
         ImU32 color = locked ? IM_COL32(255, 205, 70, 255) : teamColor(p.team);
+        // 1.44: knocked players read orange.
+        if (!locked && p.dbno) {
+            unsigned r = (color & 0xFFu), g = (color >> 8) & 0xFFu, bl = (color >> 16) & 0xFFu;
+            nf::knockedTint(r, g, bl, true, gSet.knockedTintOn.load());
+            color = (color & 0xFF000000u) | (bl << 16) | (g << 8) | r;
+        }
         if (distFade < 1.f) {
             const unsigned a0 = (color & 0xFF000000u) >> 24;
             color = (color & 0x00FFFFFFu) | (static_cast<unsigned>(static_cast<float>(a0) * distFade) << 24);
@@ -1509,6 +1517,7 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
                 toggle("namepill", "Name pills", gSet.textPill, "Soft dark pill behind player names"); // 1.41
                 toggle("xhairmenu", "Hide crosshair in menu", gSet.crosshairHideMenu, "Crosshair vanishes while the settings menu is open"); // 1.42
                 toggle("hitstreak", "Hit streak", gSet.hitStreak, "Chained trigger fires tint the marker gold and show the count"); // 1.43
+                toggle("knocktint", "Knocked tint", gSet.knockedTintOn, "Boxes of knocked players lean orange"); // 1.44
                 toggle("distance", "Distance", gSet.distance, "Distance in metres below the box");
                 {
                     int nameMax = gSet.maxNameChars.load();

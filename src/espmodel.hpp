@@ -632,6 +632,17 @@ inline float crosshairGapBounce(int baseGapPx, long long nowMs, long long lastCl
     return static_cast<float>(baseGapPx) + bounce;
 }
 
+// 1.44: knocked (DBNO) box tint - blends the box color 60% toward knock
+// orange so downs get a distinct read at a glance. Pure channel math.
+inline void knockedTint(unsigned& r, unsigned& g, unsigned& b, bool knocked,
+    bool enabled)
+{
+    if (!enabled || !knocked) return;
+    r = static_cast<unsigned>(0.4 * r + 0.6 * 255.0);
+    g = static_cast<unsigned>(0.4 * g + 0.6 * 150.0);
+    b = static_cast<unsigned>(0.4 * b + 0.6 * 70.0);
+}
+
 // 1.42: crosshair visibility gate — hides while the menu is open when the
 // hide-while-menu option is on (keeps the overlay clean for settings shots).
 inline bool crosshairVisible(bool menuOpen, bool hideWhenMenu, bool crosshairOn, bool panic)

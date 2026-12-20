@@ -8,6 +8,12 @@
   never widens it. Pure `aimPriorityScore` / `aimPriorityNext`.
 - 4912 checks, renders regenerated.
 
+## 1.44 — knocked tint
+
+- Boxes of knocked (DBNO) players blend 60% toward knock orange so downs
+  read at a glance (toggle, pure `knockedTint`).
+- 4997 checks, renders regenerated.
+
 ## 1.43 — hit streak
 
 - Consecutive chained trigger fires tint the hit marker toward gold and show
