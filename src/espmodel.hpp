@@ -614,6 +614,22 @@ inline int crosshairArms(int style, float size, float gap, CrossArm out[4])
     return n;
 }
 
+// 1.36: skeleton line width in px: percent of the 1.3 px base, clamped to
+// [50, 300] and to a sane [0.5, 5] window.
+inline float skeletonLineWidth(int widthPct)
+{
+    const int clamped = widthPct < 50 ? 50 : (widthPct > 300 ? 300 : widthPct);
+    const float px = 1.3f * static_cast<float>(clamped) / 100.f;
+    return px < 0.5f ? 0.5f : (px > 5.f ? 5.f : px);
+}
+
+// 1.36: skeleton color mode picker: team color -> accent -> white, wrapping.
+inline int skeletonColorNext(int current)
+{
+    const int next = current + 1;
+    return next > 2 ? 0 : next;
+}
+
 // 1.35: radar motion trails. A tiny fixed ring of past world positions per
 // pawn class: push on every radar frame, walk old-to-new for the fading dots.
 // Positions beyond the ring radius fall out naturally by age.

@@ -488,7 +488,7 @@ static void testOffsetsFeed()
 static void testSelfUpdate()
 {
     using namespace app;
-    CHECK(std::string(versionString()) == "1.35");
+    CHECK(std::string(versionString()) == "1.36");
     // 1.10: Simple / Advanced view defaults to Simple and round-trips through config.
     CHECK(app::gSet.advancedView.load() == false);
     // 1.16: null bullet fallback helper + null_aim_fallback persistence.
@@ -749,7 +749,7 @@ static void testSelfUpdate()
         bool parsed = true;
         try { profile = nlohmann::json::parse(profileText); } catch (...) { parsed = false; }
         CHECK(parsed);
-        CHECK(profile.contains("version") && profile["version"] == "1.35");
+        CHECK(profile.contains("version") && profile["version"] == "1.36");
         CHECK(profile.contains("preset"));
         CHECK(profile.contains("settings") && profile["settings"].is_object());
         CHECK(profile["settings"].contains("aim_fov"));
@@ -1615,6 +1615,18 @@ int main()
         for (int i = 0; i < nf::RadarTrail::kCapacity + 3; ++i) tr.push(9, 9, 9, 300 + i);
         CHECK(tr.size == nf::RadarTrail::kCapacity); // capped
         CHECK(tr.xAt(nf::RadarTrail::kCapacity - 1) == 9); // newest
+    }
+
+    // 1.36: skeleton width + color cycle.
+    {
+        using namespace nf;
+        CHECK(skeletonLineWidth(100) == 1.3f);   // classic default
+        CHECK(skeletonLineWidth(50) == 0.65f);   // floor percent
+        CHECK(skeletonLineWidth(10) == 0.65f);   // clamped to the floor
+        CHECK(skeletonLineWidth(300) == 3.9f);   // ceiling percent
+        CHECK(skeletonLineWidth(999) == 3.9f);
+        CHECK(skeletonColorNext(0) == 1);
+        CHECK(skeletonColorNext(2) == 0);        // wraps
     }
 
     std::printf("\n%d checks, %d failures\n", gChecks, gFailures);

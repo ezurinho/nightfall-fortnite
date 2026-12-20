@@ -8,6 +8,13 @@
   never widens it. Pure `aimPriorityScore` / `aimPriorityNext`.
 - 4912 checks, renders regenerated.
 
+## 1.36 — skeleton width and color
+
+- **Skeleton width slider** (50-300 % of the classic 1.3 px line, pure
+  `skeletonLineWidth` with clamps) and **skeleton color mode**
+  (team color / accent / white, pure wrap picker) in Visuals.
+- 4952 checks, renders regenerated.
+
 ## 1.35 — radar trails
 
 - **Radar motion trails**: a fading 12-sample trail behind each radar blip

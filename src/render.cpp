@@ -369,7 +369,7 @@ const char* const kUndoFields[] = {
     "panicDisableKey", "fpsCap", "renderScale",
     "crosshairOn", "crosshairStyle", "crosshairSize", "crosshairThickness", "crosshairGap", "crosshairColor",
     "aimSmoothPercent", "soundAlerts", "soundVolume", "hudStrip", "snaplineStyle", "fpsGraph",
-    "hitMarker", "fovPulse", "streamProof", "autoUnbind", "presetCycleKey", "autoSave", "aimPriority", "sessionClock", "maxNameChars", "spectatorAlert", "radarTrails"
+    "hitMarker", "fovPulse", "streamProof", "autoUnbind", "presetCycleKey", "autoSave", "aimPriority", "sessionClock", "maxNameChars", "spectatorAlert", "radarTrails", "skeletonWidthPct", "skeletonColorMode"
 };
 
 std::string snapshotState()
@@ -417,6 +417,7 @@ std::string snapshotState()
     j["aimPriority"] = gSet.aimPriority.load(); // 1.31, "sessionClock"
     j["maxNameChars"] = gSet.maxNameChars.load(); j["spectatorAlert"] = gSet.spectatorAlert.load(); // 1.34
     j["radarTrails"] = gSet.radarTrails.load(); // 1.35
+    j["skeletonWidthPct"] = gSet.skeletonWidthPct.load(); j["skeletonColorMode"] = gSet.skeletonColorMode.load(); // 1.36
     j["crosshairOn"] = gSet.crosshairOn.load();
     j["crosshairSize"] = gSet.crosshairSize.load();
     j["crosshairThickness"] = gSet.crosshairThickness.load();
@@ -468,6 +469,7 @@ void applySnapshotState(const std::string& state)
     num("aimPriority", gSet.aimPriority); // 1.31, "sessionClock"
     num("maxNameChars", gSet.maxNameChars); flag("spectatorAlert", gSet.spectatorAlert); // 1.34
     flag("radarTrails", gSet.radarTrails); // 1.35
+    num("skeletonWidthPct", gSet.skeletonWidthPct); num("skeletonColorMode", gSet.skeletonColorMode); // 1.36
     flag("onboardingDone", gSet.onboardingDone);
     num("panicDisableKey", gSet.panicDisableKey); // 1.24
     num("fpsCap", gSet.fpsCap); // 1.24
@@ -857,9 +859,14 @@ void drawEsp()
                 ok[slot] = nf::worldToScreen(st.camera, p.bones[slot], width, height,
                     points[slot].x, points[slot].y);
             }
+            // 1.36: width percent + color mode (team / accent / white).
+            ImU32 skelColor = color;
+            if (gSet.skeletonColorMode.load() == 1) skelColor = IM_COL32(255, 200, 60, 235);
+            else if (gSet.skeletonColorMode.load() == 2) skelColor = IM_COL32(240, 240, 240, 235);
+            const float skelW = nf::skeletonLineWidth(gSet.skeletonWidthPct.load());
             for (const auto& link : kLinks) {
                 if (ok[link[0]] && ok[link[1]])
-                    draw->AddLine(points[link[0]], points[link[1]], color, 1.3f);
+                    draw->AddLine(points[link[0]], points[link[1]], skelColor, skelW);
             }
         }
 
@@ -1461,6 +1468,18 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
                 toggle("loot", "Loot ESP", gSet.lootEsp, "Names and rarity colors for world loot actors");
                 toggle("specalert", "Spectator alert", gSet.spectatorAlert, "Flash an eyes chip when someone starts watching"); // 1.34
                 toggle("radartrails", "Radar trails", gSet.radarTrails, "Fading motion trail behind each radar blip"); // 1.35
+                {
+                    int skelPct = gSet.skeletonWidthPct.load();
+                    if (widgets::sliderIntRow("skelw", "Skeleton width", &skelPct, 50, 300, "%d %%",
+                            "Bone line thickness (100 = the classic 1.3 px)"))
+                        gSet.skeletonWidthPct = skelPct; // 1.36
+                    static const char* kSkelColors[] = { "Team color", "Accent", "White" };
+                    int skelMode = gSet.skeletonColorMode.load();
+                    if (skelMode < 0 || skelMode > 2) skelMode = 0;
+                    if (widgets::comboRow("skelcolor", "Skeleton color", &skelMode, kSkelColors, 3,
+                            "Bone line palette"))
+                        gSet.skeletonColorMode = skelMode; // 1.36
+                }
             }
             {
                 widgets::Card card("filters", "Visibility & filters", "Who is drawn and at what range");
