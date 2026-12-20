@@ -146,6 +146,8 @@ struct Settings {
     std::atomic<bool> crosshairHideMenu{ true };
     // 1.43: hit-marker streak counter display.
     std::atomic<bool> hitStreak{ true };
+    // 1.44: tint boxes of knocked (DBNO) players toward knock orange.
+    std::atomic<bool> knockedTintOn{ true };
     // 1.31: session clock in the footer status bar.
     std::atomic<bool> sessionClock{ true };
     std::atomic<int> crosshairStyle{ 0 };

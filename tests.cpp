@@ -488,7 +488,7 @@ static void testOffsetsFeed()
 static void testSelfUpdate()
 {
     using namespace app;
-    CHECK(std::string(versionString()) == "1.43");
+    CHECK(std::string(versionString()) == "1.44");
     // 1.10: Simple / Advanced view defaults to Simple and round-trips through config.
     CHECK(app::gSet.advancedView.load() == false);
     // 1.16: null bullet fallback helper + null_aim_fallback persistence.
@@ -749,7 +749,7 @@ static void testSelfUpdate()
         bool parsed = true;
         try { profile = nlohmann::json::parse(profileText); } catch (...) { parsed = false; }
         CHECK(parsed);
-        CHECK(profile.contains("version") && profile["version"] == "1.43");
+        CHECK(profile.contains("version") && profile["version"] == "1.44");
         CHECK(profile.contains("preset"));
         CHECK(profile.contains("settings") && profile["settings"].is_object());
         CHECK(profile["settings"].contains("aim_fov"));
@@ -1706,6 +1706,19 @@ int main()
         CHECK(nf::hitStreakColor(1) == nf::hitStreakColor(1));
         CHECK(nf::hitStreakColor(9) == nf::hitStreakColor(5)); // cap
         CHECK(nf::hitStreakColor(2) != nf::hitStreakColor(1)); // tint moves
+    }
+
+    // 1.44: knocked tint channel math.
+    {
+        unsigned r = 100, g = 100, b = 100;
+        nf::knockedTint(r, g, b, true, true);
+        CHECK(r == 193 && g == 130 && b == 82);
+        unsigned r2 = 100, g2 = 100, b2 = 100;
+        nf::knockedTint(r2, g2, b2, false, true);
+        CHECK(r2 == 100 && g2 == 100 && b2 == 100); // untouched
+        unsigned r3 = 100, g3 = 100, b3 = 100;
+        nf::knockedTint(r3, g3, b3, true, false);
+        CHECK(r3 == 100 && g3 == 100 && b3 == 100); // disabled
     }
 
     std::printf("\n%d checks, %d failures\n", gChecks, gFailures);
