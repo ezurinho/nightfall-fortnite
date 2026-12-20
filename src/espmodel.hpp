@@ -640,6 +640,20 @@ inline float crosshairGapBounce(int baseGapPx, long long nowMs, long long lastCl
     return static_cast<float>(baseGapPx) + bounce;
 }
 
+// 1.46: radar threat border - the ring shifts red as the nearest visible
+// enemy closes inside radar range. Packed ABGR like IM_COL32. Pure.
+inline unsigned radarThreatColor(bool enabled, bool enemyVisible,
+    float nearestDist, float range)
+{
+    // packed ABGR (a<<24|b<<16|g<<8|r), same layout as IM_COL32
+    const unsigned gray = 70u << 24 | 235u << 16 | 235u << 8 | 235u;
+    if (!enabled || !enemyVisible || nearestDist < 0.f) return gray;
+    if (range <= 0.f) return 180u << 24 | 70u << 16 | 70u << 8 | 255u;
+    const float closeness = nearestDist >= range ? 0.f : 1.f - nearestDist / range;
+    const unsigned a = static_cast<unsigned>(70.f + closeness * 110.f);
+    return a << 24 | 70u << 16 | 70u << 8 | 255u;
+}
+
 // 1.44: knocked (DBNO) box tint - blends the box color 60% toward knock
 // orange so downs get a distinct read at a glance. Pure channel math.
 inline void knockedTint(unsigned& r, unsigned& g, unsigned& b, bool knocked,

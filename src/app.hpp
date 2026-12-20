@@ -148,6 +148,8 @@ struct Settings {
     std::atomic<bool> hitStreak{ true };
     // 1.44: tint boxes of knocked (DBNO) players toward knock orange.
     std::atomic<bool> knockedTintOn{ true };
+    // 1.46: radar ring shifts red when an enemy is inside radar range.
+    std::atomic<bool> radarThreatOn{ true };
     // 1.31: session clock in the footer status bar.
     std::atomic<bool> sessionClock{ true };
     std::atomic<int> crosshairStyle{ 0 };

@@ -488,7 +488,7 @@ static void testOffsetsFeed()
 static void testSelfUpdate()
 {
     using namespace app;
-    CHECK(std::string(versionString()) == "1.45");
+    CHECK(std::string(versionString()) == "1.46");
     // 1.10: Simple / Advanced view defaults to Simple and round-trips through config.
     CHECK(app::gSet.advancedView.load() == false);
     // 1.16: null bullet fallback helper + null_aim_fallback persistence.
@@ -749,7 +749,7 @@ static void testSelfUpdate()
         bool parsed = true;
         try { profile = nlohmann::json::parse(profileText); } catch (...) { parsed = false; }
         CHECK(parsed);
-        CHECK(profile.contains("version") && profile["version"] == "1.45");
+        CHECK(profile.contains("version") && profile["version"] == "1.46");
         CHECK(profile.contains("preset"));
         CHECK(profile.contains("settings") && profile["settings"].is_object());
         CHECK(profile["settings"].contains("aim_fov"));
@@ -1727,6 +1727,18 @@ int main()
         CHECK(nf::spectatorChipText(1) == "eyes");
         CHECK(nf::spectatorChipText(2) == "eyes x2");
         CHECK(nf::spectatorChipText(5) == "eyes x5");
+    }
+
+    // 1.46: radar threat ring.
+    {
+        CHECK(nf::radarThreatColor(false, true, 10.f, 100.f) == nf::radarThreatColor(false, true, 10.f, 100.f));
+        CHECK(nf::radarThreatColor(false, true, 10.f, 100.f) != nf::radarThreatColor(true, true, 10.f, 100.f));
+        CHECK(nf::radarThreatColor(true, false, 10.f, 100.f) == nf::radarThreatColor(false, true, 10.f, 100.f));
+        CHECK(nf::radarThreatColor(true, true, -1.f, 100.f) == nf::radarThreatColor(true, false, 0.f, 100.f));
+        // closer enemy -> redder (higher alpha byte)
+        const unsigned farC = nf::radarThreatColor(true, true, 90.f, 100.f);
+        const unsigned nearC = nf::radarThreatColor(true, true, 10.f, 100.f);
+        CHECK(((nearC >> 24) & 0xFFu) > ((farC >> 24) & 0xFFu));
     }
 
     std::printf("\n%d checks, %d failures\n", gChecks, gFailures);

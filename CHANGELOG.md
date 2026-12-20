@@ -8,6 +8,12 @@
   never widens it. Pure `aimPriorityScore` / `aimPriorityNext`.
 - 4912 checks, renders regenerated.
 
+## 1.46 — threat ring
+
+- The radar border reddens as the nearest visible enemy closes inside radar
+  range (toggle, pure `radarThreatColor`).
+- 5006 checks, renders regenerated.
+
 ## 1.45 — spectator chip count
 
 - The "eyes" flash chip carries the live watcher count ("eyes x2" and up).
