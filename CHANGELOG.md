@@ -1,5 +1,14 @@
 # nightfall changelog
 
+## 1.30 — preset cycle key, config auto-save
+
+- **Preset cycle hotkey**: bind a key that steps Legit -> Legit+ -> Semi-rage
+  -> Rage and saves, same as clicking the sidebar pill (slot 8 in the key
+  binds page; pure `presetCycleNext`, custom configs restart at Legit).
+- **Config auto-save**: settings.json is written every 30 s when enabled
+  (Config toggle, on by default) so a crash never eats a tuning session.
+- 4905 checks, renders regenerated.
+
 ## 1.29 — smart rebind, stream-proof toggle
 
 - **Smart rebind**: when the chosen key is already bound to another action, the

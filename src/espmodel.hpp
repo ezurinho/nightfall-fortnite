@@ -614,6 +614,15 @@ inline int crosshairArms(int style, float size, float gap, CrossArm out[4])
     return n;
 }
 
+// 1.30: preset cycle for the hotkey: 0 Legit -> 1 Legit+ -> 2 Semi-rage ->
+// 3 Rage -> back to 0. Current comes from detectPreset (-1 = custom) and a
+// custom config restarts at Legit.
+inline int presetCycleNext(int current)
+{
+    if (current < 0 || current > 2) return 0;
+    return current + 1;
+}
+
 // 1.29: bind conflict resolver. When slot is being set to a key another slot
 // already holds, the other slot loses it (set to 0) — the new binding wins.
 // Returns true when something was unbound. Pure so tests pin the swap.

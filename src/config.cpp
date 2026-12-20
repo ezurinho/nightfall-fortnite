@@ -195,6 +195,9 @@ void loadSettings(const nlohmann::json& j)
     // 1.29: stream-proof + bind conflict auto-unbind.
     gSet.streamProof = jsonBool(s, "stream_proof", gSet.streamProof.load());
     gSet.autoUnbind = jsonBool(s, "auto_unbind", gSet.autoUnbind.load());
+    // 1.30: preset cycle key + config auto-save.
+    gSet.presetCycleKey = clampInt(jsonInt(s, "preset_cycle_key", gSet.presetCycleKey.load()), 0, 255);
+    gSet.autoSave = jsonBool(s, "auto_save", gSet.autoSave.load());
     gSet.crosshairStyle = clampInt(jsonInt(s, "crosshair_style", gSet.crosshairStyle.load()), 0, 3);
     gSet.crosshairSize = clampFloat(jsonFloat(s, "crosshair_size", gSet.crosshairSize.load()), 2.f, 60.f);
     gSet.crosshairThickness = clampFloat(jsonFloat(s, "crosshair_thickness", gSet.crosshairThickness.load()), 1.f, 8.f);
@@ -272,7 +275,8 @@ void resetSettingsDefaults()
     gSet.crosshairStyle = 0;
     gSet.snaplineStyle = 0; gSet.fpsGraph = false;
     gSet.hitMarker = false; gSet.fovPulse = false;
-    gSet.streamProof = true; gSet.autoUnbind = true; gSet.crosshairSize = 7.f; gSet.crosshairThickness = 2.f;
+    gSet.streamProof = true; gSet.autoUnbind = true;
+    gSet.presetCycleKey = 0; gSet.autoSave = true; gSet.crosshairSize = 7.f; gSet.crosshairThickness = 2.f;
     gSet.crosshairGap = 3.f; gSet.crosshairColor = 0;
     gSet.aimSmoothPercent = 0;
     gSet.soundAlerts = false; gSet.soundVolume = 70;
@@ -352,6 +356,8 @@ bool saveSettings(const std::string& path)
         { "fov_pulse", gSet.fovPulse.load() },
         { "stream_proof", gSet.streamProof.load() },
         { "auto_unbind", gSet.autoUnbind.load() },
+        { "preset_cycle_key", gSet.presetCycleKey.load() },
+        { "auto_save", gSet.autoSave.load() },
         { "crosshair_style", gSet.crosshairStyle.load() },
         { "crosshair_size", gSet.crosshairSize.load() },
         { "crosshair_thickness", gSet.crosshairThickness.load() },
@@ -461,6 +467,8 @@ std::string exportProfileJson()
         { "fov_pulse", gSet.fovPulse.load() },
         { "stream_proof", gSet.streamProof.load() },
         { "auto_unbind", gSet.autoUnbind.load() },
+        { "preset_cycle_key", gSet.presetCycleKey.load() },
+        { "auto_save", gSet.autoSave.load() },
         { "crosshair_style", gSet.crosshairStyle.load() },
         { "crosshair_size", gSet.crosshairSize.load() },
         { "crosshair_thickness", gSet.crosshairThickness.load() },
