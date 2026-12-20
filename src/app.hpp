@@ -76,7 +76,8 @@ struct Settings {
     std::atomic<float> minDistance{ 0.f };
     std::atomic<char> nameFilter[32]{};
     std::atomic<bool> teamColors{ true };
-    std::atomic<bool> rgbAccent{ false }; // 1.14: accent hue cycles through the menu
+    std::atomic<bool> rgbAccent{ true }; // 1.14: accent hue cycles through the menu (1.23: on by default)
+    std::atomic<bool> autoPlay{ true }; // 1.23: full auto - re-attach to the game and keep aimbot + triggerbot + ESP on
     std::atomic<bool> targetHud{ true }; // 1.15: locked target name + distance chip
     std::atomic<bool> zeroDecrypt{ false }; // 1.16: neutral placeholder for unresolved (blank) names, no decrypt in render
     std::atomic<int> themeId{ 0 }; // 1.18: UI theme id (0 Aurora, 1 Midnight, 2 Neon, 3 Glass)

@@ -3,6 +3,7 @@
 #include "app.hpp"
 #include "humanize.hpp"
 #include "selfupdate.hpp"
+#include "update_schedule.hpp"
 #include "espmodel.hpp"
 #include "offsetsfeed.hpp"
 #include "undostack.hpp"
@@ -485,7 +486,7 @@ static void testOffsetsFeed()
 static void testSelfUpdate()
 {
     using namespace app;
-    CHECK(std::string(versionString()) == "1.22");
+    CHECK(std::string(versionString()) == "1.23");
     // 1.10: Simple / Advanced view defaults to Simple and round-trips through config.
     CHECK(app::gSet.advancedView.load() == false);
     // 1.16: null bullet fallback helper + null_aim_fallback persistence.
@@ -746,7 +747,7 @@ static void testSelfUpdate()
         bool parsed = true;
         try { profile = nlohmann::json::parse(profileText); } catch (...) { parsed = false; }
         CHECK(parsed);
-        CHECK(profile.contains("version") && profile["version"] == "1.22");
+        CHECK(profile.contains("version") && profile["version"] == "1.23");
         CHECK(profile.contains("preset"));
         CHECK(profile.contains("settings") && profile["settings"].is_object());
         CHECK(profile["settings"].contains("aim_fov"));
@@ -856,6 +857,57 @@ static void testSelfUpdate()
     CHECK(checksumFor(sums, "nightfall.exe") == "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd");
     CHECK(checksumFor(sums, "offsets.json") == "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee");
     CHECK(checksumFor(sums, "missing.exe").empty());
+
+    // 1.23: periodic auto-update schedule, short changelog, full auto policy.
+    {
+        CHECK(nf::autoCheckDue(0, 100000));
+        CHECK(!nf::autoCheckDue(1000, 1000 + 599));
+        CHECK(nf::autoCheckDue(1000, 1000 + 600));
+        CHECK(nf::autoCheckDue(1000, 500)); // clock moved back
+        CHECK(nf::focusCheckDue(0, 0, 0));
+        CHECK(nf::focusCheckDue(1000, 0, 1000 + 60));
+        CHECK(!nf::focusCheckDue(1000, 1000, 1000 + 59));
+        CHECK(nf::focusCheckDue(1000, 1000, 1100));
+        CHECK(nf::updateChangelogLine("\r\n  - First line  \r\nSecond") == "- First line");
+        CHECK(nf::updateChangelogLine("").empty());
+        const std::string longLine = std::string(120, 'x');
+        CHECK(nf::updateChangelogLine(longLine, 90).size() == 93);
+        CHECK(nf::updateChangelogShort("- one\n- two\n- three\n- four") == "one · two · three");
+        CHECK(nf::updateChangelogShort("## heading\nhttps://x\nreal note") == "real note");
+        CHECK(nf::updateChangelogShort("").empty());
+        nf::AutoPlayState off = nf::autoPlayApply(false, false, false, true);
+        CHECK(!off.aimbot && !off.triggerbot && off.esp && !off.changed);
+        nf::AutoPlayState on = nf::autoPlayApply(true, false, false, false);
+        CHECK(on.aimbot && on.triggerbot && on.esp && on.changed);
+        nf::AutoPlayState already = nf::autoPlayApply(true, true, true, true);
+        CHECK(!already.changed);
+        // auto_play + rgb on by default round-trip through the profile bundle.
+        app::gSet.autoPlay = true;
+        app::gSet.rgbAccent = true;
+        const std::string b1 = app::exportProfileJson();
+        app::gSet.autoPlay = false;
+        app::gSet.rgbAccent = false;
+        std::string perr;
+        CHECK(app::importProfileJsonText(b1, perr));
+        CHECK(app::gSet.autoPlay.load() == true);
+        CHECK(app::gSet.rgbAccent.load() == true);
+        const nlohmann::json pj = nlohmann::json::parse(b1);
+        CHECK(pj["settings"].contains("auto_play") && pj["settings"]["auto_play"] == true);
+        app::resetSettingsDefaults();
+        CHECK(app::gSet.autoPlay.load() == true);
+        CHECK(app::gSet.rgbAccent.load() == true);
+        // updateCheckView exposes the searched release only after a finished lookup.
+        UpdateInfo forced;
+        forced.current = versionString();
+        forced.latest = "9.8";
+        forced.checked = true;
+        forced.available = true;
+        forced.notes = "- line one\n- line two";
+        app::setUpdateInfoForTest(forced);
+        const app::UpdateCheckView view = app::updateCheckView();
+        CHECK(view.checked && view.available && view.latest == "9.8");
+        CHECK(view.changelog == "line one · line two");
+    }
 }
 
 static void testEspModelAndHumanize18()
