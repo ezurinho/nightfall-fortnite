@@ -632,6 +632,14 @@ inline float crosshairGapBounce(int baseGapPx, long long nowMs, long long lastCl
     return static_cast<float>(baseGapPx) + bounce;
 }
 
+// 1.42: crosshair visibility gate — hides while the menu is open when the
+// hide-while-menu option is on (keeps the overlay clean for settings shots).
+inline bool crosshairVisible(bool menuOpen, bool hideWhenMenu, bool crosshairOn, bool panic)
+{
+    if (!crosshairOn || panic) return false;
+    return !(menuOpen && hideWhenMenu);
+}
+
 // 1.41: keep centered ESP text on screen: returns the left x for text of
 // textW pixels centred on centerX, clamped inside [margin, screenW - margin].
 inline float clampCenteredTextX(float centerX, float textW, float screenW, float margin)

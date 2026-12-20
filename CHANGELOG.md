@@ -8,6 +8,12 @@
   never widens it. Pure `aimPriorityScore` / `aimPriorityNext`.
 - 4912 checks, renders regenerated.
 
+## 1.42 — crosshair hide-in-menu
+
+- Toggle that vanishes the crosshair while the settings menu is open
+  (pure `crosshairVisible` gate).
+- 4987 checks, renders regenerated.
+
 ## 1.41 — name pills, on-screen text clamp
 
 - **Name pills**: soft dark rounded pill behind player names (toggle).
