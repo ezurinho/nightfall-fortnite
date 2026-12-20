@@ -122,6 +122,8 @@ struct Settings {
     // 1.34: ESP name truncation (0 = full) + spectator alert flash.
     std::atomic<int> maxNameChars{ 0 };
     std::atomic<bool> spectatorAlert{ true };
+    // 1.35: radar motion trails.
+    std::atomic<bool> radarTrails{ true };
     // 1.31: session clock in the footer status bar.
     std::atomic<bool> sessionClock{ true };
     std::atomic<int> crosshairStyle{ 0 };

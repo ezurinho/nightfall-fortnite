@@ -8,6 +8,13 @@
   never widens it. Pure `aimPriorityScore` / `aimPriorityNext`.
 - 4912 checks, renders regenerated.
 
+## 1.35 — radar trails
+
+- **Radar motion trails**: a fading 12-sample trail behind each radar blip
+  (pure fixed ring, render-thread only, auto-pruned when a pawn leaves the
+  snapshot). Visuals toggle, on by default.
+- 4945 checks, renders regenerated.
+
 ## 1.34 — name limit, spectator alert
 
 - **Name limit slider** (Visuals): clip long ESP names to N characters with an

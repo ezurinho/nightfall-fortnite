@@ -488,7 +488,7 @@ static void testOffsetsFeed()
 static void testSelfUpdate()
 {
     using namespace app;
-    CHECK(std::string(versionString()) == "1.34");
+    CHECK(std::string(versionString()) == "1.35");
     // 1.10: Simple / Advanced view defaults to Simple and round-trips through config.
     CHECK(app::gSet.advancedView.load() == false);
     // 1.16: null bullet fallback helper + null_aim_fallback persistence.
@@ -749,7 +749,7 @@ static void testSelfUpdate()
         bool parsed = true;
         try { profile = nlohmann::json::parse(profileText); } catch (...) { parsed = false; }
         CHECK(parsed);
-        CHECK(profile.contains("version") && profile["version"] == "1.34");
+        CHECK(profile.contains("version") && profile["version"] == "1.35");
         CHECK(profile.contains("preset"));
         CHECK(profile.contains("settings") && profile["settings"].is_object());
         CHECK(profile["settings"].contains("aim_fov"));
@@ -1601,6 +1601,20 @@ int main()
         CHECK(!spectatorAlertShouldFire(1, 2));            // growth: no edge
         CHECK(!spectatorAlertShouldFire(2, 0));            // settle: no edge
         CHECK(!spectatorAlertShouldFire(0, 0));
+    }
+
+    // 1.35: radar trail ring.
+    {
+        nf::RadarTrail tr;
+        tr.push(1, 2, 3, 100);
+        tr.push(4, 5, 6, 200);
+        CHECK(tr.size == 2);
+        CHECK(tr.xAt(0) == 1);             // oldest first
+        CHECK(tr.xAt(1) == 4);
+        CHECK(tr.stampAt(0) == 100);
+        for (int i = 0; i < nf::RadarTrail::kCapacity + 3; ++i) tr.push(9, 9, 9, 300 + i);
+        CHECK(tr.size == nf::RadarTrail::kCapacity); // capped
+        CHECK(tr.xAt(nf::RadarTrail::kCapacity - 1) == 9); // newest
     }
 
     std::printf("\n%d checks, %d failures\n", gChecks, gFailures);
