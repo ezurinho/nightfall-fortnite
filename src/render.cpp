@@ -115,6 +115,7 @@ void pollKeyCapture()
                 else if (state.slot == 3) gSet.panicKey = vk;
                 else if (state.slot == 4) gSet.espToggleKey = vk;
                 else if (state.slot == 5) gSet.aimBotToggleKey = vk;
+                else if (state.slot == 6) gSet.panicDisableKey = vk;
             }
             state.slot = -1;
         }
@@ -204,6 +205,45 @@ void noteLine(const char* textValue, const ImVec4& color = theme::mutedText)
     ImGui::SetCursorScreenPos(ImVec2(pos.x, pos.y + 22.f));
 }
 
+// 1.24: mini preview of the selected ESP box style, drawn with the same shapes
+// drawEsp uses so what the preview shows is what the overlay draws. For the 3D
+// style the depth offset mimics the projected cage.
+void boxStylePreview(ImDrawList* draw, const ImVec2& pos, float w, float h, int style, ImU32 color)
+{
+    const float arm = std::max(4.f, std::min(w, h) * 0.28f);
+    const ImVec2 br(pos.x + w, pos.y + h);
+    switch (style) {
+    case 1: // corners
+        draw->AddLine(pos, ImVec2(pos.x + arm, pos.y), color, 1.5f);
+        draw->AddLine(pos, ImVec2(pos.x, pos.y + arm), color, 1.5f);
+        draw->AddLine(ImVec2(br.x - arm, br.y), br, color, 1.5f);
+        draw->AddLine(ImVec2(br.x, br.y - arm), br, color, 1.5f);
+        draw->AddLine(ImVec2(br.x - arm, pos.y), ImVec2(br.x, pos.y), color, 1.5f);
+        draw->AddLine(ImVec2(br.x, pos.y), ImVec2(br.x, pos.y + arm), color, 1.5f);
+        draw->AddLine(ImVec2(pos.x, br.y), ImVec2(pos.x + arm, br.y), color, 1.5f);
+        draw->AddLine(ImVec2(pos.x, br.y - arm), ImVec2(pos.x, br.y), color, 1.5f);
+        break;
+    case 2: // filled
+        draw->AddRectFilled(pos, br, (color & 0x00FFFFFFu) | (30u << 24));
+        draw->AddRect(pos, br, color, 0.f, 0, 1.6f);
+        break;
+    case 3: { // 3D cage
+        const float dx = w * 0.22f, dy = -h * 0.18f;
+        const ImVec2 back(pos.x + dx, pos.y + dy), backR(br.x + dx, br.y + dy);
+        draw->AddRect(pos, br, color, 0.f, 0, 1.5f);
+        draw->AddRect(back, backR, (color & 0x00FFFFFFu) | (140u << 24), 0.f, 0, 1.2f);
+        draw->AddLine(pos, back, color, 1.2f);
+        draw->AddLine(ImVec2(br.x, pos.y), ImVec2(backR.x, back.y), color, 1.2f);
+        draw->AddLine(ImVec2(pos.x, br.y), ImVec2(back.x, backR.y), color, 1.2f);
+        draw->AddLine(br, backR, color, 1.2f);
+        break;
+    }
+    default: // full
+        draw->AddRect(pos, br, color, 0.f, 0, 1.6f);
+        break;
+    }
+}
+
 ImVec4 offsetStatusColor()
 {
     const std::string shortLabel = app::offsetsStatusShort();
@@ -224,7 +264,8 @@ const char* const kUndoFields[] = {
     "aimFov", "aimSmooth", "maxDistance", "triggerRadius", "radarSize", "radarRange",
     "humanizeJitter", "triggerDelay", "boxStyle", "humanizeCurve", "aimReactionMs", "aimHitbox",
     "triggerHoldMs", "autoUpdateOffsets", "spectators", "lootEsp", "minDistance", "teamColors", "rgbAccent", "targetHud",
-    "zeroDecrypt", "nullAimFallback", "themeId", "radarPulse", "onboardingDone"
+    "zeroDecrypt", "nullAimFallback", "themeId", "radarPulse", "onboardingDone",
+    "panicDisableKey", "fpsCap", "renderScale"
 };
 
 std::string snapshotState()
@@ -259,6 +300,9 @@ std::string snapshotState()
     j["themeId"] = gSet.themeId.load();
     j["radarPulse"] = gSet.radarPulse.load();
     j["onboardingDone"] = gSet.onboardingDone.load();
+    j["panicDisableKey"] = gSet.panicDisableKey.load(); // 1.24
+    j["fpsCap"] = gSet.fpsCap.load(); // 1.24
+    j["renderScale"] = gSet.renderScale.load(); // 1.24
     return j.dump();
 }
 
@@ -295,6 +339,9 @@ void applySnapshotState(const std::string& state)
     num("themeId", gSet.themeId);
     flag("radarPulse", gSet.radarPulse);
     flag("onboardingDone", gSet.onboardingDone);
+    num("panicDisableKey", gSet.panicDisableKey); // 1.24
+    num("fpsCap", gSet.fpsCap); // 1.24
+    num("renderScale", gSet.renderScale); // 1.24
     flt("minDistance", gSet.minDistance);
     flt("aimFov", gSet.aimFov); flt("aimSmooth", gSet.aimSmooth); flt("maxDistance", gSet.maxDistance);
     flt("triggerRadius", gSet.triggerRadius); flt("radarSize", gSet.radarSize); flt("radarRange", gSet.radarRange);
@@ -363,6 +410,24 @@ void drawHud(const State& state)
     ImFont* font = theme::mediumFont;
     const ImVec2 size = font ? font->CalcTextSizeA(21.f, 100000.f, 0.f, text)
                              : ImGui::CalcTextSize(text);
+
+    // 1.24: panic-disable feedback: a top-centre banner that flashes for 1.5 s
+    // after the panic disable key fires (alpha envelope in nf::panicFlashAlpha).
+    const float flashAlpha = nf::panicFlashAlpha(ImGui::GetTime() - app::gPanicFlashAt.load());
+    if (flashAlpha > 0.01f) {
+        const char* banner = "PANIC - aim / trigger / ESP disabled";
+        const ImVec2 bs = ImGui::CalcTextSize(banner);
+        const ImVec2 displaySize = ImGui::GetIO().DisplaySize;
+        const ImVec2 bp((displaySize.x - bs.x) * 0.5f, 16.f);
+        ImU32 flashCol = IM_COL32(255, 205, 70, 235);
+        draw->AddRectFilled(ImVec2(bp.x - 10.f, bp.y - 5.f), ImVec2(bp.x + bs.x + 10.f, bp.y + bs.y + 5.f),
+            IM_COL32(40, 12, 12, static_cast<int>(170 * flashAlpha)), 6.f);
+        draw->AddRect(ImVec2(bp.x - 10.f, bp.y - 5.f), ImVec2(bp.x + bs.x + 10.f, bp.y + bs.y + 5.f),
+            (flashCol & 0x00FFFFFFu) | (static_cast<ImU32>(flashAlpha * 235.f) << 24), 6.f, 0, 2.f);
+        draw->AddText(ImVec2(bp.x + 1.f, bp.y + 1.f), IM_COL32(0, 0, 0, static_cast<int>(190 * flashAlpha)), banner);
+        draw->AddText(bp, (flashCol & 0x00FFFFFFu) | (static_cast<ImU32>(flashAlpha * 255.f) << 24), banner);
+    }
+
     draw->AddRectFilled(ImVec2(at.x - 8.f, at.y - 5.f),
         ImVec2(at.x + size.x + 8.f, at.y + size.y + 5.f), IM_COL32(0, 0, 0, 140), 4.f);
     if (font) draw->AddText(font, 21.f, at, color, text);
@@ -541,12 +606,28 @@ void drawEsp()
         const bool locked = target != 0 && p.pawn == target;
         const ImU32 color = locked ? IM_COL32(255, 205, 70, 255) : teamColor(p.team);
 
-        // 1.4: ESP parity pack. Box style (full / corner / filled) and badges
-        // (BOT, KNOCKED) so the overlay carries the same information as the
-        // popular external references.
-        const int style = gSet.boxStyle.load(); // 0 full, 1 corners, 2 filled
-        const ImU32 fill = locked ? IM_COL32(255, 205, 70, 26) : ((color & 0x00FFFFFFu) | (30u << 24));
-        if (gSet.box.load()) {
+        // 1.4: ESP parity pack. Box style (full / corner / filled / 3D) and
+        // badges (BOT, KNOCKED) so the overlay carries the same information as
+        // the popular external references.
+        const int style = gSet.boxStyle.load(); // 0 full, 1 corners, 2 filled, 3 3D (1.24)
+        if (gSet.box.load() && style == 3) {
+            // 1.24: 3D box — project the eight world corners and draw the 12
+            // edges. Same corner bit order as nf::box3DCorners: 1 = +x, 2 = +y,
+            // 4 = top.
+            const nf::Box3D b3 = nf::box3DCorners(p.root, p.head, 35.0);
+            ImVec2 sc[8];
+            int projOk = 0;
+            for (int i = 0; i < 8; ++i)
+                if (nf::worldToScreen(st.camera, b3.c[i], width, height, sc[i].x, sc[i].y)) projOk |= 1 << i;
+            if (projOk == 0xFF) { // one unreadable corner would tear the cage
+                static const int kEdges[12][2] = { {0,1},{2,3},{4,5},{6,7}, {0,2},{1,3},{4,6},{5,7}, {0,4},{1,5},{2,6},{3,7} };
+                const float thick = locked ? 2.2f : 1.5f;
+                for (const auto& e : kEdges)
+                    draw->AddLine(sc[e[0]], sc[e[1]], color, thick);
+            }
+        }
+        if (gSet.box.load() && style != 3) {
+            const ImU32 fill = locked ? IM_COL32(255, 205, 70, 26) : ((color & 0x00FFFFFFu) | (30u << 24));
             if (style == 2) draw->AddRectFilled(ImVec2(left, top), ImVec2(left + boxWidth, bottom), fill, 0.f);
             if (style == 0 || style == 2) {
                 draw->AddRect(ImVec2(left, top), ImVec2(left + boxWidth, bottom), color, 0.f, 0,
@@ -1097,10 +1178,25 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
                 widgets::Card card("esp", "ESP", "What the overlay draws on each visible player");
                 toggle("esp", "ESP overlay", gSet.esp, "Master switch for boxes, skeleton, names and markers");
                 toggle("box", "Boxes", gSet.box, "Foot-based box around the player");
-                static const char* kBoxStyles[] = { "Full", "Corners", "Filled" };
+                // 1.24: 2D corners / 2D full / filled / 3D box, with a mini
+                // preview drawn next to the combo so the style is visible before
+                // it hits the overlay.
+                static const char* kBoxStyles[] = { "Full (2D)", "Corners (2D)", "Filled (2D)", "3D box" };
                 int style = gSet.boxStyle.load();
-                if (style < 0 || style > 2) style = 0;
-                if (widgets::comboRow("boxstyle", "Box style", &style, kBoxStyles, 3)) gSet.boxStyle = style;
+                if (style < 0 || style > 3) style = 0;
+                if (widgets::comboRow("boxstyle", "Box style", &style, kBoxStyles, 4)) gSet.boxStyle = style;
+                {
+                    const ImVec2 pvPos = ImGui::GetCursorScreenPos();
+                    ImDrawList* pdraw = ImGui::GetWindowDrawList();
+                    const float pvW = widgets::rowWidth();
+                    const float boxH = 64.f, boxW = 96.f;
+                    pdraw->AddRectFilled(pvPos, ImVec2(pvPos.x + pvW, pvPos.y + boxH + 16.f),
+                        theme::col(theme::cardBackground, 0.8f), 10.f);
+                    boxStylePreview(pdraw, ImVec2(pvPos.x + (pvW - boxW) * 0.5f, pvPos.y + 8.f),
+                        boxW, boxH, style, IM_COL32(255, 92, 92, 235));
+                    ImGui::SetCursorScreenPos(ImVec2(pvPos.x, pvPos.y + boxH + 16.f));
+                    ImGui::Dummy(ImVec2(std::max(1.f, pvW), 6.f));
+                }
                 toggle("skeleton", "Skeleton", gSet.skeleton, "Bone lines for the 16 tracked bones");
                 toggle("names", "Names", gSet.names, "Decrypted player names above the head");
                 toggle("distance", "Distance", gSet.distance, "Distance in metres below the box");
@@ -1257,12 +1353,14 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
                 keybindRow("panic", "Panic key", 3, gSet.panicKey);
                 keybindRow("espkey", "ESP toggle key", 4, gSet.espToggleKey);
                 keybindRow("aimkey", "Aimbot toggle key", 5, gSet.aimBotToggleKey);
+                keybindRow("panicdis", "Panic disable key", 6, gSet.panicDisableKey); // 1.24
                 const int bound[] = { gSet.menuKey.load(), gSet.aimKey.load(), gSet.triggerKey.load(),
-                    gSet.panicKey.load(), gSet.espToggleKey.load(), gSet.aimBotToggleKey.load() };
-                const int conflicts = nf::keyConflictCount(bound, 6);
+                    gSet.panicKey.load(), gSet.espToggleKey.load(), gSet.aimBotToggleKey.load(),
+                    gSet.panicDisableKey.load() };
+                const int conflicts = nf::keyConflictCount(bound, 7);
                 if (conflicts > 0)
                     noteLine(("key conflict: " + std::to_string(conflicts) + " shared binding(s)").c_str(), theme::warning);
-                noteLine("Panic hides the overlay and stops aim. Toggle keys flip ESP / aimbot without the menu.");
+                noteLine("Panic hides the overlay and stops aim. Panic disable (F12) turns aimbot, triggerbot and ESP off.");
             }
             if (advView) {
                 widgets::Card card("offsets", "Offsets", "Public dump merged from itsunderscores/Fortnite-Offsets");
@@ -1319,6 +1417,17 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
                     "Draw a neutral 'player #N' label when a name is unresolved (no decrypt in render)");
                 toggle("nullfallback", "Null bullet fallback", gSet.nullAimFallback,
                     "When aim target is lost, keep a soft fallback target (last locked) instead of dropping aim");
+                // 1.24: overlay performance sliders (Simple view).
+                {
+                    int fps = gSet.fpsCap.load();
+                    if (widgets::sliderIntRow("fpscap", "FPS cap", &fps, 30, 240, "%d fps",
+                            "Overlay frame cap - lower saves GPU/CPU"))
+                        gSet.fpsCap = fps;
+                    int rscale = gSet.renderScale.load();
+                    if (widgets::sliderIntRow("rscale", "Render scale", &rscale, 50, 150, "%d %%",
+                            "Overlay render resolution (50-150%)"))
+                        gSet.renderScale = rscale;
+                }
                 if (widgets::actionButton("Save settings", true, 150.f, 32.f))
                     setStatus(app::saveSettings(configPath) ? "settings saved" : "save failed");
                 ImGui::SameLine();
@@ -1361,6 +1470,17 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
                     "Draw a neutral 'player #N' label when a name is unresolved (no decrypt in render)");
                 toggle("nullfallback", "Null bullet fallback", gSet.nullAimFallback,
                     "When aim target is lost, keep a soft fallback target (last locked) instead of dropping aim");
+                // 1.24: overlay performance sliders (Advanced view).
+                {
+                    int fps = gSet.fpsCap.load();
+                    if (widgets::sliderIntRow("fpscap", "FPS cap", &fps, 30, 240, "%d fps",
+                            "Overlay frame cap - lower saves GPU/CPU"))
+                        gSet.fpsCap = fps;
+                    int rscale = gSet.renderScale.load();
+                    if (widgets::sliderIntRow("rscale", "Render scale", &rscale, 50, 150, "%d %%",
+                            "Overlay render resolution (50-150%)"))
+                        gSet.renderScale = rscale;
+                }
                 if (widgets::actionButton("Save settings", true, 150.f, 32.f))
                     setStatus(app::saveSettings(configPath) ? "settings saved" : "save failed");
                 ImGui::SameLine();
@@ -1376,6 +1496,33 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
                     if (widgets::comboRow("menuscale", "Menu scale", &si, kScales, 7)) app::gMenuScale = kScaleVals[si];
                 }
                 noteLine(configPath.c_str());
+            }
+            // 1.24: profile share, both views: clipboard copy/paste of a
+            // "NF1:" + base64(gzip) blob and a JSON file next to the exe.
+            {
+                widgets::Card card("profile", "Profile share", "Move or share the whole setup (keys, ESP, aim, everything)");
+                const std::string profFile = exeDir() + "nightfall-profile.txt";
+                const float bw = (widgets::rowWidth() - 12.f) * 0.5f;
+                if (widgets::actionButton("Copy profile", false, bw, 30.f)) {
+                    const std::string blob = exportProfileBlob();
+                    setStatus(copyTextToClipboard(blob) ? "profile copied - paste anywhere" : "clipboard open failed");
+                }
+                ImGui::SameLine();
+                if (widgets::actionButton("Paste profile", false, bw, 30.f)) {
+                    const std::string clip = clipboardText();
+                    std::string err;
+                    if (clip.empty()) setStatus("clipboard has no profile");
+                    else if (!importProfileBlobText(clip, err)) setStatus(err);
+                    else setStatus(saveSettings(configPath) ? "profile imported from clipboard" : "import save failed");
+                }
+                if (widgets::actionButton("Save to file", false, bw, 30.f))
+                    setStatus(exportProfileFile(profFile) ? "profile saved to nightfall-profile.txt" : "profile save failed");
+                ImGui::SameLine();
+                if (widgets::actionButton("Load from file", false, bw, 30.f)) {
+                    std::string err;
+                    setStatus(importProfileFile(profFile, err) ? "profile loaded from file" : err);
+                }
+                noteLine("Copy goes to the clipboard as compressed text; the file lands next to nightfall.exe.");
             }
         }
 
@@ -1530,6 +1677,15 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
         const float rightW = widgets::textSize(theme::smallFont, 14.f, rightText.c_str()).x;
         widgets::text(draw, theme::smallFont, 14.f, ImVec2(winPos.x + winSize.x - rightW - 16.f, footerTextY),
             theme::mutedText, rightText.c_str());
+    }
+
+    // 1.24: panic-disable flash: an accent outline pulses around the menu for
+    // 1.5 s after the panic disable key fires (same envelope as the HUD banner).
+    {
+        const float flashAlpha = nf::panicFlashAlpha(ImGui::GetTime() - gPanicFlashAt.load());
+        if (flashAlpha > 0.01f)
+            draw->AddRect(winPos, ImVec2(winPos.x + winSize.x, winPos.y + winSize.y),
+                theme::col(theme::accentBright(), flashAlpha), 16.f, 0, 2.5f);
     }
 
     // 1.20: keyboard shortcuts. Polled with keyDown() + own edge detection (the

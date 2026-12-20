@@ -9,6 +9,7 @@
 #include "theme.hpp"
 
 #include <cstdio>
+#include <cmath>
 #include <cstring>
 #include <cwchar>
 
@@ -139,6 +140,29 @@ public:
     int width() const { return width_; }
     int height() const { return height_; }
 
+    // 1.24: FPS cap (30..240). The overlay loop paces frames with the same
+    // Sleep-based wait it always had; the cap only changes the interval.
+    void setFrameLimit(float fps)
+    {
+        if (!std::isfinite(fps)) fps = 60.f;
+        if (fps < 30.f) fps = 30.f;
+        if (fps > 240.f) fps = 240.f;
+        frameIntervalMs_ = 1000.f / fps;
+    }
+
+    // 1.24: render scale (0.5..1.5). Sizes the D3D render target; the present
+    // path stretches it back onto the full-size DIB. Changing the scale forces
+    // a surface resize on the next frame.
+    void setRenderScale(float scale)
+    {
+        if (!std::isfinite(scale) || scale <= 0.f) scale = 1.f;
+        if (scale < 0.5f) scale = 0.5f;
+        if (scale > 1.5f) scale = 1.5f;
+        if (std::fabs(scale - renderScale_) < 0.001f) return;
+        renderScale_ = scale;
+        surfaceW_ = 0; // forces resizeSurface on the next beginFrame
+    }
+
     // Returns false when the caller should skip the frame.
     bool beginFrame()
     {
@@ -155,6 +179,14 @@ public:
         ImGui_ImplDX11_NewFrame();
         ImGui_ImplWin32_NewFrame();
         ImGui::NewFrame();
+        // 1.24: with a render scale the ImGui space is the scaled target, so
+        // DisplaySize and the mouse coordinates (window pixels) must agree.
+        if (renderScale_ != 1.f) {
+            ImGuiIO& io = ImGui::GetIO();
+            io.DisplaySize = ImVec2(static_cast<float>(renderW_), static_cast<float>(renderH_));
+            io.MousePos = ImVec2(io.MousePos.x * renderScale_, io.MousePos.y * renderScale_);
+            io.MouseDelta = ImVec2(io.MouseDelta.x * renderScale_, io.MouseDelta.y * renderScale_);
+        }
         return true;
     }
 
@@ -169,8 +201,8 @@ public:
         context_->ClearRenderTargetView(renderTarget_, clear);
 
         D3D11_VIEWPORT vp{};
-        vp.Width = static_cast<float>(width_);
-        vp.Height = static_cast<float>(height_);
+        vp.Width = static_cast<float>(renderW_);
+        vp.Height = static_cast<float>(renderH_);
         vp.MaxDepth = 1.f;
         context_->RSSetViewports(1, &vp);
         context_->OMSetBlendState(nullptr, nullptr, 0xffffffff);
@@ -180,23 +212,40 @@ public:
         context_->CopyResource(staging_, texture_);
         D3D11_MAPPED_SUBRESOURCE mapped{};
         if (SUCCEEDED(context_->Map(staging_, 0, D3D11_MAP_READ, 0, &mapped))) {
-            const size_t rowBytes = static_cast<size_t>(width_) * 4u;
-            for (int y = 0; y < height_; ++y) {
-                std::memcpy(static_cast<uint8_t*>(dibBits_) + static_cast<size_t>(y) * rowBytes,
-                    static_cast<const uint8_t*>(mapped.pData) + static_cast<size_t>(y) * mapped.RowPitch,
-                    rowBytes);
+            // 1.24: scale == 1 keeps the row memcpy fast path; otherwise a
+            // nearest-neighbour stretch maps the scaled target back onto the
+            // full-size DIB (UpdateLayeredWindow cannot stretch).
+            if (renderW_ == width_ && renderH_ == height_) {
+                const size_t rowBytes = static_cast<size_t>(width_) * 4u;
+                for (int y = 0; y < height_; ++y) {
+                    std::memcpy(static_cast<uint8_t*>(dibBits_) + static_cast<size_t>(y) * rowBytes,
+                        static_cast<const uint8_t*>(mapped.pData) + static_cast<size_t>(y) * mapped.RowPitch,
+                        rowBytes);
+                }
+            } else {
+                const uint8_t* src = static_cast<const uint8_t*>(mapped.pData);
+                uint32_t* dst = static_cast<uint32_t*>(dibBits_);
+                for (int y = 0; y < height_; ++y) {
+                    const int sy = static_cast<int>(static_cast<long long>(y) * renderH_ / height_);
+                    const uint32_t* srcRow = reinterpret_cast<const uint32_t*>(src + static_cast<size_t>(sy) * mapped.RowPitch);
+                    uint32_t* dstRow = dst + static_cast<size_t>(y) * static_cast<size_t>(width_);
+                    for (int x = 0; x < width_; ++x) {
+                        const int sx = static_cast<int>(static_cast<long long>(x) * renderW_ / width_);
+                        dstRow[x] = srcRow[sx];
+                    }
+                }
             }
             context_->Unmap(staging_, 0);
         }
 
         present();
 
-        // 60 fps is plenty for an ESP and keeps the read-back cost predictable.
-        Sleep(1);
+        // 1.24: FPS cap. 60 fps default keeps the read-back cost predictable
+        // (the old hard-coded 15 ms wait), 30..240 follows the slider.
         const auto now = GetTickCount64();
-        if (lastFrameTick_ && now - lastFrameTick_ < 15) {
-            Sleep(static_cast<DWORD>(15 - (now - lastFrameTick_)));
-        }
+        const LONG interval = static_cast<LONG>(frameIntervalMs_);
+        if (lastFrameTick_ && now - lastFrameTick_ < interval)
+            Sleep(static_cast<DWORD>(interval - (now - lastFrameTick_)));
         lastFrameTick_ = GetTickCount64();
     }
 
@@ -301,9 +350,19 @@ private:
         if (w <= 0 || h <= 0) return false;
         releaseSurface();
 
+        // 1.24: render target at the scaled size; the DIB stays full size and
+        // the present path stretches (or at scale 1, memcpys) between them.
+        int rw = w, rh = h;
+        if (renderScale_ != 1.f) {
+            rw = std::max(1, static_cast<int>(std::lround(static_cast<double>(w) * renderScale_)));
+            rh = std::max(1, static_cast<int>(std::lround(static_cast<double>(h) * renderScale_)));
+        }
+        renderW_ = rw;
+        renderH_ = rh;
+
         D3D11_TEXTURE2D_DESC desc{};
-        desc.Width = static_cast<UINT>(w);
-        desc.Height = static_cast<UINT>(h);
+        desc.Width = static_cast<UINT>(rw);
+        desc.Height = static_cast<UINT>(rh);
         desc.MipLevels = 1;
         desc.ArraySize = 1;
         desc.Format = DXGI_FORMAT_B8G8R8A8_UNORM;
@@ -427,6 +486,10 @@ private:
     int height_ = 0;
     int surfaceW_ = 0;
     int surfaceH_ = 0;
+    int renderW_ = 0; // 1.24: scaled render target size (render scale)
+    int renderH_ = 0;
+    float renderScale_ = 1.f;
+    float frameIntervalMs_ = 15.f; // 1.24: FPS cap interval (default matches the old 66 fps wait)
     bool interactive_ = false;
     bool imguiReady_ = false;
     bool solid_ = false;

@@ -7,6 +7,7 @@
 #include "espmodel.hpp"
 #include "offsetsfeed.hpp"
 #include "undostack.hpp"
+#include "profile_codec.hpp"
 
 #include <cmath>
 #include <cstdio>
@@ -486,7 +487,7 @@ static void testOffsetsFeed()
 static void testSelfUpdate()
 {
     using namespace app;
-    CHECK(std::string(versionString()) == "1.23");
+    CHECK(std::string(versionString()) == "1.24");
     // 1.10: Simple / Advanced view defaults to Simple and round-trips through config.
     CHECK(app::gSet.advancedView.load() == false);
     // 1.16: null bullet fallback helper + null_aim_fallback persistence.
@@ -747,7 +748,7 @@ static void testSelfUpdate()
         bool parsed = true;
         try { profile = nlohmann::json::parse(profileText); } catch (...) { parsed = false; }
         CHECK(parsed);
-        CHECK(profile.contains("version") && profile["version"] == "1.23");
+        CHECK(profile.contains("version") && profile["version"] == "1.24");
         CHECK(profile.contains("preset"));
         CHECK(profile.contains("settings") && profile["settings"].is_object());
         CHECK(profile["settings"].contains("aim_fov"));
@@ -1113,6 +1114,157 @@ static void testEspModelAndHumanize14()
     }
 }
 
+static void testRound10_24()
+{
+    using namespace app;
+    // 1.24: base64 codec — RFC 4648 vectors, padding cases, whitespace + rejects.
+    {
+        using namespace nf::profile;
+        CHECK(base64Encode("") == "");
+        CHECK(base64Encode("f") == "Zg==");
+        CHECK(base64Encode("fo") == "Zm8=");
+        CHECK(base64Encode("foo") == "Zm9v");
+        CHECK(base64Encode("foob") == "Zm9vYg==");
+        CHECK(base64Encode("fooba") == "Zm9vYmE=");
+        CHECK(base64Encode("foobar") == "Zm9vYmFy");
+        std::string out;
+        CHECK(base64Decode("Zm9vYmFy", out) && out == "foobar");
+        CHECK(base64Decode("Zm9v Ym\r\nFy", out) && out == "foobar"); // whitespace tolerated
+        CHECK(base64Decode("Zg==", out) && out == "f");
+        CHECK(base64Decode("!!!!", out) == false);
+        // binary round trip: every byte value, sizes straddling the pad cases
+        for (int len = 0; len <= 257; ++len) {
+            std::string raw;
+            for (int i = 0; i < len; ++i) raw.push_back(static_cast<char>((i * 37 + 11) & 0xFF));
+            CHECK(base64Decode(base64Encode(raw), out) && out == raw);
+        }
+    }
+    // 1.24: gzip codec — round trip, magic, crc/isize trailer, garbage rejection.
+    {
+        using namespace nf::profile;
+        const std::string payload = "{\"settings\":{\"aim_fov\":140.0}}\n";
+        const std::string gz = gzipCompress(payload);
+        CHECK(gz.size() >= 18);
+        CHECK(static_cast<unsigned char>(gz[0]) == 0x1F && static_cast<unsigned char>(gz[1]) == 0x8B);
+        CHECK(static_cast<unsigned char>(gz[2]) == 0x08); // CM = deflate
+        std::string back;
+        CHECK(gzipDecompress(gz, back) && back == payload);
+        // multi stored-block payload (> 65535 bytes spans several blocks)
+        std::string big;
+        for (int i = 0; i < 200000; ++i) big.push_back(static_cast<char>((i * 7) & 0xFF));
+        CHECK(gzipDecompress(gzipCompress(big), back) && back == big);
+        // empty payload stays a valid gzip stream
+        CHECK(gzipDecompress(gzipCompress(""), back) && back.empty());
+        // a corrupted trailer (crc flip) is rejected
+        std::string broken = gz;
+        broken[broken.size() - 3] ^= 0x40;
+        CHECK(!gzipDecompress(broken, back) && back.empty());
+        // truncated stream and non-gzip garbage are rejected, not thrown
+        CHECK(!gzipDecompress(gz.substr(0, gz.size() / 2), back));
+        CHECK(!gzipDecompress("not gzip at all", back));
+    }
+    // 1.24: profile blob round trip through the real settings bundle.
+    {
+        app::gSet.fpsCap = 144;
+        app::gSet.renderScale = 75;
+        app::gSet.panicDisableKey = VK_F4;
+        app::gSet.boxStyle = 3;
+        const std::string blob = app::exportProfileBlob();
+        CHECK(blob.rfind("NF1:", 0) == 0);
+        app::gSet.fpsCap = 60;
+        app::gSet.renderScale = 100;
+        app::gSet.panicDisableKey = VK_F12;
+        app::gSet.boxStyle = 0;
+        std::string error;
+        CHECK(app::importProfileBlobText(blob, error));
+        CHECK(app::gSet.fpsCap.load() == 144);
+        CHECK(app::gSet.renderScale.load() == 75);
+        CHECK(app::gSet.panicDisableKey.load() == VK_F4);
+        CHECK(app::gSet.boxStyle.load() == 3);
+        // rejected pastes keep every current value
+        app::gSet.fpsCap = 90;
+        CHECK(!app::importProfileBlobText("hello world", error));
+        CHECK(!app::importProfileBlobText("NF1:////", error));
+        CHECK(app::gSet.fpsCap.load() == 90);
+        app::gSet.fpsCap = 60;
+        app::gSet.renderScale = 100;
+        app::gSet.panicDisableKey = VK_F12;
+        app::gSet.boxStyle = 0;
+    }
+    // 1.24: fps cap / render scale clamps + persistence through the bundle.
+    {
+        CHECK_NEAR(nf::frameIntervalMs(60), 1000.f / 60.f, 1e-4f);
+        CHECK_NEAR(nf::frameIntervalMs(30), 1000.f / 30.f, 1e-4f);
+        CHECK_NEAR(nf::frameIntervalMs(240), 1000.f / 240.f, 1e-4f);
+        CHECK_NEAR(nf::frameIntervalMs(999), 1000.f / 240.f, 1e-4f); // clamped
+        CHECK_NEAR(nf::frameIntervalMs(5), 1000.f / 30.f, 1e-4f);   // clamped
+        CHECK(nf::clampRenderScale(100) == 100);
+        CHECK(nf::clampRenderScale(50) == 50);
+        CHECK(nf::clampRenderScale(150) == 150);
+        CHECK(nf::clampRenderScale(10) == 50);
+        CHECK(nf::clampRenderScale(999) == 150);
+        CHECK(nf::clampRenderScale(-5) == 50);
+        app::gSet.fpsCap = 200;
+        app::gSet.renderScale = 125;
+        const std::string bundle = app::exportProfileJson();
+        const nlohmann::json parsed = nlohmann::json::parse(bundle);
+        CHECK(parsed["settings"]["fps_cap"] == 200);
+        CHECK(parsed["settings"]["render_scale"] == 125);
+        app::gSet.fpsCap = 60;
+        app::gSet.renderScale = 100;
+        std::string error;
+        CHECK(app::importProfileJsonText(bundle, error));
+        CHECK(app::gSet.fpsCap.load() == 200);
+        CHECK(app::gSet.renderScale.load() == 125);
+        // hand-edited config values clamp on load (json load path)
+        const nlohmann::json raw = nlohmann::json::parse(R"({"settings":{"fps_cap": 999, "render_scale": 400, "panic_disable_key": 300}})");
+        app::loadSettings(raw);
+        CHECK(app::gSet.fpsCap.load() == 240);
+        CHECK(app::gSet.renderScale.load() == 150);
+        CHECK(app::gSet.panicDisableKey.load() == 255);
+        app::gSet.fpsCap = 60;
+        app::gSet.renderScale = 100;
+        app::gSet.panicDisableKey = VK_F12;
+    }
+    // 1.24: panic disable handler — edge fires once, hold does not re-flash.
+    {
+        nf::PanicDisableResult r = nf::panicDisableApply(false, true, true, true);
+        CHECK(r.aimbot && r.triggerbot && r.esp && !r.flash); // no edge: nothing happens
+        r = nf::panicDisableApply(true, true, true, true);
+        CHECK(!r.aimbot && !r.triggerbot && !r.esp && r.flash); // edge: everything off + flash
+        r = nf::panicDisableApply(true, false, false, false);
+        CHECK(!r.aimbot && !r.triggerbot && !r.esp && r.flash); // already off: still feedback
+        // flash envelope: opaque 0.8 s, linear to 0 at 1.5 s, clamped both ways
+        CHECK(nf::panicFlashAlpha(0.0) == 1.f);
+        CHECK(nf::panicFlashAlpha(0.8) == 1.f);
+        CHECK_NEAR(nf::panicFlashAlpha(1.15), 0.5f, 1e-6f);
+        CHECK(nf::panicFlashAlpha(1.5) == 0.f);
+        CHECK(nf::panicFlashAlpha(9.0) == 0.f);
+        CHECK(nf::panicFlashAlpha(-1.0) == 0.f);
+    }
+    // 1.24: 3D box corners — symmetric cage around the pawn, valid height.
+    {
+        const nf::Vec3 root{ 100.0, 200.0, 300.0 };
+        const nf::Vec3 head{ 100.0, 200.0, 500.0 };
+        const nf::Box3D b = nf::box3DCorners(root, head, 35.0);
+        for (int i = 0; i < 8; ++i) {
+            const double expectX = (i & 1) ? 135.0 : 65.0;
+            const double expectY = (i & 2) ? 235.0 : 165.0;
+            const double expectZ = (i & 4) ? 516.0 : 300.0; // 8% head margin on top
+            CHECK(std::fabs(b.c[i].x - expectX) < 1e-9);
+            CHECK(std::fabs(b.c[i].y - expectY) < 1e-9);
+            CHECK(std::fabs(b.c[i].z - expectZ) < 1e-9);
+        }
+        // inverted / degenerate projections still produce a readable box
+        const nf::Box3D flip = nf::box3DCorners(root, nf::Vec3{ 100.0, 200.0, 200.0 }, 35.0);
+        CHECK(flip.c[7].z > flip.c[0].z);
+        const nf::Box3D tiny = nf::box3DCorners(root, root, 35.0);
+        CHECK(tiny.c[7].z - tiny.c[0].z >= 1.0);
+        const nf::Box3D badWidth = nf::box3DCorners(root, head, std::numeric_limits<double>::quiet_NaN());
+        CHECK(std::fabs(badWidth.c[1].x - 135.0) < 1e-9); // falls back to 35 cm
+    }
+}
+
 static void testMenuUxPolish20()
 {
     using namespace nf;
@@ -1220,6 +1372,7 @@ int main()
     testEspModelAndHumanize14();
     testEspModelAndHumanize18();
     testMenuUxPolish20();
+    testRound10_24();
     std::printf("\n%d checks, %d failures\n", gChecks, gFailures);
     testUndoStack();
     return gFailures == 0 ? 0 : 1;

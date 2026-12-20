@@ -27,6 +27,30 @@ struct Vec3 {
     double x = 0.0, y = 0.0, z = 0.0;
 };
 
+// 1.24: 3D box corners for ESP box style 3. Axis-aligned world box around the
+// pawn: x/y centred on the root, z from root to head with the same 8% head
+// margin computeBox uses. Corners indexed by bit: 1 = +x, 2 = +y, 4 = top.
+struct Box3D {
+    Vec3 c[8]{};
+};
+
+inline Box3D box3DCorners(const Vec3& root, const Vec3& head, double halfWidth = 35.0)
+{
+    Box3D b;
+    if (!std::isfinite(halfWidth) || halfWidth <= 0.0) halfWidth = 35.0;
+    double z0 = root.z;
+    double z1 = head.z + (head.z - root.z) * 0.08;
+    if (!std::isfinite(z0) || !std::isfinite(z1)) { z0 = 0.0; z1 = 100.0; }
+    if (z1 < z0) { const double t = z0; z0 = z1; z1 = t; }
+    if (z1 - z0 < 1.0) z1 = z0 + 1.0; // degenerate projection keeps a readable box
+    for (int i = 0; i < 8; ++i) {
+        b.c[i].x = root.x + ((i & 1) ? halfWidth : -halfWidth);
+        b.c[i].y = root.y + ((i & 2) ? halfWidth : -halfWidth);
+        b.c[i].z = (i & 4) ? z1 : z0;
+    }
+    return b;
+}
+
 inline Vec3 operator-(const Vec3& a, const Vec3& b) { return { a.x - b.x, a.y - b.y, a.z - b.z }; }
 inline Vec3 operator+(const Vec3& a, const Vec3& b) { return { a.x + b.x, a.y + b.y, a.z + b.z }; }
 inline double dot(const Vec3& a, const Vec3& b) { return a.x * b.x + a.y * b.y + a.z * b.z; }

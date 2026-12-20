@@ -109,6 +109,7 @@ int runOverlay(wraith::Process& process, nf::Game& game, const std::string& conf
     bool quit = false;
     bool menuWasDown = false;
     bool panicWasDown = false;
+    bool panicDisableWasDown = false; // 1.24: panic disable key edge
     bool espToggleWasDown = false;
     bool aimToggleWasDown = false;
     overlay.setInteractive(menuOpen);
@@ -140,6 +141,23 @@ int runOverlay(wraith::Process& process, nf::Game& game, const std::string& conf
         const bool panicDown = app::keyDown(app::gSet.panicKey.load());
         if (panicDown && !panicWasDown) app::gPanic = !app::gPanic.load();
         panicWasDown = panicDown;
+        // 1.24: panic disable key (default F12): one edge kills aimbot,
+        // triggerbot and ESP and flashes the status bar / HUD banner. Holding
+        // the key must not re-flash every frame (panicDisableApply handles the
+        // edge + flags, pure so tests cover it without a window proc).
+        {
+            const bool pdDown = app::keyDown(app::gSet.panicDisableKey.load());
+            if (pdDown && !panicDisableWasDown) {
+                const nf::PanicDisableResult pd = nf::panicDisableApply(true,
+                    app::gSet.aimbot.load(), app::gSet.triggerbot.load(), app::gSet.esp.load());
+                app::gSet.aimbot = pd.aimbot;
+                app::gSet.triggerbot = pd.triggerbot;
+                app::gSet.esp = pd.esp;
+                app::gAimTarget = 0;
+                if (pd.flash) app::gPanicFlashAt = ImGui::GetTime();
+            }
+            panicDisableWasDown = pdDown;
+        }
         const bool espToggleDown = app::keyDown(app::gSet.espToggleKey.load());
         if (espToggleDown && !espToggleWasDown) app::gSet.esp = app::nextToggleState(app::gSet.esp.load());
         espToggleWasDown = espToggleDown;
@@ -159,6 +177,11 @@ int runOverlay(wraith::Process& process, nf::Game& game, const std::string& conf
 
         ImGui::GetIO().MouseDrawCursor = menuOpen;
         app::gMenuOpen = menuOpen;
+
+        // 1.24: FPS cap and render scale are read from settings every frame so
+        // a slider change lands without a restart.
+        overlay.setFrameLimit(static_cast<float>(app::gSet.fpsCap.load()));
+        overlay.setRenderScale(app::gSet.renderScale.load() / 100.f);
 
         const ImVec2 display = ImGui::GetIO().DisplaySize;
         app::gScreenWidth = static_cast<int>(display.x);

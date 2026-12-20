@@ -497,6 +497,54 @@ inline int menuScaleStep(int current, int delta, int minScale = 80, int maxScale
     if (next > maxScale) next = maxScale;
     return next;
 }
+
+// 1.24: FPS cap -> minimum frame interval for the overlay loop. The cap is
+// persisted already clamped, but the helper still clamps so a hand-edited
+// offsets.json cannot push the loop into a busy spin or a multi-second stall.
+inline float frameIntervalMs(int fpsCap)
+{
+    if (fpsCap < 30) fpsCap = 30;
+    if (fpsCap > 240) fpsCap = 240;
+    return 1000.f / static_cast<float>(fpsCap);
+}
+
+// 1.24: render scale percent clamp (50..150). Out-of-range values clamp so a
+// hand-edited config never yields a zero-sized render target.
+inline int clampRenderScale(int percent)
+{
+    if (percent < 50) return 50;
+    if (percent > 150) return 150;
+    return percent;
+}
+
+// 1.24: panic disable handler (pure so the logic is testable without a window
+// proc). Only a key edge fires: holding the key must not re-flash every frame.
+struct PanicDisableResult {
+    bool aimbot = false;
+    bool triggerbot = false;
+    bool esp = false;
+    bool flash = false;
+};
+
+inline PanicDisableResult panicDisableApply(bool keyEdge, bool aimbot, bool triggerbot, bool esp)
+{
+    PanicDisableResult r{ aimbot, triggerbot, esp, false };
+    if (!keyEdge) return r;
+    r.aimbot = false;
+    r.triggerbot = false;
+    r.esp = false;
+    r.flash = true;
+    return r;
+}
+
+// 1.24: panic flash envelope: fully opaque for 0.8 s, linear to 0 at 1.5 s.
+inline float panicFlashAlpha(double ageSeconds)
+{
+    if (!(ageSeconds >= 0.0)) return 0.f;
+    if (ageSeconds <= 0.8) return 1.f;
+    if (ageSeconds >= 1.5) return 0.f;
+    return static_cast<float>((1.5 - ageSeconds) / 0.7);
+}
 struct KeyBindPreset {
     const char* name;
     int menuKey, aimKey, triggerKey, panicKey, espToggleKey, aimBotToggleKey;
