@@ -487,7 +487,7 @@ static void testOffsetsFeed()
 static void testSelfUpdate()
 {
     using namespace app;
-    CHECK(std::string(versionString()) == "1.28");
+    CHECK(std::string(versionString()) == "1.29");
     // 1.10: Simple / Advanced view defaults to Simple and round-trips through config.
     CHECK(app::gSet.advancedView.load() == false);
     // 1.16: null bullet fallback helper + null_aim_fallback persistence.
@@ -748,7 +748,7 @@ static void testSelfUpdate()
         bool parsed = true;
         try { profile = nlohmann::json::parse(profileText); } catch (...) { parsed = false; }
         CHECK(parsed);
-        CHECK(profile.contains("version") && profile["version"] == "1.28");
+        CHECK(profile.contains("version") && profile["version"] == "1.29");
         CHECK(profile.contains("preset"));
         CHECK(profile.contains("settings") && profile["settings"].is_object());
         CHECK(profile["settings"].contains("aim_fov"));
@@ -1514,6 +1514,25 @@ int main()
         CHECK(fovPulseScale(0.15, true, 25.f) > fovPulseScale(0.15, true, 6.f));
         CHECK_NEAR(fovPulseScale(1.0, true, 100.f), 1.f - 0.25f * 0.8660254f, 1e-4f); // clamp 25 %, sin(300 deg)
         CHECK_NEAR(fovPulseScale(std::numeric_limits<double>::quiet_NaN(), true), 1.f, 1e-6f);
+    }
+
+    // 1.29: bind conflict resolver.
+    {
+        using namespace nf;
+        int binds[4] = { 10, 20, 30, 40 };
+        CHECK(!resolveBindConflict(binds, 4, 1, 99));   // free key -> nothing freed
+        CHECK(binds[0] == 10 && binds[1] == 20);
+        CHECK(resolveBindConflict(binds, 4, 0, 20));    // slot 0 takes 20, slot 1 freed
+        CHECK(binds[0] == 10 && binds[1] == 0);
+        CHECK(!resolveBindConflict(binds, 4, 2, 30));   // own key back -> no-op
+        CHECK(binds[2] == 30);
+        CHECK(!resolveBindConflict(binds, 4, 0, 0));    // vk 0 clears nothing
+        int duo[2] = { 7, 7 };
+        CHECK(resolveBindConflict(duo, 2, 1, 7));       // duplicate pair collapses
+        CHECK(duo[0] == 0 && duo[1] == 7); // the other slot loses the key
+        CHECK(!resolveBindConflict(nullptr, 4, 0, 5));  // null-safe
+        CHECK(!resolveBindConflict(binds, 4, -1, 5));   // bad slot
+        CHECK(!resolveBindConflict(binds, 4, 9, 5));    // out of range
     }
 
     std::printf("\n%d checks, %d failures\n", gChecks, gFailures);

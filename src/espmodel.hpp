@@ -614,6 +614,20 @@ inline int crosshairArms(int style, float size, float gap, CrossArm out[4])
     return n;
 }
 
+// 1.29: bind conflict resolver. When slot is being set to a key another slot
+// already holds, the other slot loses it (set to 0) — the new binding wins.
+// Returns true when something was unbound. Pure so tests pin the swap.
+inline bool resolveBindConflict(int* binds, int count, int slot, int vk)
+{
+    if (!binds || slot < 0 || slot >= count || vk == 0) return false;
+    bool freed = false;
+    for (int i = 0; i < count; ++i) {
+        if (i == slot) continue;
+        if (binds[i] == vk) { binds[i] = 0; freed = true; }
+    }
+    return freed;
+}
+
 // 1.27: snapline anchor styles: 0 bottom-centre (classic), 1 bottom-left
 // screen corner, 2 top-centre (dropdown).
 inline int snaplineStyleCount() { return 3; }
