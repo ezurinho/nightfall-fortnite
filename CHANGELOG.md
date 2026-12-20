@@ -8,6 +8,13 @@
   never widens it. Pure `aimPriorityScore` / `aimPriorityNext`.
 - 4912 checks, renders regenerated.
 
+## 1.37 — box fill opacity
+
+- **Box fill slider** (0 = outline only, 100 = the classic solid fill) for the
+  box styles that paint a fill; locked-target accent follows the same alpha.
+  Pure `boxFillAlpha` with clamps.
+- 4957 checks, renders regenerated.
+
 ## 1.36 — skeleton width and color
 
 - **Skeleton width slider** (50-300 % of the classic 1.3 px line, pure

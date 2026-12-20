@@ -128,6 +128,8 @@ struct Settings {
     // (0 team color, 1 accent, 2 white).
     std::atomic<int> skeletonWidthPct{ 100 };
     std::atomic<int> skeletonColorMode{ 0 };
+    // 1.37: box fill opacity percent (0 = outline only, 100 = solid).
+    std::atomic<int> boxFillPct{ 30 };
     // 1.31: session clock in the footer status bar.
     std::atomic<bool> sessionClock{ true };
     std::atomic<int> crosshairStyle{ 0 };
