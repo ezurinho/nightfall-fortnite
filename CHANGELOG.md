@@ -1,5 +1,13 @@
 # nightfall changelog
 
+## 1.31 — aim priority
+
+- **Priority selector** in Aimbot: Crosshair (default, screen pixels),
+  Physical (world metres weigh into the score) and Visible first (unspotted
+  candidates take a flat penalty). Re-ranks candidates already inside the FOV,
+  never widens it. Pure `aimPriorityScore` / `aimPriorityNext`.
+- 4912 checks, renders regenerated.
+
 ## 1.30 — preset cycle key, config auto-save
 
 - **Preset cycle hotkey**: bind a key that steps Legit -> Legit+ -> Semi-rage
