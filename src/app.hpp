@@ -124,6 +124,10 @@ struct Settings {
     std::atomic<bool> spectatorAlert{ true };
     // 1.35: radar motion trails.
     std::atomic<bool> radarTrails{ true };
+    // 1.36: skeleton line width (x0.5 - x3.0 of the 1.3 base) and color mode
+    // (0 team color, 1 accent, 2 white).
+    std::atomic<int> skeletonWidthPct{ 100 };
+    std::atomic<int> skeletonColorMode{ 0 };
     // 1.31: session clock in the footer status bar.
     std::atomic<bool> sessionClock{ true };
     std::atomic<int> crosshairStyle{ 0 };

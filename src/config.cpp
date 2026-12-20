@@ -209,6 +209,9 @@ void loadSettings(const nlohmann::json& j)
     gSet.spectatorAlert = jsonBool(s, "spectator_alert", gSet.spectatorAlert.load());
     // 1.35: radar motion trails.
     gSet.radarTrails = jsonBool(s, "radar_trails", gSet.radarTrails.load());
+    // 1.36: skeleton width + color mode.
+    gSet.skeletonWidthPct = clampInt(jsonInt(s, "skeleton_width_pct", gSet.skeletonWidthPct.load()), 50, 300);
+    gSet.skeletonColorMode = clampInt(jsonInt(s, "skeleton_color_mode", gSet.skeletonColorMode.load()), 0, 2);
     gSet.sessionClock = jsonBool(s, "session_clock", gSet.sessionClock.load());
     gSet.crosshairStyle = clampInt(jsonInt(s, "crosshair_style", gSet.crosshairStyle.load()), 0, 3);
     gSet.crosshairSize = clampFloat(jsonFloat(s, "crosshair_size", gSet.crosshairSize.load()), 2.f, 60.f);
@@ -292,7 +295,8 @@ void resetSettingsDefaults()
     gSet.aimPriority = 0;
     gSet.radarCycleKey = 0;
     gSet.maxNameChars = 0; gSet.spectatorAlert = true;
-    gSet.radarTrails = true; gSet.crosshairSize = 7.f; gSet.crosshairThickness = 2.f;
+    gSet.radarTrails = true;
+    gSet.skeletonWidthPct = 100; gSet.skeletonColorMode = 0; gSet.crosshairSize = 7.f; gSet.crosshairThickness = 2.f;
     gSet.crosshairGap = 3.f; gSet.crosshairColor = 0;
     gSet.aimSmoothPercent = 0;
     gSet.soundAlerts = false; gSet.soundVolume = 70;
@@ -379,6 +383,8 @@ bool saveSettings(const std::string& path)
         { "max_name_chars", gSet.maxNameChars.load() },
         { "spectator_alert", gSet.spectatorAlert.load() },
         { "radar_trails", gSet.radarTrails.load() },
+        { "skeleton_width_pct", gSet.skeletonWidthPct.load() },
+        { "skeleton_color_mode", gSet.skeletonColorMode.load() },
         { "session_clock", gSet.sessionClock.load() },
         { "crosshair_style", gSet.crosshairStyle.load() },
         { "crosshair_size", gSet.crosshairSize.load() },
@@ -496,6 +502,8 @@ std::string exportProfileJson()
         { "max_name_chars", gSet.maxNameChars.load() },
         { "spectator_alert", gSet.spectatorAlert.load() },
         { "radar_trails", gSet.radarTrails.load() },
+        { "skeleton_width_pct", gSet.skeletonWidthPct.load() },
+        { "skeleton_color_mode", gSet.skeletonColorMode.load() },
         { "session_clock", gSet.sessionClock.load() },
         { "crosshair_style", gSet.crosshairStyle.load() },
         { "crosshair_size", gSet.crosshairSize.load() },
