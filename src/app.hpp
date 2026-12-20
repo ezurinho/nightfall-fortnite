@@ -150,6 +150,8 @@ struct Settings {
     std::atomic<bool> knockedTintOn{ true };
     // 1.46: radar ring shifts red when an enemy is inside radar range.
     std::atomic<bool> radarThreatOn{ true };
+    // 1.49: snapline width, 1..4 px.
+    std::atomic<int> snaplineWidth{ 2 };
     // 1.31: session clock in the footer status bar.
     std::atomic<bool> sessionClock{ true };
     std::atomic<int> crosshairStyle{ 0 };

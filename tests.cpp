@@ -488,7 +488,7 @@ static void testOffsetsFeed()
 static void testSelfUpdate()
 {
     using namespace app;
-    CHECK(std::string(versionString()) == "1.48");
+    CHECK(std::string(versionString()) == "1.49");
     // 1.10: Simple / Advanced view defaults to Simple and round-trips through config.
     CHECK(app::gSet.advancedView.load() == false);
     // 1.16: null bullet fallback helper + null_aim_fallback persistence.
@@ -749,7 +749,7 @@ static void testSelfUpdate()
         bool parsed = true;
         try { profile = nlohmann::json::parse(profileText); } catch (...) { parsed = false; }
         CHECK(parsed);
-        CHECK(profile.contains("version") && profile["version"] == "1.48");
+        CHECK(profile.contains("version") && profile["version"] == "1.49");
         CHECK(profile.contains("preset"));
         CHECK(profile.contains("settings") && profile["settings"].is_object());
         CHECK(profile["settings"].contains("aim_fov"));
@@ -1758,6 +1758,15 @@ int main()
         CHECK(nf::savedFlashAlpha(2250, 1000) == 0.5f);  // mid fade
         CHECK(nf::savedFlashAlpha(2600, 1000) == 0.f);   // gone
         CHECK(nf::savedFlashAlpha(500, 1000) == 0.f);    // clock behind
+    }
+
+    // 1.49: snapline width clamp.
+    {
+        CHECK(nf::snaplineWidthClamp(0) == 1);
+        CHECK(nf::snaplineWidthClamp(2) == 2);
+        CHECK(nf::snaplineWidthClamp(4) == 4);
+        CHECK(nf::snaplineWidthClamp(9) == 4);
+        CHECK(nf::snaplineWidthClamp(-3) == 1);
     }
 
     std::printf("\n%d checks, %d failures\n", gChecks, gFailures);

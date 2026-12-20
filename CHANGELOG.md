@@ -8,6 +8,11 @@
   never widens it. Pure `aimPriorityScore` / `aimPriorityNext`.
 - 4912 checks, renders regenerated.
 
+## 1.49 — snapline width
+
+- Snapline thickness slider, 1-4 px (pure `snaplineWidthClamp`).
+- 5022 checks, renders regenerated.
+
 ## 1.48 — auto-save pill
 
 - A quiet "saved" pill fades in the top-right for 1.5 s after each auto-save

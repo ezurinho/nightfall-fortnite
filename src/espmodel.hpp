@@ -649,6 +649,14 @@ inline float savedFlashAlpha(long long nowMs, long long atMs)
     return 1.f - static_cast<float>(age - 1000) / 500.f;
 }
 
+// 1.49: snapline width clamp - 1..4 px, sliders can drift. Pure.
+inline int snaplineWidthClamp(int widthPx)
+{
+    if (widthPx < 1) return 1;
+    if (widthPx > 4) return 4;
+    return widthPx;
+}
+
 // 1.47: lock age suffix for the target chip - seconds under a minute, then
 // m:ss. Pure.
 inline std::string lockAgeSuffix(long long lockStartMs, long long nowMs)

@@ -367,7 +367,7 @@ const char* const kUndoFields[] = {
     "esp", "box", "snaplines", "names", "distance", "skeleton", "teamCheck", "showBots", "showDbno",
     "aimbot", "triggerbot", "badges", "visibleOnly", "radar", "radarCone", "smartRadar", "fovCircle", "fovArrows", "hud",
     "humanize", "aimPrediction", "aimToggle", "triggerRequireAim", "triggerHumanize", "headDot",
-    "aimFov", "aimSmooth", "maxDistance", "triggerRadius", "radarSize", "radarRange",
+    "aimFov", "aimSmooth", "maxDistance", "triggerRadius", "radarSize", "radarRange", "snaplineWidth",
     "humanizeJitter", "triggerDelay", "boxStyle", "humanizeCurve", "aimReactionMs", "aimHitbox",
     "triggerHoldMs", "autoUpdateOffsets", "spectators", "lootEsp", "minDistance", "teamColors", "rgbAccent", "targetHud",
     "zeroDecrypt", "nullAimFallback", "themeId", "radarPulse", "onboardingDone",
@@ -396,6 +396,7 @@ std::string snapshotState()
     j["triggerHumanize"] = gSet.triggerHumanize.load(); j["headDot"] = gSet.headDot.load();
     j["aimFov"] = gSet.aimFov.load(); j["aimSmooth"] = gSet.aimSmooth.load();
     j["maxDistance"] = gSet.maxDistance.load(); j["triggerRadius"] = gSet.triggerRadius.load();
+    j["snaplineWidth"] = gSet.snaplineWidth.load(); // 1.49
     j["radarSize"] = gSet.radarSize.load(); j["radarRange"] = gSet.radarRange.load();
     j["humanizeJitter"] = gSet.humanizeJitter.load(); j["triggerDelay"] = gSet.triggerDelay.load();
     j["boxStyle"] = gSet.boxStyle.load(); j["humanizeCurve"] = gSet.humanizeCurve.load();
@@ -962,7 +963,8 @@ void drawEsp()
             const int slStyle = gSet.snaplineStyle.load();
             if (slStyle == 1) from = ImVec2(0.f, display.y);
             else if (slStyle == 2) from = ImVec2(display.x * 0.5f, 0.f);
-            draw->AddLine(from, ImVec2(rx, bottom), color, 1.2f);
+            draw->AddLine(from, ImVec2(rx, bottom), color,
+                static_cast<float>(nf::snaplineWidthClamp(gSet.snaplineWidth.load()))); // 1.49
         }
 
         if (gSet.names.load()) {
@@ -1569,6 +1571,12 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
                         gSet.maxNameChars = nameMax; // 1.34
                 }
                 toggle("snaplines", "Snaplines", gSet.snaplines, "Line to each visible player");
+                {
+                    int snapW = gSet.snaplineWidth.load();
+                    if (widgets::sliderIntRow("snapw", "Snapline width", &snapW, 1, 4, "%d px",
+                            "Line thickness for snaplines"))
+                        gSet.snaplineWidth = snapW; // 1.49
+                }
                 {
                     static const char* kSnapStyles[] = { "Bottom", "Corner", "Top" };
                     int snapStyle = gSet.snaplineStyle.load();
