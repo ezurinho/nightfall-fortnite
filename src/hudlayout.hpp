@@ -65,6 +65,24 @@ inline std::string hudKeyLine(const std::vector<std::pair<std::string, std::stri
     return out;
 }
 
+// 1.52: session peak frame rate for the HUD strip. Keeps the highest finite
+// frame rate seen since launch so a spike (or a stutter) is visible next to
+// the current fps: "60 fps (peak 144)". A zero, negative or non-finite sample
+// never lowers or corrupts the peak.
+inline float hudPeakFps(float current, float peak)
+{
+    if (!(current > 0.f) || current != current) return peak > 0.f ? peak : 0.f;
+    return current > peak ? current : peak;
+}
+
+// True when the HUD should name the peak next to the current fps (the peak is
+// at least 10 % above the current rate and at least 1 fps higher).
+inline bool hudShowPeak(float current, float peak)
+{
+    if (!(current > 0.f) || !(peak > 0.f)) return false;
+    return peak >= current * 1.10f && peak - current >= 1.f;
+}
+
 // True when a line of `chars` characters fits in `availPx` at `pxPerChar`.
 inline bool hudLineFits(size_t chars, float pxPerChar, float availPx)
 {

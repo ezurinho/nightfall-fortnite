@@ -601,15 +601,23 @@ void drawHud(const State& state)
         }
         nearest = nf::nearestDistance(dists, n);
     }
+    // 1.52: session peak fps next to the current rate, shown only when the
+    // peak is clearly above it (so a spike or a stutter is visible).
+    static float sPeakFps = 0.f;
+    const float curFps = ImGui::GetIO().Framerate;
+    sPeakFps = nf::hudPeakFps(curFps, sPeakFps);
+    char peakSuffix[48]{};
+    if (nf::hudShowPeak(curFps, sPeakFps))
+        std::snprintf(peakSuffix, sizeof(peakSuffix), "  (peak %.0f)", sPeakFps);
     char text[256]{};
     if (nearest >= 0.0)
-        std::snprintf(text, sizeof(text), "nightfall  world %s  players %zu  nearest %.0f m  camera %s  %.0f fps",
+        std::snprintf(text, sizeof(text), "nightfall  world %s  players %zu  nearest %.0f m  camera %s  %.0f fps%s",
             state.world ? "ok" : "none", alive, nearest, state.camera.valid ? "ok" : "none",
-            ImGui::GetIO().Framerate);
+            curFps, peakSuffix);
     else
-        std::snprintf(text, sizeof(text), "nightfall  world %s  players %zu  camera %s  %.0f fps",
+        std::snprintf(text, sizeof(text), "nightfall  world %s  players %zu  camera %s  %.0f fps%s",
             state.world ? "ok" : "none", alive, state.camera.valid ? "ok" : "none",
-            ImGui::GetIO().Framerate);
+            curFps, peakSuffix);
 
     const bool inMatch = state.world != 0 && state.listOk && !state.players.empty();
     const ImU32 color = !state.world ? IM_COL32(255, 190, 80, 235)
