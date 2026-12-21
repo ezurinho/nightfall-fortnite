@@ -12,7 +12,16 @@ Overlay                 D3D11 -> DIB -> UpdateLayeredWindow, WS_EX_LAYERED | WS_
 Offsets                 offsets.json, hot-editable, one-command update from a public dump
 ```
 
-[![Download nightfall.exe](https://img.shields.io/badge/Download-v1.51-2f855a?style=for-the-badge&logo=github)](https://github.com/ezurinho/nightfall-fortnite/releases/latest)
+[![Download nightfall.exe](https://img.shields.io/badge/Download-v1.52-2f855a?style=for-the-badge&logo=github)](https://github.com/ezurinho/nightfall-fortnite/releases/latest)
+
+## Session peak fps in the HUD strip (1.52)
+
+The wide HUD status strip now shows the session peak frame rate next to the
+current rate when the peak is clearly above it (`60 fps  (peak 144)`), so a
+spike or a stutter is visible at a glance (`hudPeakFps` / `hudShowPeak` in
+`src/hudlayout.hpp`). Renders: `docs/renders/menu-preview-1920x1080.png`,
+`-1440x900.png`, `-390x844.png`. Evidence: `nightfall.exe --version` ->
+`nightfall 1.52`. (5074 checks.)
 
 ## Clean scroll edge, preset sidebar, low-FPS warning (1.51)
 

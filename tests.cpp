@@ -490,7 +490,7 @@ static void testOffsetsFeed()
 static void testSelfUpdate()
 {
     using namespace app;
-    CHECK(std::string(versionString()) == "1.51");
+    CHECK(std::string(versionString()) == "1.52");
     // 1.10: Simple / Advanced view defaults to Simple and round-trips through config.
     CHECK(app::gSet.advancedView.load() == false);
     // 1.16: null bullet fallback helper + null_aim_fallback persistence.
@@ -751,7 +751,7 @@ static void testSelfUpdate()
         bool parsed = true;
         try { profile = nlohmann::json::parse(profileText); } catch (...) { parsed = false; }
         CHECK(parsed);
-        CHECK(profile.contains("version") && profile["version"] == "1.51");
+        CHECK(profile.contains("version") && profile["version"] == "1.52");
         CHECK(profile.contains("preset"));
         CHECK(profile.contains("settings") && profile["settings"].is_object());
         CHECK(profile["settings"].contains("aim_fov"));
@@ -1835,6 +1835,22 @@ int main()
         CHECK(nf::lowFpsWarning(30.f, 9000, 11000) == "low fps 30  (2s)");
         CHECK(nf::lowFpsWarning(24.4f, 9000, 13500) == "low fps 24  (4s)");
         CHECK(nf::lowFpsWarning(30.f, 9000, 8000).empty());          // clock behind
+    }
+
+    // 1.52: session peak fps next to the current rate in the HUD strip.
+    {
+        CHECK(nf::hudPeakFps(60.f, 0.f) == 60.f);
+        CHECK(nf::hudPeakFps(30.f, 60.f) == 60.f);
+        CHECK(nf::hudPeakFps(144.f, 60.f) == 144.f);
+        CHECK(nf::hudPeakFps(0.f, 60.f) == 60.f);                    // paused frame time
+        CHECK(nf::hudPeakFps(-5.f, 60.f) == 60.f);
+        CHECK(nf::hudPeakFps(0.f, 0.f) == 0.f);
+        CHECK(nf::hudShowPeak(60.f, 60.f) == false);                 // same rate: no suffix
+        CHECK(nf::hudShowPeak(60.f, 65.f) == false);                 // only 8 % higher
+        CHECK(nf::hudShowPeak(60.f, 66.f) == true);                  // 10 % higher
+        CHECK(nf::hudShowPeak(144.f, 144.5f) == false);              // under 1 fps gap
+        CHECK(nf::hudShowPeak(0.f, 120.f) == false);                 // no current rate
+        CHECK(nf::hudShowPeak(60.f, 0.f) == false);
     }
 
     std::printf("\n%d checks, %d failures\n", gChecks, gFailures);

@@ -1,5 +1,14 @@
 # nightfall changelog
 
+## 1.52 — session peak fps in the HUD strip
+
+- The wide HUD status strip now shows the session peak frame rate next to the
+  current rate when the peak is clearly above it: `... 60 fps  (peak 144)`.
+  A spike or a stutter is visible at a glance. Pure helpers `hudPeakFps` and
+  `hudShowPeak` in `src/hudlayout.hpp` (zero, negative or non-finite samples
+  never corrupt the peak; the suffix needs a 10 % and 1 fps gap).
+- Tests: 5074 checks, renders regenerated at 1920x1080, 1440x900 and 390x844.
+
 ## 1.51 — clean scroll edge, preset sidebar, low-FPS warning
 
 - The sidebar preset block no longer overlaps the shortcut hint line: the
