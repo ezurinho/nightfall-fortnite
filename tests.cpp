@@ -490,7 +490,7 @@ static void testOffsetsFeed()
 static void testSelfUpdate()
 {
     using namespace app;
-    CHECK(std::string(versionString()) == "1.52");
+            CHECK(std::string(versionString()) == "1.53");
     // 1.10: Simple / Advanced view defaults to Simple and round-trips through config.
     CHECK(app::gSet.advancedView.load() == false);
     // 1.16: null bullet fallback helper + null_aim_fallback persistence.
@@ -751,7 +751,7 @@ static void testSelfUpdate()
         bool parsed = true;
         try { profile = nlohmann::json::parse(profileText); } catch (...) { parsed = false; }
         CHECK(parsed);
-        CHECK(profile.contains("version") && profile["version"] == "1.52");
+        CHECK(profile.contains("version") && profile["version"] == "1.53");
         CHECK(profile.contains("preset"));
         CHECK(profile.contains("settings") && profile["settings"].is_object());
         CHECK(profile["settings"].contains("aim_fov"));
@@ -1851,6 +1851,21 @@ int main()
         CHECK(nf::hudShowPeak(144.f, 144.5f) == false);              // under 1 fps gap
         CHECK(nf::hudShowPeak(0.f, 120.f) == false);                 // no current rate
         CHECK(nf::hudShowPeak(60.f, 0.f) == false);
+    }
+
+    // 1.53: narrow HUD keeps the compact peak suffix only when it is clear.
+    {
+        const std::string narrowBase = nf::hudNarrowText(true, 7, 42.0, true, 60.f);
+        const std::string narrowPeak = nf::hudNarrowText(true, 7, 42.0, true, 60.f, 144.f);
+        CHECK(narrowPeak == narrowBase + "  pk 144");
+        CHECK(narrowPeak.find("pk 144") != std::string::npos);
+        CHECK(nf::hudNarrowText(true, 7, 42.0, true, 60.f, 65.f) == narrowBase);     // under the 10 % gap
+        CHECK(nf::hudNarrowText(true, 7, 42.0, true, 60.f, 0.f) == narrowBase);      // no peak yet
+        CHECK(nf::hudNarrowText(true, 7, 42.0, true, 60.f, 60.f) == narrowBase);     // same rate
+        CHECK(nf::hudNarrowText(true, 3, -1.0, true, 60.f, 144.f) == "world ok  p 3  cam ok  60 fps  pk 144");
+        CHECK(narrowPeak.size() == 43);
+        CHECK(nf::hudLineFits(narrowPeak.size(), 8.5f, 370.f));                       // still fits 390 px wide
+        CHECK(nf::hudLineFits(nf::hudNarrowText(true, 3, -1.0, true, 60.f, 144.f).size(), 8.5f, 370.f));
     }
 
     std::printf("\n%d checks, %d failures\n", gChecks, gFailures);

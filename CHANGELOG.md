@@ -1,5 +1,15 @@
 # nightfall changelog
 
+## 1.53 — narrow HUD keeps the peak fps
+
+- Narrow displays (under 480 px, e.g. 390x844) now show the session peak on
+  the compact HUD line too: `world ok  p 7  42 m  cam ok  60 fps  pk 144`.
+  It uses the same 10 % and 1 fps gap as the wide `(peak 144)` suffix and
+  stays inside 370 px at 15 px (43 chars max). `hudNarrowText` in
+  `src/hudlayout.hpp` takes the peak as an optional argument; the update pill
+  still shows only when a newer release exists.
+- Tests: 5083 checks, renders regenerated at 1920x1080, 1440x900 and 390x844.
+
 ## 1.52 — session peak fps in the HUD strip
 
 - The wide HUD status strip now shows the session peak frame rate next to the

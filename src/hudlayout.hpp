@@ -17,10 +17,31 @@ inline constexpr float kNarrowHudWidth = 480.f;
 // True when the display is too narrow for the full HUD lines.
 inline bool narrowHud(float displayW) { return displayW < kNarrowHudWidth; }
 
+// 1.52: session peak frame rate for the HUD strip. Keeps the highest finite
+// frame rate seen since launch so a spike (or a stutter) is visible next to
+// the current fps: "60 fps (peak 144)". A zero, negative or non-finite sample
+// never lowers or corrupts the peak.
+inline float hudPeakFps(float current, float peak)
+{
+    if (!(current > 0.f) || current != current) return peak > 0.f ? peak : 0.f;
+    return current > peak ? current : peak;
+}
+
+// True when the HUD should name the peak next to the current fps (the peak is
+// at least 10 % above the current rate and at least 1 fps higher).
+inline bool hudShowPeak(float current, float peak)
+{
+    if (!(current > 0.f) || !(peak > 0.f)) return false;
+    return peak >= current * 1.10f && peak - current >= 1.f;
+}
+
 // Short status line for narrow displays. Keeps the same fields as the wide
 // line (world, players, nearest, camera, fps) with compact labels.
+// 1.53: when the session peak is clearly above the current rate, a compact
+// "  pk N" suffix is appended so narrow screens keep the 1.52 peak hint
+// without clipping (43 chars at worst fit 370 px at 15 px).
 inline std::string hudNarrowText(bool worldOk, size_t players, double nearest,
-    bool cameraOk, float fps)
+    bool cameraOk, float fps, float peak = 0.f)
 {
     char text[192]{};
     if (nearest >= 0.0)
@@ -29,7 +50,13 @@ inline std::string hudNarrowText(bool worldOk, size_t players, double nearest,
     else
         std::snprintf(text, sizeof(text), "world %s  p %zu  cam %s  %.0f fps",
             worldOk ? "ok" : "none", players, cameraOk ? "ok" : "none", fps);
-    return std::string(text);
+    std::string out(text);
+    if (hudShowPeak(fps, peak)) {
+        char suffix[32]{};
+        std::snprintf(suffix, sizeof(suffix), "  pk %.0f", static_cast<double>(peak));
+        out += suffix;
+    }
+    return out;
 }
 
 // Short hint line for narrow displays, one per state (empty when in match).
@@ -63,24 +90,6 @@ inline std::string hudKeyLine(const std::vector<std::pair<std::string, std::stri
         }
     }
     return out;
-}
-
-// 1.52: session peak frame rate for the HUD strip. Keeps the highest finite
-// frame rate seen since launch so a spike (or a stutter) is visible next to
-// the current fps: "60 fps (peak 144)". A zero, negative or non-finite sample
-// never lowers or corrupts the peak.
-inline float hudPeakFps(float current, float peak)
-{
-    if (!(current > 0.f) || current != current) return peak > 0.f ? peak : 0.f;
-    return current > peak ? current : peak;
-}
-
-// True when the HUD should name the peak next to the current fps (the peak is
-// at least 10 % above the current rate and at least 1 fps higher).
-inline bool hudShowPeak(float current, float peak)
-{
-    if (!(current > 0.f) || !(peak > 0.f)) return false;
-    return peak >= current * 1.10f && peak - current >= 1.f;
 }
 
 // True when a line of `chars` characters fits in `availPx` at `pxPerChar`.

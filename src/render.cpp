@@ -633,7 +633,7 @@ void drawHud(const State& state)
     const ImVec2 hudDsp = ImGui::GetIO().DisplaySize;
     const bool narrow = nf::narrowHud(hudDsp.x);
     const std::string narrowText = narrow
-        ? nf::hudNarrowText(state.world != 0, alive, nearest, state.camera.valid, ImGui::GetIO().Framerate)
+        ? nf::hudNarrowText(state.world != 0, alive, nearest, state.camera.valid, ImGui::GetIO().Framerate, sPeakFps)
         : std::string();
     const char* narrowHint = narrow
         ? nf::hudNarrowHint(state.world != 0, state.listOk, !state.players.empty(), state.camera.valid)
