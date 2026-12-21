@@ -1,5 +1,17 @@
 # nightfall changelog
 
+## 1.51 — clean scroll edge, preset sidebar, low-FPS warning
+
+- The sidebar preset block no longer overlaps the shortcut hint line: the
+  PRESET label and the four pills are anchored above the hint (pure
+  `presetBlockLayout` in `src/menulayout.hpp`).
+- A row cut by the footer edge (the half visible "FOV pulse" line at 1920) now
+  fades out under a soft 22 px gradient instead of reading as a ghost line.
+- Low-FPS warning chip: after the overlay has run under 45 fps for 2 s, an
+  amber chip at the bottom right shows `low fps 24  (3s)` so a slow PC gets a
+  reason for sluggish aim (pure `lowFpsWarning` in `src/hudlayout.hpp`).
+- Tests: 5062 checks, renders regenerated at 1920x1080, 1440x900 and 390x844.
+
 ## 1.50 — narrow HUD and preview version pill
 
 - Narrow displays (under 480 px, e.g. 390x844) get a compact HUD: the status

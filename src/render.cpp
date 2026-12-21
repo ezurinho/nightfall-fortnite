@@ -4,7 +4,8 @@
 #include "selfupdate.hpp"
 #include "update_schedule.hpp"
 #include "session_clock.hpp" // 1.31: session clock in the footer
-#include "hudlayout.hpp" // 1.49: narrow HUD layout
+#include "hudlayout.hpp" // 1.49: narrow HUD layout, 1.51: low-FPS warning
+#include "menulayout.hpp" // 1.51: sidebar preset block layout
 #include "theme.hpp"
 #include "undostack.hpp"
 #include "widgets.hpp"
@@ -663,6 +664,28 @@ void drawHud(const State& state)
         const ImVec2 hintAt(at.x, at.y + size.y + 2.f);
         if (font) draw->AddText(font, fontPx, hintAt, color, shownHint);
         else draw->AddText(hintAt, color, shownHint);
+    }
+
+    // 1.51: low-FPS warning chip (bottom-right, wide displays only). Once the
+    // overlay has run under 45 fps for 2 s, an amber chip says for how long so
+    // a weak PC gets a reason for the lag instead of silent sluggish aim.
+    if (!narrow) {
+        static unsigned long long sLowFpsSince = 0;
+        const unsigned long long nowMs = static_cast<unsigned long long>(GetTickCount64());
+        const float fpsNow = ImGui::GetIO().Framerate;
+        if (fpsNow < 45.f && nowMs > 5000ULL) {
+            if (sLowFpsSince == 0) sLowFpsSince = nowMs;
+        } else {
+            sLowFpsSince = 0;
+        }
+        const std::string warn = nf::lowFpsWarning(fpsNow, sLowFpsSince, nowMs);
+        if (!warn.empty()) {
+            const ImVec2 ws = ImGui::CalcTextSize(warn.c_str());
+            const ImVec2 wp(hudDsp.x - ws.x - 18.f, hudDsp.y - ws.y - 36.f);
+            draw->AddRectFilled(ImVec2(wp.x - 8.f, wp.y - 4.f), ImVec2(wp.x + ws.x + 8.f, wp.y + ws.y + 4.f),
+                IM_COL32(46, 30, 6, 180), 4.f);
+            draw->AddText(wp, IM_COL32(255, 196, 90, 235), warn.c_str());
+        }
     }
 
     // 1.11: spectator count badge (top-left, below the status line).
@@ -1473,12 +1496,13 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
         const int activePreset = detectPreset();
         const float sx = winPos.x + 14.f;
         const float pillW = sidebarW - 28.f;
-        float sy = bodyBottom - 14.f - 4.f * 32.f - 22.f;
-        widgets::text(draw, theme::smallFont, 14.f, ImVec2(sx + 10.f, sy), theme::mutedText, "PRESET");
-        sy += 22.f;
+        // 1.51: the preset block is anchored above the shortcut hint line so
+        // the last pill no longer overlaps it (pure presetBlockLayout).
+        const nf::PresetBlock pb = nf::presetBlockLayout(bodyBottom, 28.f, 30.f, 4, 22.f, 10.f);
+        widgets::text(draw, theme::smallFont, 14.f, ImVec2(sx + 10.f, pb.labelY), theme::mutedText, "PRESET");
         for (int i = 0; i < 4; ++i) {
             ImGui::PushID(100 + i);
-            const ImVec2 ppos(sx, sy + i * 32.f);
+            const ImVec2 ppos(sx, pb.firstPillY + i * 30.f);
             ImGui::SetCursorScreenPos(ppos);
             ImGui::InvisibleButton("##preset", ImVec2(pillW, 28.f));
             const bool hovered = ImGui::IsItemHovered();
@@ -2166,6 +2190,22 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
     ImGui::EndChild();
     ImGui::PopStyleVar(); // alpha
     ImGui::PopStyleVar();
+
+    // 1.51: soft fade over the bottom of the scroll area so a row cut by the
+    // footer edge (the half visible "FOV pulse" line at 1920) never reads as a
+    // ghost line.
+    {
+        const ImVec4 bg = theme::windowBackground;
+        const ImU32 clear = IM_COL32(0, 0, 0, 0);
+        const ImU32 solid = IM_COL32(static_cast<int>(bg.x * 255.f), static_cast<int>(bg.y * 255.f),
+            static_cast<int>(bg.z * 255.f), 235);
+        const float fadeH = 24.f;
+        const ImVec2 f0(winPos.x + sidebarW + 1.f, bodyBottom - fadeH);
+        const ImVec2 f1(winPos.x + winSize.x - 1.f, bodyBottom);
+        // Child windows render after the parent list in this ImGui fork, so the
+        // fade goes on the foreground list (drawn last, only over this rect).
+        ImGui::GetForegroundDrawList()->AddRectFilledMultiColor(f0, f1, clear, clear, solid, solid);
+    }
 
     // ---- footer ----
     const float footerY = winPos.y + winSize.y - footerH;
