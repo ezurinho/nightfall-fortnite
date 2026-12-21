@@ -1,5 +1,14 @@
 # nightfall changelog
 
+## 1.56 — session uptime in the HUD stats strip
+
+- The top-centre HUD stats strip appends ` | up 12m` once the overlay has been
+  up for a minute, and ` | up 2h05m` after an hour (`hudUptimeText` in
+  `src/hudlayout.hpp`, fed from `GetTickCount64()` in `drawHudStripImpl`).
+  Under a minute the strip stays exactly as it was.
+- Tests: 5121 checks (9 new), renders regenerated at 1920x1080, 1440x900 and
+  390x844.
+
 ## 1.55 — average fps and 1% low in the HUD stats strip
 
 - The top-centre HUD stats strip keeps a rolling window of the last 120 frames
