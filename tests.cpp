@@ -490,7 +490,7 @@ static void testOffsetsFeed()
 static void testSelfUpdate()
 {
     using namespace app;
-            CHECK(std::string(versionString()) == "1.55");
+            CHECK(std::string(versionString()) == "1.56");
     // 1.10: Simple / Advanced view defaults to Simple and round-trips through config.
     CHECK(app::gSet.advancedView.load() == false);
     // 1.16: null bullet fallback helper + null_aim_fallback persistence.
@@ -751,7 +751,7 @@ static void testSelfUpdate()
         bool parsed = true;
         try { profile = nlohmann::json::parse(profileText); } catch (...) { parsed = false; }
         CHECK(parsed);
-        CHECK(profile.contains("version") && profile["version"] == "1.55");
+        CHECK(profile.contains("version") && profile["version"] == "1.56");
         CHECK(profile.contains("preset"));
         CHECK(profile.contains("settings") && profile["settings"].is_object());
         CHECK(profile["settings"].contains("aim_fov"));
@@ -1437,6 +1437,16 @@ static void testRound11_25()
         CHECK(fpsLowText(59, 60.f, 20.f).empty());                       // under 60 samples
         CHECK(fpsLowText(120, 0.f, 10.f).empty());
         CHECK(fpsLowText(120, std::numeric_limits<float>::quiet_NaN(), 10.f).empty());
+        // 1.56: session uptime on the strip, silent for the first minute.
+        CHECK(hudUptimeText(0ULL).empty());
+        CHECK(hudUptimeText(59999ULL).empty());                     // under a minute: silent
+        CHECK(hudUptimeText(60000ULL) == " | up 1m");                // first minute shown
+        CHECK(hudUptimeText(12ULL * 60000ULL + 30000ULL) == " | up 12m");
+        CHECK(hudUptimeText(59ULL * 60000ULL + 59000ULL) == " | up 59m");
+        CHECK(hudUptimeText(60ULL * 60000ULL) == " | up 1h00m");
+        CHECK(hudUptimeText(125ULL * 60000ULL) == " | up 2h05m");
+        CHECK(hudUptimeText(600ULL * 60000ULL) == " | up 10h00m");
+        CHECK(hudUptimeText(25ULL * 3600000ULL + 7ULL * 60000ULL) == " | up 25h07m");
     }
 }
 

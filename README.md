@@ -12,7 +12,15 @@ Overlay                 D3D11 -> DIB -> UpdateLayeredWindow, WS_EX_LAYERED | WS_
 Offsets                 offsets.json, hot-editable, one-command update from a public dump
 ```
 
-[![Download nightfall.exe](https://img.shields.io/badge/Download-v1.55-2f855a?style=for-the-badge&logo=github)](https://github.com/ezurinho/nightfall-fortnite/releases/latest)
+[![Download nightfall.exe](https://img.shields.io/badge/Download-v1.56-2f855a?style=for-the-badge&logo=github)](https://github.com/ezurinho/nightfall-fortnite/releases/latest)
+
+## Session uptime in the HUD stats strip (1.56)
+
+The top-centre HUD stats strip now names how long the overlay has been up:
+`... 60 fps | up 12m` after the first minute, then ` | up 2h05m` past an hour.
+The first minute stays silent so a fresh start adds nothing (`hudUptimeText` in
+`src/hudlayout.hpp`, fed in `drawHudStripImpl`). Evidence:
+`nightfall.exe --version` -> `nightfall 1.56`. (5121 checks.)
 
 ## Average fps and 1% low in the HUD stats strip (1.55)
 

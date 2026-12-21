@@ -174,4 +174,20 @@ inline std::string fpsLowText(size_t samples, float avg, float low)
     return std::string(text);
 }
 
+// 1.56: session uptime for the HUD strip. The strip stays silent during the
+// first minute so a freshly started overlay adds nothing, then names how long
+// the overlay has been up: " | up 12m" under an hour and " | up 2h05m" after
+// it. A negative or non-finite value returns empty instead of a fake clock.
+inline std::string hudUptimeText(unsigned long long elapsedMs)
+{
+    if (elapsedMs < 60000ULL) return "";
+    const unsigned long long totalMin = elapsedMs / 60000ULL;
+    char text[48]{};
+    if (totalMin < 60ULL)
+        std::snprintf(text, sizeof(text), " | up %llum", totalMin);
+    else
+        std::snprintf(text, sizeof(text), " | up %lluh%02llum", totalMin / 60ULL, totalMin % 60ULL);
+    return std::string(text);
+}
+
 } // namespace nf
