@@ -490,7 +490,7 @@ static void testOffsetsFeed()
 static void testSelfUpdate()
 {
     using namespace app;
-            CHECK(std::string(versionString()) == "1.53");
+            CHECK(std::string(versionString()) == "1.54");
     // 1.10: Simple / Advanced view defaults to Simple and round-trips through config.
     CHECK(app::gSet.advancedView.load() == false);
     // 1.16: null bullet fallback helper + null_aim_fallback persistence.
@@ -751,7 +751,7 @@ static void testSelfUpdate()
         bool parsed = true;
         try { profile = nlohmann::json::parse(profileText); } catch (...) { parsed = false; }
         CHECK(parsed);
-        CHECK(profile.contains("version") && profile["version"] == "1.53");
+        CHECK(profile.contains("version") && profile["version"] == "1.54");
         CHECK(profile.contains("preset"));
         CHECK(profile.contains("settings") && profile["settings"].is_object());
         CHECK(profile["settings"].contains("aim_fov"));
@@ -1392,6 +1392,17 @@ static void testRound11_25()
         CHECK(noWorld.find("no world") != std::string::npos && noWorld.find("no camera") != std::string::npos);
         const std::string nullProfile = hudStripText(true, 1, -1.0, true, 60.f, nullptr);
         CHECK(nullProfile.rfind("nightfall", 0) == 0);
+        // 1.54: the strip names the session peak only when it is clearly above.
+        const std::string stripBase = hudStripText(true, 7, 42.0, true, 60.f, "nf");
+        const std::string stripPeak = hudStripText(true, 7, 42.0, true, 60.f, "nf", 144.f);
+        CHECK(stripPeak == stripBase + " | peak 144");
+        CHECK(stripPeak.find(" | peak 144") != std::string::npos);
+        CHECK(hudStripText(true, 7, 42.0, true, 60.f, "nf", 65.f) == stripBase);   // under the 10 % gap
+        CHECK(hudStripText(true, 7, 42.0, true, 60.f, "nf", 60.f) == stripBase);   // steady rate: silent
+        CHECK(hudStripText(true, 7, 42.0, true, 60.f, "nf", 0.f) == stripBase);    // no sample yet
+        CHECK(hudStripText(false, 0, -1.0, false, 0.f, "nf", 120.f) == noWorld);   // paused: no current rate
+        CHECK(hudStripText(true, 0, -1.0, true, 60.f, "nf", 144.f) == hudStripText(true, 0, -1.0, true, 60.f, "nf") + " | peak 144");
+        CHECK(stripPeak.size() == stripBase.size() + 11);
     }
 }
 

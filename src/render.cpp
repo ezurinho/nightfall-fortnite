@@ -339,8 +339,12 @@ void drawHudStripImpl(const State& state)
         }
         nearest = nf::nearestDistance(dists, n);
     }
+    // 1.54: the strip keeps the session peak too, shown only when it is clear.
+    static float sStripPeak = 0.f;
+    const float stripFps = ImGui::GetIO().Framerate;
+    sStripPeak = nf::hudPeakFps(stripFps, sStripPeak);
     const std::string text = nf::hudStripText(state.world != 0, alive, nearest,
-        state.camera.valid, ImGui::GetIO().Framerate, app::versionString());
+        state.camera.valid, stripFps, app::versionString(), sStripPeak);
     ImDrawList* draw = ImGui::GetBackgroundDrawList();
     const ImVec2 display = ImGui::GetIO().DisplaySize;
     ImFont* font = theme::smallFont;

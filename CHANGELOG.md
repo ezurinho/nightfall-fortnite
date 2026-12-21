@@ -1,5 +1,15 @@
 # nightfall changelog
 
+## 1.54 — peak fps in the dismissible HUD stats strip
+
+- The top-centre HUD stats strip now keeps the session peak like the HUD chip
+  does: `nightfall 1.54 | world ok | 7 players | nearest 42 m | camera ok | 60
+  fps | peak 144`. It uses the same 10 % and 1 fps gap as `(peak 144)`, so a
+  steady frame rate leaves the strip unchanged (`hudStripText` optional peak in
+  `src/espmodel.hpp`, fed by `hudPeakFps` in `src/render.cpp`). The update pill
+  still shows only when a newer release exists; the download checks SHA-256.
+- Tests: 5091 checks, renders regenerated at 1920x1080, 1440x900 and 390x844.
+
 ## 1.53 — narrow HUD keeps the peak fps
 
 - Narrow displays (under 480 px, e.g. 390x844) now show the session peak on

@@ -12,7 +12,16 @@ Overlay                 D3D11 -> DIB -> UpdateLayeredWindow, WS_EX_LAYERED | WS_
 Offsets                 offsets.json, hot-editable, one-command update from a public dump
 ```
 
-[![Download nightfall.exe](https://img.shields.io/badge/Download-v1.53-2f855a?style=for-the-badge&logo=github)](https://github.com/ezurinho/nightfall-fortnite/releases/latest)
+[![Download nightfall.exe](https://img.shields.io/badge/Download-v1.54-2f855a?style=for-the-badge&logo=github)](https://github.com/ezurinho/nightfall-fortnite/releases/latest)
+
+## Peak fps in the HUD stats strip (1.54)
+
+The dismissible top-centre HUD stats strip now names the session peak too:
+`... 60 fps | peak 144` when the peak is clearly above the current rate (same
+10 % and 1 fps gap as the HUD chip). A steady frame rate leaves the strip as it
+was (`hudStripText` optional peak in `src/espmodel.hpp`). The update pill shows
+only when a newer release exists. Evidence: `nightfall.exe --version` ->
+`nightfall 1.54`. (5091 checks.)
 
 ## Narrow HUD keeps the peak fps (1.53)
 
