@@ -490,7 +490,7 @@ static void testOffsetsFeed()
 static void testSelfUpdate()
 {
     using namespace app;
-            CHECK(std::string(versionString()) == "1.54");
+            CHECK(std::string(versionString()) == "1.55");
     // 1.10: Simple / Advanced view defaults to Simple and round-trips through config.
     CHECK(app::gSet.advancedView.load() == false);
     // 1.16: null bullet fallback helper + null_aim_fallback persistence.
@@ -751,7 +751,7 @@ static void testSelfUpdate()
         bool parsed = true;
         try { profile = nlohmann::json::parse(profileText); } catch (...) { parsed = false; }
         CHECK(parsed);
-        CHECK(profile.contains("version") && profile["version"] == "1.54");
+        CHECK(profile.contains("version") && profile["version"] == "1.55");
         CHECK(profile.contains("preset"));
         CHECK(profile.contains("settings") && profile["settings"].is_object());
         CHECK(profile["settings"].contains("aim_fov"));
@@ -1403,6 +1403,40 @@ static void testRound11_25()
         CHECK(hudStripText(false, 0, -1.0, false, 0.f, "nf", 120.f) == noWorld);   // paused: no current rate
         CHECK(hudStripText(true, 0, -1.0, true, 60.f, "nf", 144.f) == hudStripText(true, 0, -1.0, true, 60.f, "nf") + " | peak 144");
         CHECK(stripPeak.size() == stripBase.size() + 11);
+        // 1.55: rolling fps window and 1% low on the strip, only on a real dip.
+        FpsWindow win;
+        CHECK(win.count == 0 && win.avg() == 0.f && win.low1() == 0.f);
+        CHECK(fpsLowText(win.count, win.avg(), win.low1()).empty());
+        win.add(60.f);
+        CHECK(win.count == 1 && win.avg() == 60.f && win.low1() == 60.f);
+        CHECK(fpsLowText(win.count, win.avg(), win.low1()).empty());    // too few samples
+        for (int i = 0; i < 69; ++i) win.add(60.f);
+        CHECK(win.count == 70 && win.avg() == 60.f && win.low1() == 60.f);
+        CHECK(fpsLowText(win.count, win.avg(), win.low1()).empty());    // steady: silent
+        for (int i = 0; i < 5; ++i) win.add(18.f);                      // stutter burst
+        CHECK(win.low1() == 18.f);
+        CHECK(win.avg() < 60.f && win.avg() > 50.f);
+        const std::string lowText = fpsLowText(win.count, win.avg(), win.low1());
+        CHECK(lowText.rfind(" | avg ", 0) == 0 && lowText.find(" | low 18") != std::string::npos);
+        // Junk samples never enter the window.
+        const size_t before = win.count;
+        win.add(0.f); win.add(-4.f); win.add(std::numeric_limits<float>::quiet_NaN());
+        win.add(std::numeric_limits<float>::infinity());
+        CHECK(win.count == before && win.low1() == 18.f);
+        win.add(5000.f);
+        CHECK(win.count == before + 1);
+        for (int i = 0; i < 100; ++i) win.add(30.f);                     // wrap past kCap
+        CHECK(win.count == FpsWindow::kCap);
+        CHECK(win.low1() == 18.f);                                       // oldest kept: the 18 fps burst
+        CHECK(win.avg() > 40.f && win.avg() < 42.f);                     // 100x30 + 14x60 + 5x18 + 1x1000 (clamped) over 120
+        win.clear();
+        CHECK(win.count == 0 && win.avg() == 0.f && win.low1() == 0.f);
+        CHECK(fpsLowText(120, 60.f, 59.f).empty());                      // within 10 %: silent
+        CHECK(fpsLowText(120, 60.f, 54.f).empty());                      // exactly 90 %: silent
+        CHECK(fpsLowText(120, 60.f, 53.f) == " | avg 60 | low 53");
+        CHECK(fpsLowText(59, 60.f, 20.f).empty());                       // under 60 samples
+        CHECK(fpsLowText(120, 0.f, 10.f).empty());
+        CHECK(fpsLowText(120, std::numeric_limits<float>::quiet_NaN(), 10.f).empty());
     }
 }
 

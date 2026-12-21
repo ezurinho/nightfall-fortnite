@@ -12,16 +12,23 @@ Overlay                 D3D11 -> DIB -> UpdateLayeredWindow, WS_EX_LAYERED | WS_
 Offsets                 offsets.json, hot-editable, one-command update from a public dump
 ```
 
-[![Download nightfall.exe](https://img.shields.io/badge/Download-v1.54-2f855a?style=for-the-badge&logo=github)](https://github.com/ezurinho/nightfall-fortnite/releases/latest)
+[![Download nightfall.exe](https://img.shields.io/badge/Download-v1.55-2f855a?style=for-the-badge&logo=github)](https://github.com/ezurinho/nightfall-fortnite/releases/latest)
+
+## Average fps and 1% low in the HUD stats strip (1.55)
+
+The top-centre HUD stats strip now keeps a rolling window of the last 120
+frames and names the average and the 1% low when the frame rate really dips:
+`... 60 fps | avg 60 | low 48`. A steady frame rate stays silent, and zero or
+bad samples never enter the window (`FpsWindow` and `fpsLowText` in
+`src/hudlayout.hpp`). The update pill shows only when a newer release exists and
+the download checks SHA-256 before applying. Evidence:
+`nightfall.exe --version` -> `nightfall 1.55`. (5112 checks.)
 
 ## Peak fps in the HUD stats strip (1.54)
 
-The dismissible top-centre HUD stats strip now names the session peak too:
-`... 60 fps | peak 144` when the peak is clearly above the current rate (same
-10 % and 1 fps gap as the HUD chip). A steady frame rate leaves the strip as it
-was (`hudStripText` optional peak in `src/espmodel.hpp`). The update pill shows
-only when a newer release exists. Evidence: `nightfall.exe --version` ->
-`nightfall 1.54`. (5091 checks.)
+The dismissible top-centre HUD stats strip names the session peak:
+`... 60 fps | peak 144` when the peak is clearly above the current rate.
+`hudStripText` optional peak in `src/espmodel.hpp`. (5091 checks.)
 
 ## Narrow HUD keeps the peak fps (1.53)
 
