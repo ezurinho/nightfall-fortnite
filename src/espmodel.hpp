@@ -8,6 +8,8 @@
 #include <cstdint>
 #include <string>
 
+#include "hudlayout.hpp"
+
 namespace nf {
 
 // 1.4: radar blip. The old radar culled on a square (|x| > range || |z| > range)
@@ -1012,8 +1014,10 @@ inline int aimReactionTotalMs(int configuredMs, float smoothingPercent)
 
 // One-line strip text. Same wording as the HUD chip line so the strip and the
 // HUD never disagree.
+// 1.54: optional session peak. Same 10 % and 1 fps gap as the HUD chip, so the
+// strip stays silent at a steady frame rate and only names a real spike.
 inline std::string hudStripText(bool worldOk, size_t players, double nearest,
-    bool cameraOk, float fps, const char* profile)
+    bool cameraOk, float fps, const char* profile, float peak = 0.f)
 {
     char text[256]{};
     if (nearest >= 0.0)
@@ -1024,7 +1028,13 @@ inline std::string hudStripText(bool worldOk, size_t players, double nearest,
         std::snprintf(text, sizeof(text), "%s | %s | %zu players | %s | %.0f fps",
             profile ? profile : "nightfall", worldOk ? "world ok" : "no world", players,
             cameraOk ? "camera ok" : "no camera", fps);
-    return std::string(text);
+    std::string out(text);
+    if (hudShowPeak(fps, peak)) {
+        char suffix[32]{};
+        std::snprintf(suffix, sizeof(suffix), " | peak %.0f", static_cast<double>(peak));
+        out += suffix;
+    }
+    return out;
 }
 
 } // namespace nf
