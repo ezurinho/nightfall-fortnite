@@ -10,6 +10,7 @@
 #include "profile_codec.hpp"
 #include "session_clock.hpp"
 #include "hudlayout.hpp" // 1.50: narrow HUD layout
+#include "menulayout.hpp" // 1.51: sidebar preset block layout
 
 #include <cmath>
 #include <cstdio>
@@ -489,7 +490,7 @@ static void testOffsetsFeed()
 static void testSelfUpdate()
 {
     using namespace app;
-    CHECK(std::string(versionString()) == "1.50");
+    CHECK(std::string(versionString()) == "1.51");
     // 1.10: Simple / Advanced view defaults to Simple and round-trips through config.
     CHECK(app::gSet.advancedView.load() == false);
     // 1.16: null bullet fallback helper + null_aim_fallback persistence.
@@ -750,7 +751,7 @@ static void testSelfUpdate()
         bool parsed = true;
         try { profile = nlohmann::json::parse(profileText); } catch (...) { parsed = false; }
         CHECK(parsed);
-        CHECK(profile.contains("version") && profile["version"] == "1.50");
+        CHECK(profile.contains("version") && profile["version"] == "1.51");
         CHECK(profile.contains("preset"));
         CHECK(profile.contains("settings") && profile["settings"].is_object());
         CHECK(profile["settings"].contains("aim_fov"));
@@ -1811,6 +1812,29 @@ int main()
         CHECK(nf::hudKeyLine(longBinds, 51).size() < nf::hudKeyLine(longBinds, 200).size());
         CHECK(nf::hudKeyLine({ { "menu", "INS" } }, 3).empty());   // not even the first pair fits
         CHECK(nf::hudKeyLine({}, 50).empty());
+    }
+
+    // 1.51: sidebar preset block clears the shortcut hint; low-FPS warning.
+    {
+        const nf::PresetBlock pb = nf::presetBlockLayout(727.f, 28.f, 30.f, 4, 22.f, 10.f);
+        CHECK_NEAR(pb.firstPillY + 28.f + 3.f * 30.f, 727.f - 22.f - 10.f, 1e-3f); // last pill above the hint with the gap
+        CHECK(pb.firstPillY + 28.f + 3.f * 30.f <= 727.f - 22.f - 10.f + 0.001f);
+        CHECK(pb.labelY == pb.firstPillY - 22.f);
+        CHECK(pb.labelY > 0.f);
+        CHECK(nf::presetBlockLayout(900.f, 28.f, 30.f, 1, 22.f, 10.f).firstPillY == 900.f - 32.f - 28.f);
+        CHECK(nf::presetBlockLayout(727.f, 28.f, 30.f, 0, 22.f, 10.f).firstPillY == nf::presetBlockLayout(727.f, 28.f, 30.f, 1, 22.f, 10.f).firstPillY);
+        // Old layout put the last pill bottom at bodyBottom-18 and the hint at bodyBottom-22 -> overlapped.
+        const float oldLastBottom = 727.f - 14.f - 4.f * 32.f - 22.f + 22.f + 3.f * 32.f + 28.f;
+        CHECK(oldLastBottom > 727.f - 22.f);
+        // Low fps warning: only after 2 s under 45 fps.
+        CHECK(nf::lowFpsWarning(60.f, 1000, 9000).empty());          // fps fine
+        CHECK(nf::lowFpsWarning(45.f, 1000, 9000).empty());          // exactly the threshold is fine
+        CHECK(nf::lowFpsWarning(30.f, 0, 9000).empty());             // never low
+        CHECK(nf::lowFpsWarning(30.f, 9000, 9000).empty());          // just went low
+        CHECK(nf::lowFpsWarning(30.f, 9000, 10999).empty());         // under 2 s
+        CHECK(nf::lowFpsWarning(30.f, 9000, 11000) == "low fps 30  (2s)");
+        CHECK(nf::lowFpsWarning(24.4f, 9000, 13500) == "low fps 24  (4s)");
+        CHECK(nf::lowFpsWarning(30.f, 9000, 8000).empty());          // clock behind
     }
 
     std::printf("\n%d checks, %d failures\n", gChecks, gFailures);

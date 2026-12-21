@@ -12,7 +12,20 @@ Overlay                 D3D11 -> DIB -> UpdateLayeredWindow, WS_EX_LAYERED | WS_
 Offsets                 offsets.json, hot-editable, one-command update from a public dump
 ```
 
-[![Download nightfall.exe](https://img.shields.io/badge/Download-v1.50-2f855a?style=for-the-badge&logo=github)](https://github.com/ezurinho/nightfall-fortnite/releases/latest)
+[![Download nightfall.exe](https://img.shields.io/badge/Download-v1.51-2f855a?style=for-the-badge&logo=github)](https://github.com/ezurinho/nightfall-fortnite/releases/latest)
+
+## Clean scroll edge, preset sidebar, low-FPS warning (1.51)
+
+The sidebar preset block no longer overlaps the shortcut hint line: the PRESET
+label and the four pills are anchored above the hint (`presetBlockLayout` in
+`src/menulayout.hpp`). A row cut by the footer edge (the half visible "FOV
+pulse" line at 1920) now fades out under a soft 22 px gradient instead of
+reading as a ghost line. On wide displays, after the overlay runs under 45 fps
+for 2 seconds, an amber chip at the bottom right shows `low fps 24  (3s)` so a
+slow PC gets a visible reason for sluggish aim (`lowFpsWarning` in
+`src/hudlayout.hpp`). Renders: `docs/renders/menu-preview-1920x1080.png`,
+`-1440x900.png`, `-390x844.png`. Evidence: `nightfall.exe --version` ->
+`nightfall 1.51`.
 
 ## Narrow HUD and preview version pill (1.50)
 

@@ -71,4 +71,19 @@ inline bool hudLineFits(size_t chars, float pxPerChar, float availPx)
     return static_cast<float>(chars) * pxPerChar <= availPx;
 }
 
+// 1.51: low-FPS HUD warning. Empty until the overlay has run under minFps for
+// at least holdMs in a row; then "low fps <n>  (<s>s)" with the held time.
+// lowSinceMs == 0 means the frame rate is not low. Pure so the timing is tested.
+inline std::string lowFpsWarning(float fps, unsigned long long lowSinceMs,
+    unsigned long long nowMs, float minFps = 45.f, unsigned holdMs = 2000)
+{
+    if (lowSinceMs == 0 || nowMs < lowSinceMs) return "";
+    if (!(fps < minFps)) return "";
+    const unsigned long long held = nowMs - lowSinceMs;
+    if (held < static_cast<unsigned long long>(holdMs)) return "";
+    char text[64]{};
+    std::snprintf(text, sizeof(text), "low fps %.0f  (%llus)", static_cast<double>(fps), held / 1000ULL);
+    return std::string(text);
+}
+
 } // namespace nf
