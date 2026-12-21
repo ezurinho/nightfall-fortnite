@@ -343,8 +343,12 @@ void drawHudStripImpl(const State& state)
     static float sStripPeak = 0.f;
     const float stripFps = ImGui::GetIO().Framerate;
     sStripPeak = nf::hudPeakFps(stripFps, sStripPeak);
-    const std::string text = nf::hudStripText(state.world != 0, alive, nearest,
+    // 1.55: average and 1% low over the last 120 frames, named only on a dip.
+    static nf::FpsWindow sStripFpsWin;
+    sStripFpsWin.add(stripFps);
+    std::string text = nf::hudStripText(state.world != 0, alive, nearest,
         state.camera.valid, stripFps, app::versionString(), sStripPeak);
+    text += nf::fpsLowText(sStripFpsWin.count, sStripFpsWin.avg(), sStripFpsWin.low1());
     ImDrawList* draw = ImGui::GetBackgroundDrawList();
     const ImVec2 display = ImGui::GetIO().DisplaySize;
     ImFont* font = theme::smallFont;

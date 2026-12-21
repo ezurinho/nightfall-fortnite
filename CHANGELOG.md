@@ -1,5 +1,15 @@
 # nightfall changelog
 
+## 1.55 — average fps and 1% low in the HUD stats strip
+
+- The top-centre HUD stats strip keeps a rolling window of the last 120 frames
+  (`FpsWindow` in `src/hudlayout.hpp`) and appends ` | avg 60 | low 48` when the
+  1% low is more than 10 % under the average (`fpsLowText`). Fewer than 60
+  samples, a steady frame rate, or zero/NaN samples leave the strip unchanged.
+  Fed each frame in `drawHudStripImpl` (`src/render.cpp`).
+- Tests: 5112 checks (21 new), renders regenerated at 1920x1080, 1440x900 and
+  390x844.
+
 ## 1.54 — peak fps in the dismissible HUD stats strip
 
 - The top-centre HUD stats strip now keeps the session peak like the HUD chip

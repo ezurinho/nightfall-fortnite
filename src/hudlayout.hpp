@@ -5,6 +5,8 @@
 // bottom hotkey strip are wider than the screen and get clipped. These helpers
 // build short versions that fit, and drop hotkey pairs that do not fit.
 
+#include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <string>
 #include <utility>
@@ -110,6 +112,65 @@ inline std::string lowFpsWarning(float fps, unsigned long long lowSinceMs,
     if (held < static_cast<unsigned long long>(holdMs)) return "";
     char text[64]{};
     std::snprintf(text, sizeof(text), "low fps %.0f  (%llus)", static_cast<double>(fps), held / 1000ULL);
+    return std::string(text);
+}
+
+// 1.55: rolling frame-rate window and its 1% low. The HUD strip names the
+// average and the 1% low only after a real dip so a steady frame rate stays
+// silent (same "only when it says something" rule as the peak fps).
+struct FpsWindow {
+    static constexpr size_t kCap = 120;
+    float samples[kCap]{};
+    size_t count = 0;
+    size_t next = 0;
+
+    void clear() { count = 0; next = 0; }
+
+    // Zero, negative, NaN and huge samples are dropped so a paused frame or a
+    // bad read never poisons the window.
+    void add(float fps)
+    {
+        if (!std::isfinite(fps) || fps <= 0.f) return;
+        if (fps > 1000.f) fps = 1000.f;
+        samples[next] = fps;
+        next = (next + 1) % kCap;
+        if (count < kCap) ++count;
+    }
+
+    float avg() const
+    {
+        if (count == 0) return 0.f;
+        double sum = 0.0;
+        for (size_t i = 0; i < count; ++i) sum += samples[i];
+        return static_cast<float>(sum / static_cast<double>(count));
+    }
+
+    // Mean of the worst 1% of samples (at least one).
+    float low1() const
+    {
+        if (count == 0) return 0.f;
+        float tmp[kCap];
+        for (size_t i = 0; i < count; ++i) tmp[i] = samples[i];
+        std::sort(tmp, tmp + count);
+        size_t k = count / 100;
+        if (k < 1) k = 1;
+        double sum = 0.0;
+        for (size_t i = 0; i < k; ++i) sum += tmp[i];
+        return static_cast<float>(sum / static_cast<double>(k));
+    }
+};
+
+// Suffix for the HUD strip: " | avg 60 | low 48". Empty until the window has
+// at least 60 samples, and empty while the 1% low stays within 10 % of the
+// average (no real dip).
+inline std::string fpsLowText(size_t samples, float avg, float low)
+{
+    if (samples < 60) return "";
+    if (!std::isfinite(avg) || !std::isfinite(low)) return "";
+    if (!(avg > 0.f) || !(low > 0.f)) return "";
+    if (!(low < avg * 0.9f)) return "";
+    char text[64]{};
+    std::snprintf(text, sizeof(text), " | avg %.0f | low %.0f", static_cast<double>(avg), static_cast<double>(low));
     return std::string(text);
 }
 
