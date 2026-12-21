@@ -12,7 +12,17 @@ Overlay                 D3D11 -> DIB -> UpdateLayeredWindow, WS_EX_LAYERED | WS_
 Offsets                 offsets.json, hot-editable, one-command update from a public dump
 ```
 
-[![Download nightfall.exe](https://img.shields.io/badge/Download-v1.52-2f855a?style=for-the-badge&logo=github)](https://github.com/ezurinho/nightfall-fortnite/releases/latest)
+[![Download nightfall.exe](https://img.shields.io/badge/Download-v1.53-2f855a?style=for-the-badge&logo=github)](https://github.com/ezurinho/nightfall-fortnite/releases/latest)
+
+## Narrow HUD keeps the peak fps (1.53)
+
+Narrow displays (under 480 px, like 390x844) now show the session peak too:
+when the peak is clearly above the current rate the compact line appends
+`  pk 144` (`world ok  p 7  42 m  cam ok  60 fps  pk 144`, 43 chars, still
+inside 370 px). Same 10 % and 1 fps gap as the wide `(peak 144)` suffix
+(`hudNarrowText` in `src/hudlayout.hpp`). Renders:
+`docs/renders/menu-preview-1920x1080.png`, `-1440x900.png`, `-390x844.png`.
+Evidence: `nightfall.exe --version` -> `nightfall 1.53`. (5083 checks.)
 
 ## Session peak fps in the HUD strip (1.52)
 
