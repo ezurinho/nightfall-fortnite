@@ -254,4 +254,13 @@ inline bool buildNeedsUpdate(const std::string& localBuild, const std::string& r
     return false;
 }
 
+// 1.70: when to refresh offsets while waiting for the game. Attempt 0 is the
+// first bootstrap try after attach; then every 15 failed tries (about 30 s at
+// one try per 2 s). Off when the auto-refresh setting is off.
+inline bool offsetsRefreshDue(int failedAttempts, bool autoRefresh)
+{
+    if (!autoRefresh || failedAttempts < 0) return false;
+    return failedAttempts == 0 || (failedAttempts % 15) == 0;
+}
+
 } // namespace nf

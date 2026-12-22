@@ -234,7 +234,7 @@ RefreshOutcome refreshOffsets(const std::string& configPath, bool force, bool ve
             std::printf("\n");
         }
     }
-    app::setOffsetsStatus(out.message + " - restart to apply");
+    app::setOffsetsStatus(out.message);
     return out;
 }
 
@@ -301,11 +301,16 @@ int checkOffsets(const std::string& configPath)
 // Background startup refresh (1.7): checks the remote build once and only
 // writes offsets.json when the game patched since the last dump. Never throws,
 // never blocks the overlay; the result is shown in the menu status strip.
-void autoRefreshOffsets(std::string configPath)
+// 1.70: returns true when offsets.json changed, so full auto can reload it.
+bool autoRefreshOffsets(std::string configPath)
 {
-    if (!gSet.autoUpdateOffsets.load()) return;
+    if (!gSet.autoUpdateOffsets.load()) return false;
     const RefreshOutcome outcome = refreshOffsets(configPath, false, false);
-    if (!outcome.ok) app::setOffsetsStatus(outcome.message);
+    if (!outcome.ok) {
+        app::setOffsetsStatus(outcome.message);
+        return false;
+    }
+    return outcome.changed;
 }
 
 bool runUpdateCheck()

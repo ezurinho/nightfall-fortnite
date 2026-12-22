@@ -1,4 +1,5 @@
 #include "app.hpp"
+#include "offsetsfeed.hpp"
 #include "overlay.hpp"
 #include "selfupdate.hpp"
 #include "update_schedule.hpp"
@@ -101,9 +102,13 @@ int runOverlay(wraith::Process& process, nf::Game& game, const std::string& conf
     app::startUpdateCheck(); // 1.13/1.23: lookup at launch, then every 10 min and on focus
     // 1.7: background offsets freshness check. Only writes when Fortnite
     // patched since the last public dump; never blocks the overlay.
+    // 1.70: a change made while the overlay runs needs a restart to apply.
     std::thread offsetsWorker;
     if (app::gSet.autoUpdateOffsets.load())
-        offsetsWorker = std::thread(app::autoRefreshOffsets, configPath);
+        offsetsWorker = std::thread([configPath]() {
+            if (app::autoRefreshOffsets(configPath))
+                app::setOffsetsStatus(app::offsetsStatusText() + " - restart to apply");
+        });
 
     bool menuOpen = startWithMenu;
     bool quit = false;
@@ -404,9 +409,35 @@ int main(int argc, char** argv)
         static_cast<unsigned long long>(process.base()), process.size());
 
     nf::Game game(process, offsets);
-    if (!game.bootstrap()) {
-        std::printf("[bootstrap] GEngine -> GameViewport -> UWorld not resolved - run --update-offsets\n");
-        return 2;
+    // 1.70: refresh offsets when bootstrap fails. The old startup refresh only
+    // ran after a good bootstrap, so a game patch that broke the chain made
+    // the app exit before it could refresh. Try once right away, then every
+    // 15 failed tries in full auto.
+    auto refreshOffsetsNow = [&]() -> bool {
+        if (!app::autoRefreshOffsets(configPath)) return false;
+        nf::Offsets fresh;
+        std::string loadError;
+        if (!fresh.load(configPath, loadError)) return false;
+        offsets = fresh;
+        game.setOffsets(offsets);
+        return true;
+    };
+    int bootstrapFailures = 0;
+    while (!game.bootstrap()) {
+        if (restartIfRequested()) return 0;
+        if (nf::offsetsRefreshDue(bootstrapFailures, app::gSet.autoUpdateOffsets.load()) && refreshOffsetsNow()) {
+            bootstrapFailures = 1;
+            std::printf("[offsets] refreshed - retrying bootstrap\n");
+            continue;
+        }
+        ++bootstrapFailures;
+        if (!app::gSet.autoPlay.load()) {
+            std::printf("[bootstrap] GEngine -> GameViewport -> UWorld not resolved - run --update-offsets\n");
+            return 2;
+        }
+        if (bootstrapFailures == 1) std::printf("[auto] bootstrap failed - retrying every 2 s\n");
+        app::pollUpdateCheck(false, 0);
+        Sleep(2000);
     }
     std::printf("[bootstrap] world 0x%llX local pawn 0x%llX\n",
         static_cast<unsigned long long>(game.world()),
@@ -430,6 +461,17 @@ int main(int argc, char** argv)
         app::gStop = false;
         app::gGamePid = 0;
         Sleep(2000);
+        // 1.70: pick up offsets refreshed during the last session, and check
+        // the public dump again in case the game patched before this relaunch.
+        if (app::gSet.autoUpdateOffsets.load()) app::autoRefreshOffsets(configPath);
+        {
+            nf::Offsets fresh;
+            std::string loadError;
+            if (fresh.load(configPath, loadError)) {
+                offsets = fresh;
+                game.setOffsets(offsets);
+            }
+        }
         for (;;) {
             if (process.attach(app::widen(offsets.module).c_str())) break;
             if (restartIfRequested()) return 0;
@@ -441,8 +483,16 @@ int main(int argc, char** argv)
         app::gSet.esp = true;
         // 1.66: retry bootstrap in place (the old `continue` jumped back to
         // runOverlay with an unbootstrapped game instead of retrying).
+        // 1.70: refresh offsets on the first failure and every 15 tries.
+        int reattachFailures = 0;
         while (!game.bootstrap()) {
             if (restartIfRequested()) return 0;
+            if (nf::offsetsRefreshDue(reattachFailures, app::gSet.autoUpdateOffsets.load()) && refreshOffsetsNow()) {
+                reattachFailures = 1;
+                std::printf("[offsets] refreshed - retrying bootstrap\n");
+                continue;
+            }
+            ++reattachFailures;
             std::printf("[auto] bootstrap failed after re-attach - retrying\n");
             app::pollUpdateCheck(false, 0);
             Sleep(2000);
