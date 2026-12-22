@@ -490,7 +490,7 @@ static void testOffsetsFeed()
 static void testSelfUpdate()
 {
     using namespace app;
-            CHECK(std::string(versionString()) == "1.59");
+            CHECK(std::string(versionString()) == "1.60");
     // 1.10: Simple / Advanced view defaults to Simple and round-trips through config.
     CHECK(app::gSet.advancedView.load() == false);
     // 1.16: null bullet fallback helper + null_aim_fallback persistence.
@@ -751,7 +751,7 @@ static void testSelfUpdate()
         bool parsed = true;
         try { profile = nlohmann::json::parse(profileText); } catch (...) { parsed = false; }
         CHECK(parsed);
-        CHECK(profile.contains("version") && profile["version"] == "1.59");
+        CHECK(profile.contains("version") && profile["version"] == "1.60");
         CHECK(profile.contains("preset"));
         CHECK(profile.contains("settings") && profile["settings"].is_object());
         CHECK(profile["settings"].contains("aim_fov"));
@@ -1450,6 +1450,10 @@ static void testRound11_25()
         CHECK(hitsText(0u).empty());                                   // silent before the first hit
         CHECK(hitsText(1u) == " | hits 1");
         CHECK(hitsText(12345u) == " | hits 12345");
+        CHECK(bestStreakText(0).empty());                              // no chain: silent
+        CHECK(bestStreakText(1).empty());                              // a single hit is not a streak
+        CHECK(bestStreakText(2) == " | best x2");
+        CHECK(bestStreakText(12) == " | best x12");
         CHECK(frameMsText(0.f).empty());                                // no average yet
         CHECK(frameMsText(-5.f).empty());                               // nonsense average
         CHECK(frameMsText(200.f) == " | 5.0ms");                        // exactly 5.0 rounds to one decimal

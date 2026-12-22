@@ -1,5 +1,13 @@
 # nightfall changelog
 
+## 1.60 — best chain of the session in the HUD stats strip
+
+- The chain counter of 1.43 now keeps a session best: once a chain of 2+
+  lands, the HUD strip names it — ` | best x12` (`bestStreakText` in
+  `src/humanize.hpp`, tracker `gHitStreakBest` raised lock-free from the
+  hit-marker path). A single hit never names itself.
+- Version 1.60 everywhere; 5140 checks (4 new rows), renders regenerated.
+
 ## 1.59 — session hit counter in the HUD stats strip
 
 - Every hit-marker fire bumps a session total and the HUD strip names it once
