@@ -187,6 +187,16 @@ inline std::string frameMsText(float avgFps)
     return std::string(text);
 }
 
+// 1.62: low-fps flag for the HUD strip, " | LOW" once the rolling window's
+// average drops under the floor. Needs a real window (count >= 60) and a
+// positive average; a slideshow (avg < 1) stays unnamed like in frameMsText.
+inline std::string hudLowFpsText(int windowCount, float avgFps)
+{
+    if (windowCount < 60) return "";
+    if (!std::isfinite(avgFps) || !(avgFps >= 1.f)) return "";
+    if (avgFps >= 24.f) return "";
+    return " | LOW";
+}
 // 1.56: session uptime for the HUD strip. The strip stays silent during the
 // first minute so a freshly started overlay adds nothing, then names how long
 // the overlay has been up: " | up 12m" under an hour and " | up 2h05m" after

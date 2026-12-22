@@ -1,5 +1,14 @@
 # nightfall changelog
 
+## 1.62 — LOW fps flag in the HUD strip
+
+- The stats strip now ends with ` | LOW` once the rolling 120-frame window's
+  average drops under 24 fps (`hudLowFpsText` in `src/hudlayout.hpp`).
+  Needs a real window (60+ frames) and a positive average; a slideshow stays
+  unnamed like in `frameMsText`. No new setting — it is a warning, not a
+  preference.
+- Version 1.62 everywhere; 5149 checks (5 new rows), renders regenerated.
+
 ## 1.61 — hit chain window setting
 
 - How long hits keep chaining into the streak is now a setting: a
