@@ -2110,6 +2110,34 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
                     setStatus(importProfileFile(profFile, err) ? "profile loaded from file" : err);
                 }
                 noteLine("Copy goes to the clipboard as compressed text; the file lands next to nightfall.exe.");
+                // 1.64: three quick slots — one click save/load next to the exe.
+                {
+                    const float sw = (widgets::rowWidth() - 24.f) / 3.f;
+                    for (int slot = 1; slot <= 3; ++slot) {
+                        const std::string slotPath = profileSlotPath(profFile, slot);
+                        const std::string label = std::string("Save S") + std::to_string(slot);
+                        if (widgets::actionButton(label.c_str(), false, sw, 28.f))
+                            setStatus(exportProfileFile(slotPath)
+                                          ? ("profile saved to slot " + std::to_string(slot)).c_str()
+                                          : "slot save failed");
+                    }
+                    for (int slot = 1; slot <= 3; ++slot) {
+                        const std::string slotPath = profileSlotPath(profFile, slot);
+                        const std::string label = std::string("Load S") + std::to_string(slot);
+                        ImGui::SameLine();
+                        if (widgets::actionButton(label.c_str(), false, sw, 28.f)) {
+                            std::string err;
+                            if (importProfileFile(slotPath, err)) {
+                                setStatus(saveSettings(configPath)
+                                              ? ("profile loaded from slot " + std::to_string(slot)).c_str()
+                                              : "import save failed");
+                            } else {
+                                setStatus(("slot " + std::to_string(slot) + ": " + err).c_str());
+                            }
+                        }
+                    }
+                    noteLine("Quick slots land next to nightfall.exe as nightfall-slot-1/2/3.txt.");
+                }
             }
         }
 
