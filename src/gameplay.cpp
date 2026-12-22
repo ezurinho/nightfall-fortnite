@@ -485,6 +485,11 @@ void triggerStep(const nf::Camera& cam, uintptr_t mePawn,
         gHitStreak = nf::hitStreakNext(gHitStreak.load(), nowMs, gHitMarkerAtMs.load());
         gHitMarkerAtMs = nowMs;
         gHitHits.fetch_add(1u, std::memory_order_relaxed); // 1.59: session total
+        { // 1.60: best-of-session follows the chaining streak upward
+            const int nowStreak = gHitStreak.load();
+            int best = gHitStreakBest.load();
+            while (best < nowStreak && !gHitStreakBest.compare_exchange_weak(best, nowStreak)) {}
+        }
     }
 }
 

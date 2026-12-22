@@ -190,6 +190,16 @@ inline std::string hitsText(unsigned hits)
     return std::string(text);
 }
 
+// 1.60: best chain of the session, " | best x12". A chain under 2 never
+// names itself — a single hit is not a streak.
+inline std::string bestStreakText(int best)
+{
+    if (best < 2) return "";
+    char text[24]{};
+    std::snprintf(text, sizeof(text), " | best x%d", best);
+    return std::string(text);
+}
+
 // 1.28: FOV circle pulse scale when a target is locked: the ring breathes
 // between 1.0x and 1.0x + kPulse using a sine of the clock. Unlocked -> 1.0.
 inline float fovPulseScale(double nowSeconds, bool locked, float pulsePercent = 6.f)

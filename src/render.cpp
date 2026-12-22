@@ -362,6 +362,8 @@ void drawHudStripImpl(const State& state)
     }
     // 1.59: session hit total, first fire on.
     text += nf::hitsText(gHitHits.load());
+    // 1.60: the best chain of the session, named once a chain of 2+ lands.
+    text += nf::bestStreakText(gHitStreakBest.load());
     ImDrawList* draw = ImGui::GetBackgroundDrawList();
     const ImVec2 display = ImGui::GetIO().DisplaySize;
     ImFont* font = theme::smallFont;
