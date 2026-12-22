@@ -484,6 +484,10 @@ int main(int argc, char** argv)
         renderMenu("1920x1080", 1920, 1080, 3, 550.f, 190.f);
         renderMenu("1440x900", 1440, 900, 3, 310.f, 100.f);
         renderMenu("visuals-1920x1080", 1920, 1080, 0, 550.f, 190.f);
+        // 1.72: compact layout at 80% menu scale on a small screen.
+        app::gMenuScale = 80;
+        renderMenu("compact-1024x720", 1024, 720, 0, 184.f, 80.f);
+        app::gMenuScale = 100;
 
         // 390x844 portrait: the HUD overlay (menu is desktop-sized).
         {

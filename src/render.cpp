@@ -1770,33 +1770,45 @@ State previewRadarState()
 int themeSwatchRow(int current)
 {
     const int count = 5;
-    const float gap = 6.f;
+    const float gap = 8.f;
     const float sw = (widgets::rowWidth() - gap * static_cast<float>(count - 1)) / static_cast<float>(count);
+    const float sh = 54.f;
     int picked = -1;
     for (int i = 0; i < count; ++i) {
         if (i) ImGui::SameLine(0.f, gap);
         ImGui::PushID(400 + i);
         const ImVec2 p = ImGui::GetCursorScreenPos();
-        ImGui::InvisibleButton("##theme", ImVec2(sw, 32.f));
+        ImGui::InvisibleButton("##theme", ImVec2(sw, sh));
         const bool hov = ImGui::IsItemHovered();
         if (ImGui::IsItemClicked()) picked = i;
         ImDrawList* d = ImGui::GetWindowDrawList();
         const nf::ThemePalette pal = nf::themePalette(i);
         const bool active = current == i;
         const float hovA = widgets::animate(ImGui::GetID("thov"), hov ? 1.f : 0.f, 18.f);
-        d->AddRectFilled(p, ImVec2(p.x + sw, p.y + 32.f),
-            theme::col(active ? theme::accentDim() : widgets::lerpColor(theme::controlBackground, theme::controlHover, hovA)), 8.f);
-        d->AddRect(p, ImVec2(p.x + sw, p.y + 32.f),
-            theme::col(active ? theme::accentLine() : theme::strokeColor), 8.f, 0, 1.f);
-        const ImVec2 c(p.x + 15.f, p.y + 16.f);
-        d->AddCircleFilled(c, 7.f, IM_COL32(static_cast<int>(pal.windowBg[0] * 255.f),
-            static_cast<int>(pal.windowBg[1] * 255.f), static_cast<int>(pal.windowBg[2] * 255.f), 255), 16);
-        d->AddCircleFilled(ImVec2(c.x + 5.f, c.y + 3.f), 5.f, IM_COL32(static_cast<int>(pal.surface[0] * 255.f),
-            static_cast<int>(pal.surface[1] * 255.f), static_cast<int>(pal.surface[2] * 255.f), 255), 14);
-        d->AddCircleFilled(ImVec2(c.x + 8.f, c.y - 4.f), 4.f, IM_COL32(static_cast<int>(pal.accent[0] * 255.f),
-            static_cast<int>(pal.accent[1] * 255.f), static_cast<int>(pal.accent[2] * 255.f), 255), 12);
-        widgets::text(d, theme::tinyFont, 12.f, ImVec2(p.x + 28.f, p.y + 9.f),
-            active ? theme::textColor : theme::mutedText, nf::themeName(i));
+        const float lift = hovA * 1.5f;
+        const ImVec2 p0(p.x, p.y - lift), p1(p.x + sw, p.y + sh - lift);
+        const auto rgb = [](const float c[3], int a = 255) {
+            return IM_COL32(static_cast<int>(c[0] * 255.f), static_cast<int>(c[1] * 255.f),
+                static_cast<int>(c[2] * 255.f), a);
+        };
+        // Mini window preview: palette background, sidebar strip, accent pill and text lines.
+        d->AddRectFilled(p0, p1, rgb(pal.windowBg), 10.f);
+        const float sideW = sw * 0.24f;
+        d->AddRectFilled(p0, ImVec2(p0.x + sideW, p1.y), rgb(pal.surface), 10.f, ImDrawFlags_RoundCornersLeft);
+        d->AddRectFilled(ImVec2(p0.x + 4.f, p0.y + 8.f), ImVec2(p0.x + sideW - 4.f, p0.y + 11.f), rgb(pal.accent), 1.5f);
+        d->AddRectFilled(ImVec2(p0.x + sideW + 6.f, p0.y + 9.f), ImVec2(p1.x - 8.f, p0.y + 12.f), rgb(pal.text, 95), 1.5f);
+        d->AddRectFilled(ImVec2(p0.x + sideW + 6.f, p0.y + 16.f), ImVec2(p1.x - 18.f, p0.y + 18.f), rgb(pal.text, 65), 1.f);
+        const ImVec4 nameCol = active ? theme::textColor : ImVec4(pal.text[0], pal.text[1], pal.text[2], 0.72f);
+        widgets::text(d, theme::tinyFont, 12.f, ImVec2(p0.x + sideW + 6.f, p1.y - 19.f), nameCol, nf::themeName(i));
+        if (active) {
+            d->AddRect(p0, p1, theme::col(theme::accent(), 0.95f), 10.f, 0, 1.6f);
+            const ImVec2 c(p1.x - 12.f, p0.y + 12.f);
+            d->AddCircleFilled(c, 7.f, theme::col(theme::accent()), 16);
+            widgets::drawIcon(d, c, 6, theme::onAccent, 0.52f);
+        } else {
+            d->AddRect(p0, p1, theme::col(widgets::lerpColor(theme::strokeColor, theme::accentLine(), hovA * 0.8f)),
+                10.f, 0, 1.f);
+        }
         ImGui::PopID();
     }
     return picked;
@@ -1809,6 +1821,7 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
     static float openT = 0.f;
     if (!menuOpen) {
         widgets::setFilter("");
+        theme::compact = false;
         openT = 0.f;
         return;
     }
@@ -1846,19 +1859,33 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
     static int wizardStep = 0;
     static bool wizardWasActive = false;
     static float pillY = -1.f;
+    static float lastItemH = 0.f;
+    static float lastItemTop = 0.f;
     static float pageAlpha = 1.f;
+    static int lastScale = -1;
     const bool pageChanged = page != lastPage;
     pageAlpha = nf::pageFadeAlpha(pageAlpha, lastDt, pageChanged);
 
-    ImGui::SetNextWindowSize(ImVec2(820.f, 700.f), ImGuiCond_FirstUseEver);
-    ImGui::SetNextWindowPos(ImVec2(130.f, 50.f), ImGuiCond_FirstUseEver);
+    // 1.72: the Menu scale setting now drives the real window size, clamped to
+    // the screen. The window starts centered and re-centers when the scale changes.
+    const ImVec2 dsp = ImGui::GetIO().DisplaySize;
+    const int scalePct = gMenuScale.load();
+    const nf::MenuRect mrect = nf::menuWindowRect(dsp.x, dsp.y, scalePct);
+    const bool scaleChanged = scalePct != lastScale;
+    lastScale = scalePct;
+    ImGui::SetNextWindowSize(ImVec2(mrect.width, mrect.height), ImGuiCond_Always);
+    ImGui::SetNextWindowPos(ImVec2(mrect.x, mrect.y), scaleChanged ? ImGuiCond_Always : ImGuiCond_FirstUseEver);
     ImGui::PushStyleVar(ImGuiStyleVar_Alpha, ImGui::GetStyle().Alpha * (0.30f + 0.70f * openT));
     ImGui::Begin("##nightfall", nullptr, ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize
         | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse | ImGuiWindowFlags_NoCollapse);
     const ImVec2 winPos = ImGui::GetWindowPos();
     const ImVec2 winSize = ImGui::GetWindowSize();
     ImDrawList* draw = ImGui::GetWindowDrawList();
-    const float headerH = 64.f, sidebarW = 196.f, footerH = 36.f;
+    const float headerH = 64.f, footerH = 36.f;
+    const float sidebarW = nf::menuSidebarWidth(winSize.x);
+    const bool compact = nf::menuCompact(winSize.x);
+    const float contentPad = nf::menuContentPadding(winSize.x);
+    theme::compact = compact;
 
     // 1.19: animated glass sheen behind the menu content: two soft accent blobs that
     // drift slowly with ImGui::GetTime() so the surface never looks flat. Drawn first
@@ -1871,10 +1898,10 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
         const float bx = winPos.x + winSize.x * (0.78f + 0.09f * std::cos(t * 0.27f));
         const float by = winPos.y + winSize.y * (0.72f + 0.07f * std::sin(t * 0.19f));
         draw->AddRectFilled(winPos, ImVec2(winPos.x + winSize.x, winPos.y + winSize.y),
-            theme::col(theme::windowBackground), 16.f);
+            theme::col(theme::windowBackground), 18.f);
         for (int ring = 0; ring < 6; ++ring) {
             const float rr = 150.f - ring * 22.f;
-            const float fall = 0.055f * (1.f - ring / 6.f);
+            const float fall = 0.045f * (1.f - ring / 6.f);
             draw->AddCircleFilled(ImVec2(ax, ay), rr, theme::col(theme::accent(), fall), 32);
             draw->AddCircleFilled(ImVec2(bx, by), rr * 0.9f, theme::col(theme::accentBright(), fall * 0.45f), 32);
         }
@@ -1888,11 +1915,16 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
         ImGui::SetWindowPos(ImVec2(winPos.x + delta.x, winPos.y + delta.y));
     }
     draw->AddRectFilled(winPos, ImVec2(winPos.x + winSize.x, winPos.y + headerH),
-        theme::col(theme::headerBackground), 15.f, ImDrawFlags_RoundCornersTop);
+        theme::col(theme::headerBackground), 17.f, ImDrawFlags_RoundCornersTop);
     draw->AddLine(ImVec2(winPos.x, winPos.y + headerH), ImVec2(winPos.x + winSize.x, winPos.y + headerH),
         theme::col(theme::strokeColor));
+    draw->AddRectFilledMultiColor(ImVec2(winPos.x + 1.f, winPos.y + headerH),
+        ImVec2(winPos.x + winSize.x - 1.f, winPos.y + headerH + 1.f),
+        theme::col(theme::accent(), 0.42f), theme::col(theme::accent(), 0.0f),
+        theme::col(theme::accent(), 0.0f), theme::col(theme::accent(), 0.42f));
 
     const float headerMid = winPos.y + headerH * 0.5f;
+    draw->AddCircleFilled(ImVec2(winPos.x + 24.f, headerMid), 14.f, theme::col(theme::accent(), 0.08f), 24);
     draw->AddCircleFilled(ImVec2(winPos.x + 24.f, headerMid), 5.f, theme::col(theme::accent()), 16);
     draw->AddCircle(ImVec2(winPos.x + 24.f, headerMid), 8.5f, theme::col(theme::accent(), 0.35f), 20, 1.6f);
     widgets::text(draw, theme::mediumFont, 21.f, ImVec2(winPos.x + 38.f, winPos.y + 16.f), theme::textColor, "nightfall");
@@ -1917,10 +1949,14 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
     else { matchLabel = std::to_string(playerCount) + (playerCount == 1 ? " player" : " players"); matchColor = theme::success; }
 
     // 1.10: Simple / Advanced switch (segmented control, remembered in offsets.json).
+    // 1.72: centered in the header and slightly narrower in compact mode.
+    const float segW = compact ? 148.f : 164.f;
+    float segX = winPos.x + (winSize.x - segW) * 0.5f;
+    if (segX < winPos.x + 200.f) segX = winPos.x + 200.f;
     {
         const bool adv = gSet.advancedView.load();
-        ImGui::SetCursorScreenPos(ImVec2(winPos.x + 236.f, winPos.y + 18.f));
-        const int seg = widgets::segmented("##viewmode", "Simple", "Advanced", adv ? 1 : 0, 164.f, 28.f);
+        ImGui::SetCursorScreenPos(ImVec2(segX, winPos.y + 18.f));
+        const int seg = widgets::segmented("##viewmode", "Simple", "Advanced", adv ? 1 : 0, segW, 28.f);
         if (seg >= 0) {
             gSet.advancedView = seg == 1;
             if (!gSet.advancedView.load()) {
@@ -1936,7 +1972,7 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
 
     float chipX = winPos.x + winSize.x - 16.f;
     const float chipY = winPos.y + 20.f;
-    const float chipLimit = winPos.x + 424.f;
+    const float chipLimit = segX + segW + 12.f;
     const auto placeChip = [&](const char* label, const ImVec4& color, bool dot) {
         const float w = 20.f + (dot ? 12.f : 0.f) + widgets::textSize(theme::smallFont, 14.f, label).x;
         if (chipX - w < chipLimit) return;
@@ -1976,7 +2012,7 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
     const float contentY = winPos.y + headerH;
     const float bodyBottom = winPos.y + winSize.y - footerH;
     draw->AddRectFilled(ImVec2(winPos.x, contentY), ImVec2(winPos.x + sidebarW, bodyBottom),
-        theme::col(theme::sidebarBackground), 15.f, ImDrawFlags_RoundCornersBottomLeft);
+        theme::col(theme::sidebarBackground), 17.f, ImDrawFlags_RoundCornersBottomLeft);
     draw->AddLine(ImVec2(winPos.x + sidebarW, contentY), ImVec2(winPos.x + sidebarW, bodyBottom),
         theme::col(theme::strokeColor));
 
@@ -1991,16 +2027,27 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
         "Key binds, offsets freshness and settings",
         "Runtime state and build information"
     };
-    const float itemTop0 = contentY + 16.f;
-    const float itemH = 42.f, itemGap = 6.f;
+    const float itemH = compact ? 38.f : 42.f;
+    const float itemGap = compact ? 4.f : 6.f;
+    const float itemTop0 = contentY + (compact ? 30.f : 34.f);
+    widgets::text(draw, theme::labelFont, 12.f, ImVec2(winPos.x + 24.f, contentY + 13.f), theme::mutedText, "MENU");
+    draw->AddLine(ImVec2(winPos.x + 66.f, contentY + 20.f), ImVec2(winPos.x + sidebarW - 16.f, contentY + 20.f),
+        theme::col(theme::strokeColor, 0.7f));
     const float targetPillY = itemTop0 + page * (itemH + itemGap);
-    // page may have changed above (click / preview override): snap on the same frame.
-    if (page != lastPage) { pillY = targetPillY; lastPage = page; }
+    // page or window geometry changed: snap the pill on the same frame.
+    if (page != lastPage || itemH != lastItemH || itemTop0 != lastItemTop) {
+        pillY = targetPillY;
+        lastPage = page;
+        lastItemH = itemH;
+        lastItemTop = itemTop0;
+    }
     pillY = nf::animApproach(pillY, targetPillY, lastDt, 18.f, gSet.reduceMotion.load());
     if (std::fabs(targetPillY - pillY) < 0.15f) pillY = targetPillY;
     // Sliding selection pill behind the nav items (drawn first).
     draw->AddRectFilled(ImVec2(winPos.x + 12.f, pillY), ImVec2(winPos.x + sidebarW - 12.f, pillY + itemH),
-        theme::col(theme::accentDim()), 10.f);
+        theme::col(theme::accentDim()), 11.f);
+    draw->AddRect(ImVec2(winPos.x + 12.f, pillY), ImVec2(winPos.x + sidebarW - 12.f, pillY + itemH),
+        theme::col(theme::accentLine(), 0.45f), 11.f, 0, 1.f);
     draw->AddRectFilled(ImVec2(winPos.x + 13.f, pillY + 10.f), ImVec2(winPos.x + 16.f, pillY + itemH - 10.f),
         theme::col(theme::accent()), 2.f);
     for (int i = 0; i < 5; ++i) {
@@ -2023,14 +2070,21 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
         const float hov = widgets::animate(hovId, hovered ? 1.f : 0.f, 16.f);
         if (hov > 0.01f && !active)
             draw->AddRectFilled(itemPos, ImVec2(itemPos.x + itemSize.x, itemPos.y + itemSize.y),
-                theme::col(theme::rowHover, hov), 10.f);
-        const ImVec4 iconBase = widgets::lerpColor(theme::mutedText, theme::accentBright(), act);
+                theme::col(theme::rowHover, hov), 11.f);
         const float nudge = 2.f * hov * (1.f - act);
-        widgets::drawIcon(draw, ImVec2(itemPos.x + 26.f + nudge, itemPos.y + itemSize.y * 0.5f), i,
-            widgets::lerpColor(iconBase, theme::textColor, hov), 0.95f);
+        const float tileS = 28.f;
+        const ImVec2 tile(itemPos.x + 10.f + nudge, itemPos.y + (itemSize.y - tileS) * 0.5f);
+        draw->AddRectFilled(tile, ImVec2(tile.x + tileS, tile.y + tileS),
+            theme::col(active ? theme::accentDim() : widgets::lerpColor(theme::controlBackground, theme::controlHover, hov)), 8.f);
+        draw->AddRect(tile, ImVec2(tile.x + tileS, tile.y + tileS),
+            theme::col(active ? theme::accentLine() : theme::strokeColor), 8.f, 0, 1.f);
+        const ImVec4 iconBase = widgets::lerpColor(theme::mutedText, theme::accentBright(), act);
+        widgets::drawIcon(draw, ImVec2(tile.x + tileS * 0.5f, tile.y + tileS * 0.5f), i,
+            widgets::lerpColor(iconBase, theme::textColor, hov), 0.82f);
         const ImVec4 labelColor = widgets::lerpColor(
             widgets::lerpColor(theme::mutedText, theme::textColor, hov), ImVec4(1.f, 1.f, 1.f, 1.f), act);
-        widgets::text(draw, theme::regularFont, 17.f, ImVec2(itemPos.x + 48.f + nudge * 0.6f, itemPos.y + 10.f), labelColor, pages[i]);
+        const float labelY = itemPos.y + (itemSize.y - 17.f * 1.35f) * 0.5f - 1.f;
+        widgets::text(draw, theme::regularFont, 17.f, ImVec2(itemPos.x + 46.f + nudge * 0.6f, labelY), labelColor, pages[i]);
         // 1.20: hover tooltip with the page name + short description.
         if (hovered) ImGui::SetTooltip("%s", nf::pageTooltip(i));
         ImGui::PopID();
@@ -2040,11 +2094,14 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
         const int activePreset = detectPreset();
         const float sx = winPos.x + 14.f;
         const float pillW = sidebarW - 28.f;
-        const float pillH = 30.f, pitch = 36.f;
+        const float pillH = compact ? 28.f : 30.f, pitch = compact ? 32.f : 36.f;
+        const float hintH = compact ? 32.f : 36.f, gap = compact ? 8.f : 10.f;
         // 1.51: the preset block is anchored above the shortcut hint lines so
         // the last pill no longer overlaps them (pure presetBlockLayout).
-        const nf::PresetBlock pb = nf::presetBlockLayout(bodyBottom, pillH, pitch, 4, 36.f, 10.f);
-        widgets::text(draw, theme::tinyFont, 12.f, ImVec2(sx + 10.f, pb.labelY + 2.f), theme::mutedText, "PRESET");
+        const nf::PresetBlock pb = nf::presetBlockLayout(bodyBottom, pillH, pitch, 4, hintH, gap);
+        draw->AddLine(ImVec2(sx + 10.f, pb.labelY - 10.f), ImVec2(sx + pillW - 10.f, pb.labelY - 10.f),
+            theme::col(theme::strokeColor, 0.7f));
+        widgets::text(draw, theme::labelFont, 12.f, ImVec2(sx + 10.f, pb.labelY + 1.f), theme::mutedText, "PRESETS");
         if (activePreset >= 0 && activePreset < 4) {
             const ImVec2 aw = widgets::textSize(theme::tinyFont, 12.f, kPresetNames[activePreset]);
             widgets::text(draw, theme::tinyFont, 12.f,
@@ -2064,32 +2121,38 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
             const float hov = widgets::animate(ImGui::GetID("phov"), hovered ? 1.f : 0.f, 18.f);
             const ImVec2 pmin = ppos, pmax(ppos.x + pillW, ppos.y + pillH);
             draw->AddRectFilled(pmin, pmax,
-                theme::col(active ? theme::accentDim() : widgets::lerpColor(theme::controlBackground, theme::controlHover, hov)), 8.f);
+                theme::col(active ? theme::accentDim() : widgets::lerpColor(theme::controlBackground, theme::controlHover, hov)), 9.f);
             draw->AddRect(pmin, pmax,
-                theme::col(active ? theme::accentLine() : widgets::lerpColor(theme::strokeColor, theme::accentLine(), hov * 0.7f)), 8.f, 0, 1.f);
+                theme::col(active ? theme::accentLine() : widgets::lerpColor(theme::strokeColor, theme::accentLine(), hov * 0.7f)), 9.f, 0, 1.f);
             if (active) {
                 draw->AddRectFilled(ImVec2(pmin.x + 1.f, pmin.y + 8.f), ImVec2(pmin.x + 4.f, pmax.y - 8.f),
                     theme::col(theme::accent()), 2.f);
                 widgets::drawIcon(draw, ImVec2(pmax.x - 16.f, ppos.y + pillH * 0.5f), 6, theme::accentBright(), 0.62f);
             }
+            draw->AddCircleFilled(ImVec2(pmin.x + 14.f, ppos.y + pillH * 0.5f), 2.6f,
+                theme::col(active ? theme::accentBright() : theme::mutedText, active ? 1.f : 0.55f), 10);
             const ImVec4 textCol = active ? theme::textColor
                 : widgets::lerpColor(theme::mutedText, theme::textColor, hov);
-            widgets::text(draw, theme::smallFont, 14.f, ImVec2(ppos.x + 14.f, ppos.y + 6.f), textCol, kPresetNames[i]);
+            widgets::text(draw, theme::smallFont, 14.f,
+                ImVec2(ppos.x + 24.f, ppos.y + (pillH - 14.f * 1.35f) * 0.5f - 1.f), textCol, kPresetNames[i]);
             ImGui::PopID();
         }
         // 1.20: shortcut hints at the bottom of the sidebar, two crisp lines.
         {
             const float hintAlpha = widgets::filterActive() ? 0.5f : 1.f;
             const ImVec4 hintCol(theme::mutedText.x, theme::mutedText.y, theme::mutedText.z, hintAlpha);
-            widgets::text(draw, theme::tinyFont, 12.f, ImVec2(sx + 4.f, bodyBottom - 34.f), hintCol,
+            const float hintY = bodyBottom - (compact ? 30.f : 34.f);
+            draw->AddLine(ImVec2(sx + 10.f, hintY - 8.f), ImVec2(sx + pillW - 10.f, hintY - 8.f),
+                theme::col(theme::strokeColor, 0.6f));
+            widgets::text(draw, theme::tinyFont, 12.f, ImVec2(sx + 4.f, hintY), hintCol,
                 "Ctrl+Z undo \u00b7 Ctrl+Y redo");
-            widgets::text(draw, theme::tinyFont, 12.f, ImVec2(sx + 4.f, bodyBottom - 18.f), hintCol,
+            widgets::text(draw, theme::tinyFont, 12.f, ImVec2(sx + 4.f, hintY + (compact ? 15.f : 16.f)), hintCol,
                 "Ctrl+1-5 pages \u00b7 Ctrl+Tab next");
         }
     }
 
     // ---- content ----
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(22.f, 16.f));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(contentPad, compact ? 12.f : 16.f));
     // 1.8: page switch micro-fade (content fades in over ~120 ms).
     ImGui::PushStyleVar(ImGuiStyleVar_Alpha, ImGui::GetStyle().Alpha * (0.55f + 0.45f * pageAlpha));
     ImGui::SetCursorScreenPos(ImVec2(winPos.x + sidebarW, contentY));
@@ -2101,22 +2164,45 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
         const ImVec2 headPos = ImGui::GetCursorScreenPos();
         const float contentW = ImGui::GetContentRegionAvail().x;
         // 1.67: page header with an icon tile and a hairline divider so the
-        // page title reads as the top of the hierarchy.
-        cdraw->AddRectFilled(headPos, ImVec2(headPos.x + 30.f, headPos.y + 30.f),
-            theme::col(theme::accentDim()), 8.f);
-        cdraw->AddRect(headPos, ImVec2(headPos.x + 30.f, headPos.y + 30.f),
-            theme::col(theme::accentLine(), 0.5f), 8.f, 0, 1.f);
-        widgets::drawIcon(cdraw, ImVec2(headPos.x + 15.f, headPos.y + 15.f), page, theme::accentBright(), 0.85f);
-        widgets::text(cdraw, theme::mediumFont, 21.f, ImVec2(headPos.x + 42.f, headPos.y - 1.f), theme::textColor, kPageTitles[page]);
-        widgets::text(cdraw, theme::smallFont, 14.f, ImVec2(headPos.x + 42.f, headPos.y + 27.f), theme::mutedText, kPageSubs[page]);
-        cdraw->AddLine(ImVec2(headPos.x, headPos.y + 56.f), ImVec2(headPos.x + contentW, headPos.y + 56.f),
-            theme::col(theme::strokeColor, 0.8f));
+        // page title reads as the top of the hierarchy. 1.72: larger title,
+        // live status chip in Simple view and a compact header for narrow windows.
+        const float tileS = 34.f;
+        const ImVec2 tilePos(headPos.x, headPos.y + 2.f);
+        cdraw->AddCircleFilled(ImVec2(tilePos.x + tileS * 0.5f, tilePos.y + tileS * 0.5f), 26.f,
+            theme::col(theme::accent(), 0.06f), 24);
+        cdraw->AddRectFilled(tilePos, ImVec2(tilePos.x + tileS, tilePos.y + tileS),
+            theme::col(theme::accentDim()), 10.f);
+        cdraw->AddRect(tilePos, ImVec2(tilePos.x + tileS, tilePos.y + tileS),
+            theme::col(theme::accentLine(), 0.55f), 10.f, 0, 1.f);
+        widgets::drawIcon(cdraw, ImVec2(tilePos.x + tileS * 0.5f, tilePos.y + tileS * 0.5f), page,
+            theme::accentBright(), 0.95f);
+        widgets::text(cdraw, theme::titleFont, 24.f, ImVec2(headPos.x + 46.f, headPos.y - 3.f), theme::textColor, kPageTitles[page]);
+        if (!compact)
+            widgets::text(cdraw, theme::smallFont, 14.f, ImVec2(headPos.x + 46.f, headPos.y + 28.f), theme::mutedText, kPageSubs[page]);
+        if (!advView) {
+            const char* statusLabel = nullptr;
+            ImVec4 statusColor = theme::mutedText;
+            if (page == 0) { const bool on = gSet.esp.load(); statusLabel = on ? "ESP on" : "ESP off"; statusColor = on ? theme::success : theme::mutedText; }
+            else if (page == 1) { const bool on = gSet.aimbot.load(); statusLabel = on ? "Aimbot on" : "Aimbot off"; statusColor = on ? theme::success : theme::mutedText; }
+            else if (page == 2) { const bool on = gSet.radar.load(); statusLabel = on ? "Radar on" : "Radar off"; statusColor = on ? theme::success : theme::mutedText; }
+            else if (page == 3) { const bool on = gSet.autoSave.load(); statusLabel = on ? "Auto-save on" : "Auto-save off"; statusColor = on ? theme::success : theme::mutedText; }
+            else { statusLabel = versionChip.c_str(); statusColor = theme::accentBright(); }
+            if (statusLabel) {
+                const float cw = 20.f + 12.f + widgets::textSize(theme::smallFont, 14.f, statusLabel).x;
+                widgets::drawChip(cdraw, ImVec2(headPos.x + contentW - cw, headPos.y + 4.f), statusLabel, statusColor, true, 24.f);
+            }
+        }
+        const float dividerY = headPos.y + (compact ? 44.f : 56.f);
+        cdraw->AddRectFilledMultiColor(ImVec2(headPos.x, dividerY), ImVec2(headPos.x + contentW, dividerY + 1.f),
+            theme::col(theme::accent(), 0.30f), theme::col(theme::strokeColor, 0.8f),
+            theme::col(theme::strokeColor, 0.8f), theme::col(theme::accent(), 0.30f));
         // Ctrl+F focuses the search box, Esc clears it (1.7). Advanced view only.
         if (advView) {
-            ImGui::SetCursorScreenPos(ImVec2(headPos.x + contentW - 208.f, headPos.y + 2.f));
+            const float searchW = compact ? 160.f : 208.f;
+            ImGui::SetCursorScreenPos(ImVec2(headPos.x + contentW - searchW, headPos.y + 2.f));
             const bool focusSearch = keyDown(VK_CONTROL) && (GetAsyncKeyState('F') & 1) != 0;
             if (focusSearch) ImGui::SetKeyboardFocusHere();
-            const bool edited = widgets::searchBox("##search", filterBuf, sizeof(filterBuf), 208.f);
+            const bool edited = widgets::searchBox("##search", filterBuf, sizeof(filterBuf), searchW);
             if (ImGui::IsItemFocused() && keyDown(VK_ESCAPE)) {
                 filterBuf[0] = '\0';
                 widgets::setFilter("");
@@ -2132,7 +2218,8 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
                     ImVec2(headPos.x + contentW - cw, headPos.y + 36.f), theme::mutedText, caption);
             }
         }
-        ImGui::SetCursorScreenPos(ImVec2(headPos.x, headPos.y + 68.f));
+        const float contentTop = dividerY + 12.f + (1.f - pageAlpha) * 6.f;
+        ImGui::SetCursorScreenPos(ImVec2(headPos.x, contentTop));
 
         const bool adv = gSet.advancedView.load();
         // 1.10: Simple view hides the advanced-only rows. Advanced shows all.
@@ -2145,6 +2232,7 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
         if (page == 0) {
             {
                 widgets::Card card("esp", "ESP", "What the overlay draws on each visible player", 0);
+                widgets::sectionLabel("DRAWING");
                 toggle("esp", "ESP overlay", gSet.esp, "Master switch for boxes, skeleton, names and markers");
                 toggle("box", "Boxes", gSet.box, "Foot-based box around the player");
                 // 1.24: 2D corners / 2D full / filled / 3D box. 1.67: the live
@@ -2162,66 +2250,49 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
                     ImGui::SetCursorScreenPos(ImVec2(pvPos.x, pvPos.y + 164.f));
                     ImGui::Dummy(ImVec2(std::max(1.f, pvW), 2.f));
                 }
+                widgets::sectionLabel("MARKERS");
                 toggle("skeleton", "Skeleton", gSet.skeleton, "Bone lines for the 16 tracked bones");
                 toggle("names", "Names", gSet.names, "Decrypted player names above the head");
-                toggle("namepill", "Name pills", gSet.textPill, "Soft dark pill behind player names"); // 1.41
-                toggle("xhairmenu", "Hide crosshair in menu", gSet.crosshairHideMenu, "Crosshair vanishes while the settings menu is open"); // 1.42
-                toggle("hitstreak", "Hit streak", gSet.hitStreak, "Chained trigger fires tint the marker gold and show the count"); // 1.43
-                toggle("knocktint", "Knocked tint", gSet.knockedTintOn, "Boxes of knocked players lean orange"); // 1.44
                 toggle("distance", "Distance", gSet.distance, "Distance in metres below the box");
-                {
+                toggle("healthbar", "Health bar", gSet.healthBar,
+                    "Vertical health bar left of the box (needs player.Health offsets)"); // 1.71
+                if (advOnly()) {
+                    toggle("namepill", "Name pills", gSet.textPill, "Soft dark pill behind player names"); // 1.41
                     int nameMax = gSet.maxNameChars.load();
                     if (widgets::sliderIntRow("namemax", "Name limit", &nameMax, 0, 32, "%d ch",
                             "Clip long names (0 = full name)"))
                         gSet.maxNameChars = nameMax; // 1.34
+                    toggle("headdot", "Head dot", gSet.headDot, "Small dot on each visible player's head");
+                    toggle("badges", "Badges (BOT / KNOCKED)", gSet.badges, "Small label above the box for bots and knocked players");
+                    toggle("shieldbar", "Shield bar", gSet.shieldBar,
+                        "Blue shield bar next to the health bar (needs player.Shield offsets)"); // 1.71
+                    toggle("overbar", "Overshield bar", gSet.overshieldBar,
+                        "Purple overshield bar next to the shield bar"); // 1.71
                 }
+                widgets::sectionLabel("LINES");
                 toggle("snaplines", "Snaplines", gSet.snaplines, "Line to each visible player");
-                { // 1.61: how long hits keep chaining into the streak
-                    int chainMs = gSet.hitChainMs.load();
-                    if (widgets::sliderIntRow("chainms", "Hit chain window", &chainMs, 300, 2000,
-                            "%d ms", "Gap between hits that still counts as a chain"))
-                        gSet.hitChainMs = chainMs;
-                }
-                {
+                if (advOnly()) {
                     int snapW = gSet.snaplineWidth.load();
                     if (widgets::sliderIntRow("snapw", "Snapline width", &snapW, 1, 4, "%d px",
                             "Line thickness for snaplines"))
                         gSet.snaplineWidth = snapW; // 1.49
-                }
-                {
                     static const char* kSnapStyles[] = { "Bottom", "Corner", "Top" };
                     int snapStyle = gSet.snaplineStyle.load();
                     if (!nf::snaplineStyleValid(snapStyle)) snapStyle = 0;
                     if (widgets::comboRow("snapstyle", "Snapline anchor", &snapStyle, kSnapStyles, 3,
                             "Where the lines start"))
                         gSet.snaplineStyle = snapStyle;
-                }
-                toggle("headdot", "Head dot", gSet.headDot, "Small dot on each visible player's head");
-                toggle("badges", "Badges (BOT / KNOCKED)", gSet.badges, "Small label above the box for bots and knocked players");
-                toggle("healthbar", "Health bar", gSet.healthBar,
-                    "Vertical health bar left of the box (needs player.Health offsets)"); // 1.71
-                toggle("shieldbar", "Shield bar", gSet.shieldBar,
-                    "Blue shield bar next to the health bar (needs player.Shield offsets)"); // 1.71
-                toggle("overbar", "Overshield bar", gSet.overshieldBar,
-                    "Purple overshield bar next to the shield bar"); // 1.71
-                toggle("teamcolors", "Team colors", gSet.teamColors, "Same team cyan, enemies red instead of a per-team palette");
-                toggle("loot", "Loot ESP", gSet.lootEsp, "Names and rarity colors for world loot actors");
-                if (gSet.lootEsp.load()) {
-                    // 1.69: loot rarity and range filters.
-                    static const char* kLootRarity[] = { "All", "Uncommon+", "Rare+", "Epic+", "Legendary+", "Mythic" };
-                    int lootRarity = gSet.lootMinRarity.load();
-                    if (lootRarity < 0 || lootRarity > 5) lootRarity = 0;
-                    if (widgets::comboRow("lootrarity", "Loot min rarity", &lootRarity, kLootRarity, 6,
-                            "Hide loot below this rarity"))
-                        gSet.lootMinRarity = lootRarity;
-                    float lootRange = gSet.lootMaxDistance.load();
-                    if (widgets::sliderRow("lootrange", "Loot distance", &lootRange, 20.f, 500.f, "%.0f m",
-                            "Hide loot farther than this"))
-                        gSet.lootMaxDistance = lootRange;
-                    toggle("lootdist", "Loot distance label", gSet.lootDistance, "Show metres next to each loot item");
-                }
-                toggle("specalert", "Spectator alert", gSet.spectatorAlert, "Flash an eyes chip when someone starts watching"); // 1.34
-                {
+                    widgets::sectionLabel("STYLE");
+                    toggle("hitstreak", "Hit streak", gSet.hitStreak, "Chained trigger fires tint the marker gold and show the count"); // 1.43
+                    { // 1.61: how long hits keep chaining into the streak
+                        int chainMs = gSet.hitChainMs.load();
+                        if (widgets::sliderIntRow("chainms", "Hit chain window", &chainMs, 300, 2000,
+                                "%d ms", "Gap between hits that still counts as a chain"))
+                            gSet.hitChainMs = chainMs;
+                    }
+                    toggle("knocktint", "Knocked tint", gSet.knockedTintOn, "Boxes of knocked players lean orange"); // 1.44
+                    toggle("xhairmenu", "Hide crosshair in menu", gSet.crosshairHideMenu, "Crosshair vanishes while the settings menu is open"); // 1.42
+                    toggle("teamcolors", "Team colors", gSet.teamColors, "Same team cyan, enemies red instead of a per-team palette");
                     int fillPct = gSet.boxFillPct.load();
                     if (widgets::sliderIntRow("boxfill", "Box fill", &fillPct, 0, 100, "%d %%",
                             "Box fill opacity (0 = outline only)"))
@@ -2241,26 +2312,46 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
                             "Bone line palette"))
                         gSet.skeletonColorMode = skelMode; // 1.36
                 }
+                widgets::sectionLabel("EXTRAS");
+                toggle("loot", "Loot ESP", gSet.lootEsp, "Names and rarity colors for world loot actors");
+                if (gSet.lootEsp.load() && advOnly()) {
+                    // 1.69: loot rarity and range filters.
+                    static const char* kLootRarity[] = { "All", "Uncommon+", "Rare+", "Epic+", "Legendary+", "Mythic" };
+                    int lootRarity = gSet.lootMinRarity.load();
+                    if (lootRarity < 0 || lootRarity > 5) lootRarity = 0;
+                    if (widgets::comboRow("lootrarity", "Loot min rarity", &lootRarity, kLootRarity, 6,
+                            "Hide loot below this rarity"))
+                        gSet.lootMinRarity = lootRarity;
+                    float lootRange = gSet.lootMaxDistance.load();
+                    if (widgets::sliderRow("lootrange", "Loot distance", &lootRange, 20.f, 500.f, "%.0f m",
+                            "Hide loot farther than this"))
+                        gSet.lootMaxDistance = lootRange;
+                    toggle("lootdist", "Loot distance label", gSet.lootDistance, "Show metres next to each loot item");
+                }
+                if (advOnly())
+                    toggle("specalert", "Spectator alert", gSet.spectatorAlert, "Flash an eyes chip when someone starts watching"); // 1.34
             }
             {
                 widgets::Card card("filters", "Visibility & filters", "Who is drawn and at what range", 5);
+                widgets::sectionLabel("WHO TO DRAW");
                 toggle("team", "Team filter", gSet.teamCheck, "Hide players on your own team");
-                toggle("dimhidden", "Dim hidden players", gSet.dimHidden,
-                    "Draw players the visibility check marks as hidden at 45% alpha"); // 1.69
                 if (advOnly()) {
+                    toggle("dimhidden", "Dim hidden players", gSet.dimHidden,
+                        "Draw players the visibility check marks as hidden at 45% alpha"); // 1.69
                     toggle("visibleOnly", "Visible only (heuristic)", gSet.visibleOnly,
                         "Skip players whose mesh was not rendered recently (Seconds vs LastRenderTime)");
                     toggle("bots", "Show bots", gSet.showBots);
                     toggle("dbno", "Show knocked", gSet.showDbno);
                 }
+                widgets::sectionLabel("RANGE");
                 float maxDistance = gSet.maxDistance.load();
                 if (widgets::sliderRow("maxdist", "Max distance", &maxDistance, 0.f, 1000.f, "%.0f m", "0 means no limit"))
                     gSet.maxDistance = maxDistance;
-                float minDistance = gSet.minDistance.load();
-                if (widgets::sliderRow("mindist", "Min distance", &minDistance, 0.f, 300.f, "%.0f m",
-                        "Skip players closer than this (0 = no limit)"))
-                    gSet.minDistance = minDistance;
                 if (advOnly()) {
+                    float minDistance = gSet.minDistance.load();
+                    if (widgets::sliderRow("mindist", "Min distance", &minDistance, 0.f, 300.f, "%.0f m",
+                            "Skip players closer than this (0 = no limit)"))
+                        gSet.minDistance = minDistance;
                     static char nameBuf[32]{};
                     // 1.71: keep the box in sync after a profile load or reset.
                     const char* currentFilter = nameFilterPtr();
@@ -2282,6 +2373,7 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
         if (page == 0) {
             // 1.25: crosshair customization with a live mini preview.
             widgets::Card card("crosshair", "Crosshair", "Drawn at the screen centre", 1);
+            widgets::sectionLabel("SHAPE");
             toggle("crosshairon", "Show crosshair", gSet.crosshairOn, "Overlay crosshair on/off");
             static const char* kXhStyles[] = { "Dot", "Cross", "T-shape", "Circle" };
             int xhStyle = gSet.crosshairStyle.load();
@@ -2291,13 +2383,16 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
             int xhColor = gSet.crosshairColor.load();
             if (xhColor < 0 || xhColor > 3) xhColor = 0;
             if (widgets::comboRow("xhcolor", "Color", &xhColor, kXhColors, 4)) gSet.crosshairColor = xhColor;
+            widgets::sectionLabel("SIZE");
             {
                 float sz = gSet.crosshairSize.load();
                 if (widgets::sliderRow("xhsize", "Size", &sz, 2.f, 60.f, "%.0f px")) gSet.crosshairSize = sz;
-                float th = gSet.crosshairThickness.load();
-                if (widgets::sliderRow("xhthick", "Thickness", &th, 1.f, 8.f, "%.1f px")) gSet.crosshairThickness = th;
-                float gp = gSet.crosshairGap.load();
-                if (widgets::sliderRow("xhgap", "Gap", &gp, 0.f, 30.f, "%.0f px")) gSet.crosshairGap = gp;
+                if (advOnly()) {
+                    float th = gSet.crosshairThickness.load();
+                    if (widgets::sliderRow("xhthick", "Thickness", &th, 1.f, 8.f, "%.1f px")) gSet.crosshairThickness = th;
+                    float gp = gSet.crosshairGap.load();
+                    if (widgets::sliderRow("xhgap", "Gap", &gp, 0.f, 30.f, "%.0f px")) gSet.crosshairGap = gp;
+                }
             }
             {
                 const ImVec2 pvPos = ImGui::GetCursorScreenPos();
@@ -2339,6 +2434,7 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
             }
             {
                 widgets::Card card("aimbot", "Aimbot", "Humanized mouse movement with relative SendInput", 1);
+                widgets::sectionLabel("AIM");
                 bool aim = gSet.aimbot.load();
                 if (widgets::toggleRow("aimbot", "Aimbot", &aim, "Master switch for aim assistance")) {
                     gSet.aimbot = aim;
@@ -2348,7 +2444,8 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
                     toggle("aimtoggle", "Aim toggle (latch)", gSet.aimToggle,
                         "Press the aim key once to latch aim on, again to release");
                 }
-                toggle("fovcircle", "FOV circle", gSet.fovCircle, "Aim radius + off-screen FOV arrows");
+                toggle("fovcircle", "FOV circle", gSet.fovCircle,
+                    advOnly() ? "Aim radius + off-screen FOV arrows" : "Aim radius circle around the crosshair");
                 if (advOnly()) toggle("fovarrows", "FOV arrows", gSet.fovArrows,
                     "Arrows on the FOV circle pointing at off-screen players");
                 float fov = gSet.aimFov.load();
@@ -2356,40 +2453,45 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
                 float smooth = gSet.aimSmooth.load();
                 if (widgets::sliderRow("smooth", "Smoothing", &smooth, 1.f, 30.f, "%.1f")) gSet.aimSmooth = smooth;
                 // 1.25: extra smoothing percent with a settle tail on top of smoothing.
-                int smoothPct = gSet.aimSmoothPercent.load();
-                if (widgets::sliderIntRow("smoothpct", "Smoothing curve", &smoothPct, 0, 100, "%d %%",
-                        "Extra eased settle near the target (0 = legacy behaviour)"))
-                    gSet.aimSmoothPercent = smoothPct;
                 static const char* kHitboxes[] = { "Head", "Neck", "Chest" };
                 int hitbox = gSet.aimHitbox.load();
                 if (hitbox < 0 || hitbox > 2) hitbox = 0;
                 if (widgets::comboRow("hitbox", "Hitbox", &hitbox, kHitboxes, 3)) gSet.aimHitbox = hitbox;
-                toggle("zenhud", "Zen HUD", gSet.zenHud, "Crosshair and hit marker only - all HUD chrome hidden"); // 1.40
-                static const char* kFireModes[] = { "Hold", "Tap (one shot)" };
-                int fireMode = gSet.triggerFireMode.load();
-                if (fireMode < 0 || fireMode > 1) fireMode = 0;
-                if (widgets::comboRow("firemode", "Trigger fire mode", &fireMode, kFireModes, 2,
-                        "Tap fires once per crosshair entry"))
-                    gSet.triggerFireMode = fireMode; // 1.39
-                if (fireMode == 1) {
-                    int tapMs = gSet.triggerTapMs.load();
-                    if (widgets::sliderIntRow("tapms", "Tap cadence", &tapMs, 50, 2000, "%d ms",
-                            "Minimum time between shots in tap mode"))
-                        gSet.triggerTapMs = tapMs; // 1.39
-                }
-                static const char* kFovStyles[] = { "Solid", "Dashed" };
-                int fovStyle = gSet.fovCircleStyle.load();
-                if (fovStyle < 0 || fovStyle > 1) fovStyle = 0;
-                if (widgets::comboRow("fovstyle", "FOV circle style", &fovStyle, kFovStyles, 2,
-                        "Ring style"))
-                    gSet.fovCircleStyle = fovStyle; // 1.38
-                static const char* kPriorities[] = { "Crosshair", "Physical", "Visible first" };
-                int prio = gSet.aimPriority.load();
-                if (prio < 0 || prio > 2) prio = 0;
-                if (widgets::comboRow("priority", "Priority", &prio, kPriorities, 3,
-                        "How in-FOV targets are ranked"))
-                    gSet.aimPriority = prio; // 1.31
                 if (advOnly()) {
+                    int smoothPct = gSet.aimSmoothPercent.load();
+                    if (widgets::sliderIntRow("smoothpct", "Smoothing curve", &smoothPct, 0, 100, "%d %%",
+                            "Extra eased settle near the target (0 = legacy behaviour)"))
+                        gSet.aimSmoothPercent = smoothPct;
+                    static const char* kPriorities[] = { "Crosshair", "Physical", "Visible first" };
+                    int prio = gSet.aimPriority.load();
+                    if (prio < 0 || prio > 2) prio = 0;
+                    if (widgets::comboRow("priority", "Priority", &prio, kPriorities, 3,
+                            "How in-FOV targets are ranked"))
+                        gSet.aimPriority = prio; // 1.31
+                    widgets::sectionLabel("TRIGGER");
+                    static const char* kFireModes[] = { "Hold", "Tap (one shot)" };
+                    int fireMode = gSet.triggerFireMode.load();
+                    if (fireMode < 0 || fireMode > 1) fireMode = 0;
+                    if (widgets::comboRow("firemode", "Trigger fire mode", &fireMode, kFireModes, 2,
+                            "Tap fires once per crosshair entry"))
+                        gSet.triggerFireMode = fireMode; // 1.39
+                    if (fireMode == 1) {
+                        int tapMs = gSet.triggerTapMs.load();
+                        if (widgets::sliderIntRow("tapms", "Tap cadence", &tapMs, 50, 2000, "%d ms",
+                                "Minimum time between shots in tap mode"))
+                            gSet.triggerTapMs = tapMs; // 1.39
+                    }
+                    widgets::sectionLabel("VISUAL");
+                    static const char* kFovStyles[] = { "Solid", "Dashed" };
+                    int fovStyle = gSet.fovCircleStyle.load();
+                    if (fovStyle < 0 || fovStyle > 1) fovStyle = 0;
+                    if (widgets::comboRow("fovstyle", "FOV circle style", &fovStyle, kFovStyles, 2,
+                            "Ring style"))
+                        gSet.fovCircleStyle = fovStyle; // 1.38
+                    toggle("zenhud", "Zen HUD", gSet.zenHud, "Crosshair and hit marker only - all HUD chrome hidden"); // 1.40
+                }
+                if (advOnly()) {
+                    widgets::sectionLabel("TARGET");
                     toggle("targethud", "Target HUD", gSet.targetHud, "Locked target name and distance chip in the top-left HUD");
                     toggle("prediction", "Prediction", gSet.aimPrediction, "Lead targets that are moving");
                     float sticky = gSet.aimSticky.load();
@@ -2400,6 +2502,7 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
             }
             if (advOnly()) {
                 widgets::Card card("humanize", "Humanization", "Natural aim curve, jitter and reaction delay", 3);
+                widgets::sectionLabel("AIM FEEL");
                 toggle("humanize", "Humanize aim", gSet.humanize, "Eased mouse curve + jitter + reaction delay");
                 float jitter = gSet.humanizeJitter.load();
                 if (widgets::sliderRow("jitter", "Jitter px", &jitter, 0.f, 3.f, "%.2f px",
@@ -2415,31 +2518,40 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
                         "Delay before aim starts on a new target"))
                     gSet.aimReactionMs = reaction;
             }
-            if (advOnly()) {
+            {
                 widgets::Card card("trigger", "Triggerbot", "Fires while a target is inside the trigger radius", 8);
+                widgets::sectionLabel("BEHAVIOR");
                 toggle("triggerbot", "Triggerbot", gSet.triggerbot, "Hold the trigger key while a target is in range");
-                toggle("trigAim", "Trigger only while aiming", gSet.triggerRequireAim,
-                    "Fire only while aim is active (key held or latched)");
-                toggle("trigHuman", "Humanize trigger", gSet.triggerHumanize,
-                    "Randomized click delay and hold time");
+                if (advOnly()) {
+                    toggle("trigAim", "Trigger only while aiming", gSet.triggerRequireAim,
+                        "Fire only while aim is active (key held or latched)");
+                    toggle("trigHuman", "Humanize trigger", gSet.triggerHumanize,
+                        "Randomized click delay and hold time");
+                    widgets::sectionLabel("TIMING");
+                } else {
+                    widgets::sectionLabel("RANGE");
+                }
                 float radius = gSet.triggerRadius.load();
                 if (widgets::sliderRow("tradius", "Trigger radius", &radius, 1.f, 40.f, "%.1f px"))
                     gSet.triggerRadius = radius;
-                int delay = gSet.triggerDelay.load();
-                if (widgets::sliderIntRow("tdelay", "Trigger delay", &delay, 0, 1000, "%d ms"))
-                    gSet.triggerDelay = delay;
-                int hold = gSet.triggerHoldMs.load();
-                if (widgets::sliderIntRow("thold", "Hold ms", &hold, 15, 300, "%d ms"))
-                    gSet.triggerHoldMs = hold;
-                const std::string kAimName = keyName(gSet.aimKey.load());
-                const std::string kTrigName = keyName(gSet.triggerKey.load());
-                noteLine(("Aim key: " + kAimName + "  \u00b7  Trigger key: " + kTrigName + "  \u00b7  bind them in Config").c_str());
+                if (advOnly()) {
+                    int delay = gSet.triggerDelay.load();
+                    if (widgets::sliderIntRow("tdelay", "Trigger delay", &delay, 0, 1000, "%d ms"))
+                        gSet.triggerDelay = delay;
+                    int hold = gSet.triggerHoldMs.load();
+                    if (widgets::sliderIntRow("thold", "Hold ms", &hold, 15, 300, "%d ms"))
+                        gSet.triggerHoldMs = hold;
+                    const std::string kAimName = keyName(gSet.aimKey.load());
+                    const std::string kTrigName = keyName(gSet.triggerKey.load());
+                    noteLine(("Aim key: " + kAimName + "  \u00b7  Trigger key: " + kTrigName + "  \u00b7  bind them in Config").c_str());
+                }
             }
         }
 
         if (page == 2) {
             {
                 widgets::Card card("radar", "Radar", "Top-down blips; camera-up or north-up", 2);
+                widgets::sectionLabel("DISPLAY");
                 toggle("radar", "Radar", gSet.radar, "Show the radar in the bottom-left corner");
                 toggle("radarcompass", "Compass ring", gSet.radarCompass,
                     "N / E / S / W around the radar; N is world +X"); // 1.69
@@ -2452,14 +2564,19 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
                     toggle("radarpulse", "Nearest enemy pulse", gSet.radarPulse,
                         "Pulsing ring around the nearest enemy blip (visual only)");
                 }
-                toggle("radthreat", "Threat ring", gSet.radarThreatOn, "Radar border reddens as the nearest enemy closes"); // 1.46
-                toggle("radartrails", "Radar trails", gSet.radarTrails, "Fading motion trail behind each radar blip"); // 1.35
+                if (advOnly()) {
+                    widgets::sectionLabel("STYLE");
+                    toggle("radthreat", "Threat ring", gSet.radarThreatOn, "Radar border reddens as the nearest enemy closes"); // 1.46
+                    toggle("radartrails", "Radar trails", gSet.radarTrails, "Fading motion trail behind each radar blip"); // 1.35
+                }
+                widgets::sectionLabel("SIZE & RANGE");
                 float size = gSet.radarSize.load();
                 if (widgets::sliderRow("rsize", "Size", &size, 80.f, 360.f, "%.0f px")) gSet.radarSize = size;
                 float range = gSet.radarRange.load();
                 if (widgets::sliderRow("rrange", "Range", &range, nf::kRadarRangeMin, nf::kRadarRangeMax, "%.0f m"))
                     gSet.radarRange = range;
-                noteLine("Blips beyond range sit on the rim (circular clamp). Smart radar dims off-camera blips.");
+                noteLine(advOnly() ? "Blips beyond range sit on the rim (circular clamp). Smart radar dims off-camera blips."
+                                   : "Blips beyond range sit on the rim (circular clamp).");
             }
             {
                 widgets::Card card("radarpreview", "Preview", "Live radar look with the current settings", 2);
@@ -2470,7 +2587,8 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
                 const ImVec2 pvMax(pvPos.x + pvW, pvPos.y + pvH);
                 pdraw->AddRectFilledMultiColor(pvPos, pvMax, IM_COL32(24, 28, 38, 235), IM_COL32(20, 24, 34, 235),
                     IM_COL32(10, 12, 17, 240), IM_COL32(10, 12, 17, 240));
-                pdraw->AddRect(pvPos, pvMax, theme::col(theme::strokeColor), 10.f, 0, 1.f);
+                pdraw->AddRect(pvPos, pvMax, theme::col(theme::strokeColor), 12.f, 0, 1.f);
+                widgets::drawChip(pdraw, ImVec2(pvPos.x + 12.f, pvPos.y + 10.f), "LIVE", theme::accentBright(), true, 22.f);
                 const float radius = 88.f;
                 const ImVec2 center(pvPos.x + pvW * 0.5f, pvPos.y + pvH * 0.5f + 2.f);
                 const float range = gSet.radarRange.load() <= 0.f ? 100.f : gSet.radarRange.load();
@@ -2480,7 +2598,7 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
                 std::snprintf(info, sizeof(info), "%.0f px \u00b7 %.0f m", static_cast<double>(gSet.radarSize.load()),
                     static_cast<double>(range));
                 const ImVec2 iw = widgets::textSize(theme::tinyFont, 12.f, info);
-                widgets::text(pdraw, theme::tinyFont, 12.f, ImVec2(pvMax.x - iw.x - 12.f, pvPos.y + 8.f),
+                widgets::text(pdraw, theme::tinyFont, 12.f, ImVec2(pvMax.x - iw.x - 12.f, pvPos.y + 14.f),
                     theme::mutedText, info);
                 ImGui::SetCursorScreenPos(ImVec2(pvPos.x, pvPos.y + pvH + 6.f));
                 ImGui::Dummy(ImVec2(std::max(1.f, pvW), 2.f));
@@ -2490,13 +2608,16 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
         if (page == 3) {
             if (advView) {
                 widgets::Card card("keys", "Key binds", "Click a pill, then press the new key (Esc cancels)", 9);
+                widgets::sectionLabel("MENU & PANIC");
                 keybindRow("menu", "Menu key", 0, gSet.menuKey);
+                keybindRow("panic", "Panic key", 3, gSet.panicKey);
+                keybindRow("panicdis", "Panic disable key", 6, gSet.panicDisableKey); // 1.24
+                widgets::sectionLabel("COMBAT");
                 keybindRow("aim", "Aim key", 1, gSet.aimKey);
                 keybindRow("trigger", "Trigger key", 2, gSet.triggerKey);
-                keybindRow("panic", "Panic key", 3, gSet.panicKey);
-                keybindRow("espkey", "ESP toggle key", 4, gSet.espToggleKey);
                 keybindRow("aimkey", "Aimbot toggle key", 5, gSet.aimBotToggleKey);
-                keybindRow("panicdis", "Panic disable key", 6, gSet.panicDisableKey); // 1.24
+                widgets::sectionLabel("TOGGLES");
+                keybindRow("espkey", "ESP toggle key", 4, gSet.espToggleKey);
                 keybindRow("xhcycle", "Crosshair cycle key", 7, gSet.crosshairCycleKey); // 1.26
                 keybindRow("presetcycle", "Preset cycle key", 8, gSet.presetCycleKey); // 1.30
                 keybindRow("radarcycle", "Radar zoom cycle key", 9, gSet.radarCycleKey); // 1.33
@@ -2542,17 +2663,20 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
                     }
                 }
                 const long long now = static_cast<long long>(std::time(nullptr));
+                chipRow({ { app::offsetsStatusShort(), offsetStatusColor() }, { cachedBuild, theme::mutedText } });
                 noteLine(app::offsetsAgeText(mtime, now, cachedBuild).c_str(), theme::textColor);
                 noteLine(app::offsetsStatusText().c_str(), offsetStatusColor());
+                widgets::sectionLabel("UPDATES");
                 toggle("autoupd", "Auto-update offsets", gSet.autoUpdateOffsets,
                     "Check the public dump at launch and after a patch; pull it only when the build changed");
                 toggle("autoupdapp", "Auto-update nightfall", gSet.autoUpdate,
                     "Check GitHub at launch and every 10 min, download, verify and restart on a new release");
-                if (widgets::actionButton("Update offsets now", false, 190.f, 32.f))
+                if (widgets::actionButton("Update offsets now", false, 190.f, 32.f, 8))
                     setStatus(app::updateOffsets(configPath) ? "offsets updated - restart to apply" : "offset update failed");
             }
             if (!advView) {
                 widgets::Card card("settings", "Settings", "Stored in offsets.json next to the exe", 11);
+                widgets::sectionLabel("APPEARANCE");
                 {
                     int themeIdx = gSet.themeId.load();
                     if (themeIdx < 0 || themeIdx > 4) themeIdx = 0;
@@ -2564,13 +2688,9 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
                     }
                 }
                 toggle("reducemotion", "Reduce motion", gSet.reduceMotion, "Snap animations and keep the radar sweep still");
-                toggle("rgbaccent", "RGB accent cycle", gSet.rgbAccent, "Cycle the accent hue through the menu in real time");
+                widgets::sectionLabel("BEHAVIOR");
                 toggle("autoplay", "Full auto", gSet.autoPlay,
                     "Attach alone (also after the game restarts) and keep aimbot, triggerbot and ESP on");
-                toggle("zerodecrypt", "Zero-decrypt names", gSet.zeroDecrypt,
-                    "Draw a neutral 'player #N' label when a name is unresolved (no decrypt in render)");
-                toggle("nullfallback", "Null bullet fallback", gSet.nullAimFallback,
-                    "When aim target is lost, keep a soft fallback target (last locked) instead of dropping aim");
                 // 1.25: sound alerts + HUD strip toggles (Simple view).
                 {
                     toggle("sndalerts", "Sound alerts", gSet.soundAlerts, "Short beep when the trigger fires");
@@ -2578,54 +2698,23 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
                     if (gSet.soundAlerts.load() && widgets::sliderIntRow("sndvol", "Beep volume", &vol, 0, 100, "%d %%"))
                         gSet.soundVolume = vol;
                     toggle("hudstrip", "HUD stats strip", gSet.hudStrip, "Small top-centre strip: profile, players, nearest, fps");
-                    toggle("fpsgraph", "FPS sparkline", gSet.fpsGraph, "Tiny frame-rate graph at the top-left");
                     toggle("hitmarker", "Hit marker", gSet.hitMarker, "Small X at the crosshair when the trigger fires");
-                    toggle("fovpulse", "FOV pulse", gSet.fovPulse, "The FOV circle breathes while a target is locked");
-                    toggle("streamproof", "Stream-proof overlay", gSet.streamProof, "Hide the overlay from screenshots and captures");
                     toggle("autosave", "Auto-save settings", gSet.autoSave, "Write the config every 30 s when something changed");
-                    toggle("sessionclock", "Session clock", gSet.sessionClock, "Show how long the overlay has been open in the footer");
-                    toggle("autounbind", "Smart rebind", gSet.autoUnbind, "Rebinding a key frees it from the other slot instead of warning");
                 }
-                // 1.24: overlay performance sliders (Simple view).
-                {
-                    int fps = gSet.fpsCap.load();
-                    if (widgets::sliderIntRow("fpscap", "FPS cap", &fps, 30, 240, "%d fps",
-                            "Overlay frame cap - lower saves GPU/CPU"))
-                        gSet.fpsCap = fps;
-                    int rscale = gSet.renderScale.load();
-                    if (widgets::sliderIntRow("rscale", "Render scale", &rscale, 50, 150, "%d %%",
-                            "Overlay render resolution (50-150%)"))
-                        gSet.renderScale = rscale;
-                }
-                if (widgets::actionButton("Save settings", true, 150.f, 32.f))
+                widgets::sectionLabel("ACTIONS");
+                if (widgets::actionButton("Save settings", true, 150.f, 32.f, 6))
                     setStatus(app::saveSettings(configPath) ? "settings saved" : "save failed");
                 ImGui::SameLine();
                 if (widgets::actionButton("Reset to defaults", false, 170.f, 32.f)) {
                     app::resetSettingsDefaults();
                     setStatus(app::saveSettings(configPath) ? "defaults restored" : "reset saved failed");
                 }
-                {
-                    nf::KeyBindPreset p0{}, p1{};
-                    if (nf::keyBindPreset(0, p0) && nf::keyBindPreset(1, p1)) {
-                        const float bw = (widgets::rowWidth() - 12.f) * 0.5f;
-                        if (widgets::actionButton("Insert keys preset", false, bw, 30.f)) {
-                            gSet.menuKey = p0.menuKey; gSet.aimKey = p0.aimKey; gSet.triggerKey = p0.triggerKey;
-                            gSet.panicKey = p0.panicKey; gSet.espToggleKey = p0.espToggleKey; gSet.aimBotToggleKey = p0.aimBotToggleKey;
-                            setStatus("key binds: Insert preset");
-                        }
-                        ImGui::SameLine();
-                        if (widgets::actionButton("F-keys preset", false, bw, 30.f)) {
-                            gSet.menuKey = p1.menuKey; gSet.aimKey = p1.aimKey; gSet.triggerKey = p1.triggerKey;
-                            gSet.panicKey = p1.panicKey; gSet.espToggleKey = p1.espToggleKey; gSet.aimBotToggleKey = p1.aimBotToggleKey;
-                            setStatus("key binds: F-keys preset");
-                        }
-                    }
-                }
-                noteLine("Switch to Advanced (top bar) to edit key binds, offsets and runtime info.");
+                noteLine("Switch to Advanced (top bar) for key binds, offsets, profiles and runtime info.");
                 noteLine(configPath.c_str());
             }
             if (advView) {
                 widgets::Card card("settings", "Settings", "Stored in offsets.json next to the exe");
+                widgets::sectionLabel("APPEARANCE");
                 {
                     int themeIdx = gSet.themeId.load();
                     if (themeIdx < 0 || themeIdx > 4) themeIdx = 0;
@@ -2637,6 +2726,17 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
                     }
                 }
                 toggle("reducemotionA", "Reduce motion", gSet.reduceMotion, "Snap animations and keep the radar sweep still");
+                toggle("rgbaccent", "RGB accent cycle", gSet.rgbAccent, "Cycle the accent hue through the menu in real time");
+                {
+                    static const char* kScales[] = { "80%", "90%", "100%", "110%", "120%", "130%", "140%" };
+                    static const int kScaleVals[] = { 80, 90, 100, 110, 120, 130, 140 };
+                    int si = 2;
+                    for (int k = 0; k < 7; ++k) if (kScaleVals[k] == app::gMenuScale.load()) si = k;
+                    if (widgets::comboRow("menuscale", "Menu scale", &si, kScales, 7,
+                            "Resize the menu window (80-140%)"))
+                        app::gMenuScale = kScaleVals[si];
+                }
+                widgets::sectionLabel("SOUND & HUD");
                 // 1.25: sound alerts + HUD strip toggles (Advanced view).
                 toggle("sndalertsA", "Sound alerts", gSet.soundAlerts, "Short beep when the trigger fires");
                 {
@@ -2649,16 +2749,17 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
                 toggle("hitmarkerA", "Hit marker", gSet.hitMarker, "Small X at the crosshair when the trigger fires");
                 toggle("fovpulseA", "FOV pulse", gSet.fovPulse, "The FOV circle breathes while a target is locked");
                 toggle("streamproofA", "Stream-proof overlay", gSet.streamProof, "Hide the overlay from screenshots and captures");
-                toggle("autosaveA", "Auto-save settings", gSet.autoSave, "Write the config every 30 s when something changed");
                 toggle("sessionclockA", "Session clock", gSet.sessionClock, "Show how long the overlay has been open in the footer");
-                toggle("autounbindA", "Smart rebind", gSet.autoUnbind, "Rebinding a key frees it from the other slot instead of warning");
-                toggle("rgbaccent", "RGB accent cycle", gSet.rgbAccent, "Cycle the accent hue through the menu in real time");
+                widgets::sectionLabel("BEHAVIOR");
                 toggle("autoplay", "Full auto", gSet.autoPlay,
                     "Attach alone (also after the game restarts) and keep aimbot, triggerbot and ESP on");
                 toggle("zerodecrypt", "Zero-decrypt names", gSet.zeroDecrypt,
                     "Draw a neutral 'player #N' label when a name is unresolved (no decrypt in render)");
                 toggle("nullfallback", "Null bullet fallback", gSet.nullAimFallback,
                     "When aim target is lost, keep a soft fallback target (last locked) instead of dropping aim");
+                toggle("autosaveA", "Auto-save settings", gSet.autoSave, "Write the config every 30 s when something changed");
+                toggle("autounbindA", "Smart rebind", gSet.autoUnbind, "Rebinding a key frees it from the other slot instead of warning");
+                widgets::sectionLabel("PERFORMANCE");
                 // 1.24: overlay performance sliders (Advanced view).
                 {
                     int fps = gSet.fpsCap.load();
@@ -2670,44 +2771,40 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
                             "Overlay render resolution (50-150%)"))
                         gSet.renderScale = rscale;
                 }
-                if (widgets::actionButton("Save settings", true, 150.f, 32.f))
+                widgets::sectionLabel("ACTIONS");
+                if (widgets::actionButton("Save settings", true, 150.f, 32.f, 6))
                     setStatus(app::saveSettings(configPath) ? "settings saved" : "save failed");
                 ImGui::SameLine();
                 if (widgets::actionButton("Reset to defaults", false, 170.f, 32.f)) {
                     app::resetSettingsDefaults();
                     setStatus(app::saveSettings(configPath) ? "defaults restored" : "reset saved failed");
                 }
-                {
-                    static const char* kScales[] = { "80%", "90%", "100%", "110%", "120%", "130%", "140%" };
-                    static const int kScaleVals[] = { 80, 90, 100, 110, 120, 130, 140 };
-                    int si = 2;
-                    for (int k = 0; k < 7; ++k) if (kScaleVals[k] == app::gMenuScale.load()) si = k;
-                    if (widgets::comboRow("menuscale", "Menu scale", &si, kScales, 7)) app::gMenuScale = kScaleVals[si];
-                }
                 noteLine(configPath.c_str());
             }
-            // 1.24: profile share, both views: clipboard copy/paste of a
+            // 1.24: profile share in Advanced view: clipboard copy/paste of a
             // "NF1:" + base64(gzip) blob and a JSON file next to the exe.
-            {
+            if (advView) {
                 widgets::Card card("profile", "Profile share", "Move or share the whole setup (keys, ESP, aim, everything)", 8);
                 const std::string profFile = exeDir() + "nightfall-profile.txt";
                 const float bw = (widgets::rowWidth() - 12.f) * 0.5f;
-                if (widgets::actionButton("Copy profile", false, bw, 30.f)) {
+                widgets::sectionLabel("CLIPBOARD");
+                if (widgets::actionButton("Copy profile", false, bw, 30.f, 12)) {
                     const std::string blob = exportProfileBlob();
                     setStatus(copyTextToClipboard(blob) ? "profile copied - paste anywhere" : "clipboard open failed");
                 }
                 ImGui::SameLine();
-                if (widgets::actionButton("Paste profile", false, bw, 30.f)) {
+                if (widgets::actionButton("Paste profile", false, bw, 30.f, 13)) {
                     const std::string clip = clipboardText();
                     std::string err;
                     if (clip.empty()) setStatus("clipboard has no profile");
                     else if (!importProfileBlobText(clip, err)) setStatus(err);
                     else setStatus(saveSettings(configPath) ? "profile imported from clipboard" : "import save failed");
                 }
-                if (widgets::actionButton("Save to file", false, bw, 30.f))
+                widgets::sectionLabel("FILE");
+                if (widgets::actionButton("Save to file", false, bw, 30.f, 14))
                     setStatus(exportProfileFile(profFile) ? "profile saved to nightfall-profile.txt" : "profile save failed");
                 ImGui::SameLine();
-                if (widgets::actionButton("Load from file", false, bw, 30.f)) {
+                if (widgets::actionButton("Load from file", false, bw, 30.f, 15)) {
                     std::string err;
                     if (importProfileFile(profFile, err))
                         setStatus(saveSettings(configPath) ? "profile loaded from file" : "import save failed");
@@ -2716,13 +2813,14 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
                 }
                 noteLine("Copy goes to the clipboard as compressed text; the file lands next to nightfall.exe.");
                 // 1.64: three quick slots — one click save/load next to the exe.
+                widgets::sectionLabel("QUICK SLOTS");
                 {
                     const float sw = (widgets::rowWidth() - 24.f) / 3.f;
                     for (int slot = 1; slot <= 3; ++slot) {
                         const std::string slotPath = profileSlotPath(profFile, slot);
                         const std::string label = std::string("Save S") + std::to_string(slot);
                         if (slot > 1) ImGui::SameLine(); // 1.66: three buttons per row
-                        if (widgets::actionButton(label.c_str(), false, sw, 28.f))
+                        if (widgets::actionButton(label.c_str(), false, sw, 28.f, 14))
                             setStatus(exportProfileFile(slotPath)
                                           ? ("profile saved to slot " + std::to_string(slot)).c_str()
                                           : "slot save failed");
@@ -2731,7 +2829,7 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
                         const std::string slotPath = profileSlotPath(profFile, slot);
                         const std::string label = std::string("Load S") + std::to_string(slot);
                         if (slot > 1) ImGui::SameLine(); // 1.66: first Load starts its own row
-                        if (widgets::actionButton(label.c_str(), false, sw, 28.f)) {
+                        if (widgets::actionButton(label.c_str(), false, sw, 28.f, 15)) {
                             std::string err;
                             if (importProfileFile(slotPath, err)) {
                                 setStatus(saveSettings(configPath)
@@ -2749,7 +2847,9 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
 
         if (page == 4 && !advView) {
             const std::string aboutSub = std::string("nightfall ") + app::versionString() + " - read-only external overlay";
+            const app::UpdateCheckView upNow = app::updateCheckView();
             widgets::Card card("about", "About", aboutSub.c_str(), 4);
+            widgets::sectionLabel("STATUS");
             {
                 char fpsBuf[24]{};
                 std::snprintf(fpsBuf, sizeof(fpsBuf), "%.0f fps", static_cast<double>(ImGui::GetIO().Framerate));
@@ -2757,40 +2857,49 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
                 chipRow({ { app::offsetsStatusShort(), offsetStatusColor() }, { "read-only", theme::info },
                     { fpsBuf, theme::accentBright() }, { "session " + nf::sessionClockText(elapsed), theme::mutedText } });
             }
+            widgets::sectionLabel("DETAILS");
             infoRow("Version", app::versionString());
             infoRow("Offsets", app::offsetsStatusText());
             infoRow("View", "Simple (toggle Advanced in the top bar)");
+            widgets::sectionLabel("ACTIONS");
             {
                 const float bw = (widgets::rowWidth() - 24.f) / 3.f;
-                if (widgets::actionButton("Quit nightfall", false, bw, 32.f)) quit = true;
+                if (widgets::actionButton("Quit nightfall", false, bw, 32.f, 16, true)) quit = true;
                 ImGui::SameLine();
-                if (widgets::actionButton("Replay setup", false, bw, 32.f)) {
+                if (widgets::actionButton("Replay setup", false, bw, 32.f, 17)) {
                     gSet.onboardingDone = false;
                     setStatus("setup wizard reopened");
                 }
                 ImGui::SameLine();
-                if (widgets::actionButton("Check for updates", false, bw, 32.f))
+                if (widgets::actionButton("Check for updates", false, bw, 32.f, 18, false, !upNow.checked))
                     setStatus(app::forceUpdateCheck() ? "checking for updates..." : "update check already running");
             }
             const app::UpdateCheckView up = app::updateCheckView();
             if (!up.checked) {
-                noteLine("Checking for updates...");
+                widgets::statusBanner("Checking for updates", "Looking at the latest GitHub release.",
+                    theme::info, 18, true, widgets::rowWidth());
             } else if (up.restarting) {
-                noteLine("Update installed, restarting...", theme::accentBright());
+                widgets::statusBanner("Update installed", ("Restarting to use " + up.latest).c_str(),
+                    theme::accentBright(), 18, true, widgets::rowWidth());
                 if (!up.message.empty()) noteLine(up.message.c_str());
             } else if (up.available) {
                 const std::string title = "nightfall " + up.latest + " is available";
-                noteLine(title.c_str(), theme::accentBright());
-                if (!up.changelog.empty()) noteLine(up.changelog.c_str());
-                if (widgets::actionButton("Update now", true, 150.f, 32.f)) {
+                widgets::statusBanner(title.c_str(),
+                    up.changelog.empty() ? "A new release is ready to install." : up.changelog.c_str(),
+                    theme::accentBright(), 18, false, widgets::rowWidth());
+                if (widgets::actionButton("Update now", true, 150.f, 32.f, 18)) {
                     const std::string msg = app::applyAvailableUpdate();
                     setStatus(msg);
                     if (app::updateRestartRequested()) app::gStop = true;
                 }
             } else if (!up.error.empty()) {
-                noteLine(("Update check failed: " + up.error).c_str());
-            } else if (!up.message.empty()) {
-                noteLine(up.message.c_str());
+                widgets::statusBanner("Update check failed", up.error.c_str(), theme::danger, 4, false, widgets::rowWidth());
+                if (widgets::actionButton("Try again", false, 130.f, 32.f, 17))
+                    setStatus(app::forceUpdateCheck() ? "checking for updates..." : "update check already running");
+            } else {
+                const std::string detail = "nightfall " + up.current + " is the latest version.";
+                widgets::statusBanner("Up to date", detail.c_str(), theme::success, 6, false, widgets::rowWidth());
+                if (!up.message.empty()) noteLine(up.message.c_str());
             }
         }
         if (page == 4 && advView) {
@@ -2812,10 +2921,12 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
             std::snprintf(fps, sizeof(fps), "%.0f fps", ImGui::GetIO().Framerate);
             {
                 widgets::Card card("runtime", "Runtime", "Live snapshot from the read-only worker", 8);
+                widgets::sectionLabel("POINTERS");
                 infoRow("World", worldHex);
                 infoRow("Local pawn", pawnHex);
                 infoRow("Controller", ctrlHex);
                 infoRow("Game state", stateHex);
+                widgets::sectionLabel("STATE");
                 infoRow("Players", players);
                 infoRow("Camera", cameraOk ? "ok" : "none");
                 {
@@ -2830,20 +2941,23 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
             }
             {
                 const std::string aboutSub = std::string("nightfall ") + app::versionString() + " - read-only external overlay";
+                const app::UpdateCheckView upNow = app::updateCheckView();
                 widgets::Card card("about", "About", aboutSub.c_str(), 4);
+                widgets::sectionLabel("DETAILS");
                 infoRow("Version", app::versionString());
                 infoRow("Offsets", app::offsetsStatusText());
                 infoRow("Config", configPath);
+                widgets::sectionLabel("ACTIONS");
                 {
                     const float bw = (widgets::rowWidth() - 24.f) / 3.f;
-                    if (widgets::actionButton("Quit nightfall", false, bw, 32.f)) quit = true;
+                    if (widgets::actionButton("Quit nightfall", false, bw, 32.f, 16, true)) quit = true;
                     ImGui::SameLine();
-                    if (widgets::actionButton("Replay setup", false, bw, 32.f)) {
+                    if (widgets::actionButton("Replay setup", false, bw, 32.f, 17)) {
                         gSet.onboardingDone = false;
                         setStatus("setup wizard reopened");
                     }
                     ImGui::SameLine();
-                    if (widgets::actionButton("Check for updates", false, bw, 32.f))
+                    if (widgets::actionButton("Check for updates", false, bw, 32.f, 18, false, !upNow.checked))
                         setStatus(app::forceUpdateCheck() ? "checking for updates..." : "update check already running");
                 }
             }
@@ -2851,24 +2965,30 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
                 const app::UpdateCheckView up = app::updateCheckView();
                 widgets::Card updates("updates", "Updates", "GitHub release feed (check at launch, every 10 min and on focus)", 6);
                 if (!up.checked) {
-                    infoRow("Status", "checking...");
+                    widgets::statusBanner("Checking for updates", "Looking at the latest GitHub release.",
+                        theme::info, 18, true, widgets::rowWidth());
                 } else if (up.restarting) {
-                    infoRow("Status", "restarting to use " + up.latest);
+                    widgets::statusBanner("Update installed", ("Restarting to use " + up.latest).c_str(),
+                        theme::accentBright(), 18, true, widgets::rowWidth());
                     if (!up.message.empty()) noteLine(up.message.c_str());
                 } else if (up.available) {
-                    infoRow("Status", "nightfall " + up.latest + " available");
+                    const std::string title = "nightfall " + up.latest + " is available";
+                    widgets::statusBanner(title.c_str(),
+                        up.changelog.empty() ? "A new release is ready to install." : up.changelog.c_str(),
+                        theme::accentBright(), 18, false, widgets::rowWidth());
                     infoRow("Current", up.current);
-                    if (!up.changelog.empty()) noteLine(up.changelog.c_str());
-                    if (widgets::actionButton("Update now", true, 150.f, 32.f)) {
+                    if (widgets::actionButton("Update now", true, 150.f, 32.f, 18)) {
                         const std::string msg = app::applyAvailableUpdate();
                         setStatus(msg);
                         if (app::updateRestartRequested()) app::gStop = true;
                     }
                 } else if (!up.error.empty()) {
-                    infoRow("Status", "check failed");
-                    noteLine(up.error.c_str());
+                    widgets::statusBanner("Update check failed", up.error.c_str(), theme::danger, 4, false, widgets::rowWidth());
+                    if (widgets::actionButton("Try again", false, 130.f, 32.f, 17))
+                        setStatus(app::forceUpdateCheck() ? "checking for updates..." : "update check already running");
                 } else {
-                    infoRow("Status", "up to date (" + up.current + ")");
+                    const std::string detail = "nightfall " + up.current + " is the latest version.";
+                    widgets::statusBanner("Up to date", detail.c_str(), theme::success, 6, false, widgets::rowWidth());
                     if (!up.message.empty()) noteLine(up.message.c_str());
                 }
             }
@@ -2879,14 +2999,29 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
             if (widgets::filterActive() && hits == 0) {
                 const ImVec2 hintPos = ImGui::GetCursorScreenPos();
                 const float w = widgets::rowWidth();
-                const std::string msg = std::string("no matches for \"") + filterBuf + "\"";
-                const float tw = widgets::textSize(theme::regularFont, 17.f, msg.c_str()).x;
+                const float h = 136.f;
                 ImDrawList* hdraw = ImGui::GetWindowDrawList();
-                hdraw->AddRectFilled(hintPos, ImVec2(hintPos.x + w, hintPos.y + 74.f),
-                    theme::col(theme::cardBackground), 12.f);
-                widgets::drawIcon(hdraw, ImVec2(hintPos.x + w * 0.5f, hintPos.y + 26.f), 4, theme::mutedText, 1.1f);
+                hdraw->AddRectFilled(hintPos, ImVec2(hintPos.x + w, hintPos.y + h),
+                    theme::col(theme::cardBackground), 14.f);
+                hdraw->AddRect(hintPos, ImVec2(hintPos.x + w, hintPos.y + h),
+                    theme::col(theme::strokeColor), 14.f, 0, 1.f);
+                const ImVec2 c(hintPos.x + w * 0.5f, hintPos.y + 34.f);
+                hdraw->AddCircleFilled(c, 18.f, theme::col(theme::accentDim()), 24);
+                widgets::drawIcon(hdraw, c, 5, theme::accentBright(), 0.9f);
+                const std::string title = "No matches";
+                const std::string sub = std::string("Nothing matches \"") + filterBuf + "\".";
+                const float tw = widgets::textSize(theme::regularFont, 17.f, title.c_str()).x;
+                const float sw = widgets::textSize(theme::smallFont, 14.f, sub.c_str()).x;
                 widgets::text(hdraw, theme::regularFont, 17.f,
-                    ImVec2(hintPos.x + (w - tw) * 0.5f, hintPos.y + 44.f), theme::mutedText, msg.c_str());
+                    ImVec2(hintPos.x + (w - tw) * 0.5f, hintPos.y + 60.f), theme::textColor, title.c_str());
+                widgets::text(hdraw, theme::smallFont, 14.f,
+                    ImVec2(hintPos.x + (w - sw) * 0.5f, hintPos.y + 82.f), theme::mutedText, sub.c_str());
+                ImGui::SetCursorScreenPos(ImVec2(hintPos.x + (w - 140.f) * 0.5f, hintPos.y + 102.f));
+                if (widgets::actionButton("Clear search", false, 140.f, 28.f, 10)) {
+                    filterBuf[0] = '\0';
+                    widgets::setFilter("");
+                }
+                ImGui::SetCursorScreenPos(ImVec2(hintPos.x, hintPos.y + h + 8.f));
                 ImGui::Dummy(ImVec2(1.f, 0.f));
             }
         }
@@ -2929,7 +3064,7 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
     // ---- footer ----
     const float footerY = winPos.y + winSize.y - footerH;
     draw->AddRectFilled(ImVec2(winPos.x, footerY), ImVec2(winPos.x + winSize.x, winPos.y + winSize.y),
-        theme::col(theme::headerBackground), 15.f, ImDrawFlags_RoundCornersBottom);
+        theme::col(theme::headerBackground), 17.f, ImDrawFlags_RoundCornersBottom);
     draw->AddLine(ImVec2(winPos.x, footerY), ImVec2(winPos.x + winSize.x, footerY), theme::col(theme::strokeColor));
     const float footerTextY = footerY + (footerH - 14.f * 1.35f) * 0.5f - 1.f;
     // 1.20: status bar. Left = active page + active preset name. Right = the
@@ -2948,13 +3083,18 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
         const float statusW = widgets::textSize(theme::smallFont, 14.f, status.c_str()).x;
         const float rightLimit = winPos.x + winSize.x - 16.f;
         const float leftLimit = winPos.x + 30.f + leftTextW + 16.f;
-        // Right-anchored next to the right edge; clipped (not wrapped) if the status
-        // line is too long for the remaining footer space so it never overlaps.
-        const float statusX = std::max(leftLimit, rightLimit - statusW - 12.f);
+        // 1.72: toast pill behind the status text so it reads over the footer.
+        const float pillW = statusW + 30.f;
+        const float pillX = std::max(leftLimit, rightLimit - pillW);
+        const float toastY = footerY + (footerH - 24.f) * 0.5f;
         draw->PushClipRect(ImVec2(leftLimit, footerY), ImVec2(rightLimit, footerY + footerH), true);
-        draw->AddCircleFilled(ImVec2(statusX - 9.f, footerY + footerH * 0.5f), 3.f,
+        draw->AddRectFilled(ImVec2(pillX, toastY), ImVec2(pillX + pillW, toastY + 24.f),
+            theme::col(theme::controlBackground, 0.9f * statusAlpha), 12.f);
+        draw->AddRect(ImVec2(pillX, toastY), ImVec2(pillX + pillW, toastY + 24.f),
+            theme::col(statusColor, 0.28f * statusAlpha), 12.f, 0, 1.f);
+        draw->AddCircleFilled(ImVec2(pillX + 12.f, footerY + footerH * 0.5f), 3.f,
             theme::col(ImVec4(statusColor.x, statusColor.y, statusColor.z, statusAlpha)), 10);
-        widgets::text(draw, theme::smallFont, 14.f, ImVec2(statusX, footerTextY),
+        widgets::text(draw, theme::smallFont, 14.f, ImVec2(pillX + 22.f, footerTextY),
             ImVec4(statusColor.x, statusColor.y, statusColor.z, statusAlpha), status.c_str());
         draw->PopClipRect();
     } else {
@@ -2967,13 +3107,20 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
             theme::mutedText, rightText.c_str());
     }
 
+    // 1.72: crisp 1 px window border and a top inner highlight so the panel
+    // reads as a real surface over the game.
+    draw->AddRect(winPos, ImVec2(winPos.x + winSize.x, winPos.y + winSize.y),
+        theme::col(theme::strokeColor, 0.95f), 18.f, 0, 1.f);
+    draw->AddRectFilled(ImVec2(winPos.x + 18.f, winPos.y + 1.f), ImVec2(winPos.x + winSize.x - 18.f, winPos.y + 2.f),
+        theme::col(ImVec4(1.f, 1.f, 1.f, 0.08f)), 1.f);
+
     // 1.24: panic-disable flash: an accent outline pulses around the menu for
     // 1.5 s after the panic disable key fires (same envelope as the HUD banner).
     {
         const float flashAlpha = nf::panicFlashAlpha(ImGui::GetTime() - gPanicFlashAt.load());
         if (flashAlpha > 0.01f)
             draw->AddRect(winPos, ImVec2(winPos.x + winSize.x, winPos.y + winSize.y),
-                theme::col(theme::accentBright(), flashAlpha), 16.f, 0, 2.5f);
+                theme::col(theme::accentBright(), flashAlpha), 18.f, 0, 2.5f);
     }
 
     // 1.20: keyboard shortcuts. Polled with keyDown() + own edge detection (the
@@ -3073,9 +3220,11 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
         const ImVec2 cardMax(cardPos.x + cardW, cardPos.y + cardH);
         odraw->AddRectFilled(ImVec2(cardPos.x + 5.f, cardPos.y + 9.f), ImVec2(cardMax.x + 5.f, cardMax.y + 9.f),
             IM_COL32(0, 0, 0, 90), 18.f);
-        odraw->AddRectFilled(cardPos, cardMax, theme::col(theme::windowBackground), 16.f);
-        odraw->AddRectFilled(cardPos, cardMax, theme::col(theme::cardBackground), 16.f);
-        odraw->AddRect(cardPos, cardMax, theme::col(theme::accentLine()), 16.f, 0, 1.2f);
+        odraw->AddRectFilled(cardPos, cardMax, theme::col(theme::windowBackground), 18.f);
+        odraw->AddRectFilled(cardPos, cardMax, theme::col(theme::cardBackground), 18.f);
+        odraw->AddRectFilled(cardPos, ImVec2(cardMax.x, cardPos.y + 48.f),
+            theme::col(ImVec4(1.f, 1.f, 1.f, 0.025f)), 18.f, ImDrawFlags_RoundCornersTop);
+        odraw->AddRect(cardPos, cardMax, theme::col(theme::accentLine()), 18.f, 0, 1.2f);
 
         ImGui::SetCursorScreenPos(cardPos);
         ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(24.f, 20.f));
@@ -3086,73 +3235,77 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
         const float innerW = cardW - 48.f;
         const float topY = cardPos.y + 20.f;
 
-        widgets::text(wdraw, theme::smallFont, 14.f, ImVec2(leftX, topY), theme::accent(), "QUICK SETUP");
+        widgets::text(wdraw, theme::labelFont, 12.f, ImVec2(leftX, topY + 2.f), theme::accent(), "QUICK SETUP");
         {
-            // 3-dot progress indicator: active step is an accent pill, done
-            // steps are solid accent dots, upcoming steps are faint dots.
-            const float dotY = topY + 9.f;
-            const float stepW = 18.f, gap = 8.f;
+            // 1.72: three labelled progress segments instead of plain dots.
+            static const char* kStepLabels[] = { "Preset", "Essentials", "Offsets" };
+            const float stepW = 56.f, gap = 6.f;
             float dx = cardPos.x + cardW - 24.f - (3.f * stepW + 2.f * gap);
             for (int i = 0; i < 3; ++i) {
                 const bool current = i == wizardStep;
                 const bool done = i < wizardStep;
                 const ImVec4 dc = current ? theme::accentBright() : (done ? theme::accent() : theme::mutedText);
-                const float da = current ? 1.f : (done ? 0.85f : 0.35f);
-                if (current)
-                    wdraw->AddRectFilled(ImVec2(dx, dotY - 4.f), ImVec2(dx + stepW, dotY + 4.f),
-                        theme::col(dc, da), 4.f);
-                else
-                    wdraw->AddCircleFilled(ImVec2(dx + 6.f, dotY), 4.f, theme::col(dc, da), 12);
+                const float da = current ? 1.f : (done ? 0.8f : 0.28f);
+                wdraw->AddRectFilled(ImVec2(dx, topY + 2.f), ImVec2(dx + stepW, topY + 6.f), theme::col(dc, da), 2.f);
+                const ImVec2 ls = widgets::textSize(theme::tinyFont, 12.f, kStepLabels[i]);
+                widgets::text(wdraw, theme::tinyFont, 12.f, ImVec2(dx + (stepW - ls.x) * 0.5f, topY + 10.f),
+                    theme::col(dc, da), kStepLabels[i]);
                 dx += stepW + gap;
             }
         }
         const int safeStep = wizardStep < 0 || wizardStep > 2 ? 0 : wizardStep;
         const std::string title = nf::wizardStepTitle(safeStep);
-        widgets::text(wdraw, theme::mediumFont, 21.f, ImVec2(leftX, topY + 24.f), theme::textColor, title.c_str());
+        widgets::text(wdraw, theme::titleFont, 24.f, ImVec2(leftX, topY + 24.f), theme::textColor, title.c_str());
         static const char* kWizardSubs[] = {
             "Start from a preset - tune everything later in Config.",
             "The essentials in one place. Each can be changed on its page.",
             "Offsets and the one safety switch worth knowing about."
         };
-        widgets::text(wdraw, theme::smallFont, 14.f, ImVec2(leftX, topY + 54.f), theme::mutedText,
+        widgets::text(wdraw, theme::smallFont, 14.f, ImVec2(leftX, topY + 56.f), theme::mutedText,
             kWizardSubs[safeStep]);
-        wdraw->AddLine(ImVec2(leftX, topY + 80.f), ImVec2(leftX + innerW, topY + 80.f),
-            theme::col(theme::strokeColor));
+        wdraw->AddRectFilledMultiColor(ImVec2(leftX, topY + 82.f), ImVec2(leftX + innerW, topY + 83.f),
+            theme::col(theme::accent(), 0.35f), theme::col(theme::strokeColor, 0.8f),
+            theme::col(theme::strokeColor, 0.8f), theme::col(theme::accent(), 0.35f));
 
-        const float bodyY = topY + 94.f;
+        const float bodyY = topY + 92.f;
         const auto toggleW = [](const char* key, const char* label, std::atomic<bool>& target, const char* desc) {
             bool value = target.load();
             if (widgets::toggleRow(key, label, &value, desc)) target = value;
+        };
+        auto finishWizard = [&](const char* statusText) {
+            gSet.onboardingDone = true;
+            app::saveSettings(configPath);
+            setStatus(statusText);
         };
 
         if (safeStep == 0) {
             static const char* kPresets[] = { "Legit", "Legit+", "Semi-rage", "Rage" };
             static const char* kPresetDescs[] = {
-                "Subtle aim only - no visuals, small FOV, heavy smoothing.",
-                "Light ESP (boxes + radar), humanized aim, triggerbot off.",
-                "Full ESP, wide FOV, fast aim and triggerbot enabled.",
-                "Max FOV, instant aim, triggerbot on, humanization off."
+                "Subtle aim only. Small FOV, heavy smoothing.",
+                "Light ESP, radar and humanized aim.",
+                "Full ESP, wide FOV, fast aim and triggerbot.",
+                "Max FOV, instant aim, triggerbot on."
             };
             const int active = detectPreset();
             const float bw = (innerW - 10.f) * 0.5f;
             for (int i = 0; i < 4; ++i) {
                 const float bx = leftX + (i % 2) * (bw + 10.f);
-                const float by = bodyY + (i / 2) * 52.f;
+                const float by = bodyY + (i / 2) * 74.f;
                 ImGui::SetCursorScreenPos(ImVec2(bx, by));
                 ImGui::PushID(200 + i);
-                if (widgets::pillButton("##wizpreset", kPresets[i], active == i, false, bw, 42.f)) {
+                if (widgets::presetCard("##wizpreset", kPresets[i], kPresetDescs[i], active == i, bw, 64.f)) {
                     applyPreset(i);
                     setStatus(std::string("preset: ") + kPresets[i] + " (saved)");
                 }
                 ImGui::PopID();
             }
             const int show = active >= 0 && active < 4 ? active : 0;
-            widgets::text(wdraw, theme::smallFont, 14.f, ImVec2(leftX, bodyY + 116.f), theme::accent(), "PLAYSTYLE");
-            widgets::text(wdraw, theme::regularFont, 17.f, ImVec2(leftX, bodyY + 136.f), theme::textColor,
+            widgets::text(wdraw, theme::labelFont, 12.f, ImVec2(leftX, bodyY + 158.f), theme::accent(), "PLAYSTYLE");
+            widgets::text(wdraw, theme::regularFont, 17.f, ImVec2(leftX, bodyY + 176.f), theme::textColor,
                 kPresets[show]);
-            widgets::text(wdraw, theme::smallFont, 14.f, ImVec2(leftX, bodyY + 164.f), theme::mutedText,
+            widgets::text(wdraw, theme::smallFont, 14.f, ImVec2(leftX, bodyY + 202.f), theme::mutedText,
                 kPresetDescs[show]);
-            widgets::text(wdraw, theme::smallFont, 14.f, ImVec2(leftX, bodyY + 196.f), theme::mutedText,
+            widgets::text(wdraw, theme::smallFont, 14.f, ImVec2(leftX, bodyY + 228.f), theme::mutedText,
                 "Not sure? Pick Legit+ and adjust later. Nothing is locked in.");
         } else if (safeStep == 1) {
             ImGui::PushID("wizard");
@@ -3165,6 +3318,7 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
             toggleW("teamcheck", "Team filter", gSet.teamCheck, "Hide players on your own team");
             ImGui::PopID();
         } else {
+            widgets::drawChip(wdraw, ImVec2(leftX, bodyY), app::offsetsStatusShort().c_str(), offsetStatusColor(), true, 24.f);
             static const char* kOffsetLines[] = {
                 "Offsets are synced from the public offsets feed",
                 "(itsunderscores/Fortnite-Offsets) and validated before",
@@ -3172,27 +3326,22 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
                 "and only pulls a new build when Fortnite patched."
             };
             for (int i = 0; i < 4; ++i)
-                widgets::text(wdraw, theme::smallFont, 14.f, ImVec2(leftX, bodyY + i * 20.f),
+                widgets::text(wdraw, theme::smallFont, 14.f, ImVec2(leftX, bodyY + 36.f + i * 20.f),
                     theme::textColor, kOffsetLines[i]);
             ImGui::PushID("wizard");
-            ImGui::SetCursorScreenPos(ImVec2(leftX, bodyY + 94.f));
+            ImGui::SetCursorScreenPos(ImVec2(leftX, bodyY + 126.f));
             toggleW("autoupd", "Auto-update offsets at startup", gSet.autoUpdateOffsets,
                 "Check the public dump once at launch and pull it only when the build changed");
             ImGui::PopID();
-            const float btnY = bodyY + 164.f;
-            auto finishWizard = [&](const char* statusText) {
-                gSet.onboardingDone = true;
-                app::saveSettings(configPath);
-                setStatus(statusText);
-            };
+            const float btnY = bodyY + 184.f;
             ImGui::SetCursorScreenPos(ImVec2(leftX, btnY));
-            if (widgets::actionButton("Open Config", false, 148.f, 34.f)) {
+            if (widgets::actionButton("Open Config", false, 148.f, 34.f, 3)) {
                 finishWizard("setup complete - config opened");
                 page = 3;
                 lastPage = -1; // snap the sidebar pill to Config
             }
             ImGui::SetCursorScreenPos(ImVec2(leftX + 158.f, btnY));
-            if (widgets::actionButton("Finish", true, 120.f, 34.f))
+            if (widgets::actionButton("Finish", true, 120.f, 34.f, 6))
                 finishWizard("setup complete");
         }
 
@@ -3200,7 +3349,11 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
         wdraw->AddLine(ImVec2(leftX, footerLineY), ImVec2(leftX + innerW, footerLineY),
             theme::col(theme::strokeColor));
         const float navY = footerLineY + 14.f;
-        if (safeStep > 0) {
+        if (safeStep == 0) {
+            ImGui::SetCursorScreenPos(ImVec2(leftX, navY));
+            if (widgets::actionButton("Skip", false, 96.f, 32.f))
+                finishWizard("setup skipped");
+        } else if (safeStep > 0) {
             ImGui::SetCursorScreenPos(ImVec2(leftX, navY));
             if (widgets::actionButton("Back", false, 96.f, 32.f))
                 wizardStep = nf::wizardNextStep(wizardStep, -1, 3);
