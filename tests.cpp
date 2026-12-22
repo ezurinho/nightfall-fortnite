@@ -490,7 +490,7 @@ static void testOffsetsFeed()
 static void testSelfUpdate()
 {
     using namespace app;
-            CHECK(std::string(versionString()) == "1.66");
+            CHECK(std::string(versionString()) == "1.67");
     // 1.10: Simple / Advanced view defaults to Simple and round-trips through config.
     CHECK(app::gSet.advancedView.load() == false);
     // 1.16: null bullet fallback helper + null_aim_fallback persistence.
@@ -751,7 +751,7 @@ static void testSelfUpdate()
         bool parsed = true;
         try { profile = nlohmann::json::parse(profileText); } catch (...) { parsed = false; }
         CHECK(parsed);
-        CHECK(profile.contains("version") && profile["version"] == "1.66");
+        CHECK(profile.contains("version") && profile["version"] == "1.67");
         CHECK(profile.contains("preset"));
         CHECK(profile.contains("settings") && profile["settings"].is_object());
         CHECK(profile["settings"].contains("aim_fov"));
@@ -1531,6 +1531,166 @@ void testUndoStack()
     CHECK(fresh.undoStates.empty() && fresh.committed == "x");
 }
 
+
+static void testRound13_67()
+{
+    using namespace nf;
+    // 1.67: key labels for the menu pills and the HUD hotkey strip.
+    {
+        CHECK(keyDisplayName(0) == "Unbound");
+        CHECK(keyDisplayName(0x01) == "MOUSE1");
+        CHECK(keyDisplayName(0x02) == "MOUSE2");
+        CHECK(keyDisplayName(0x04) == "MOUSE3");
+        CHECK(keyDisplayName(0x05) == "MOUSE4");
+        CHECK(keyDisplayName(0x06) == "MOUSE5");
+        CHECK(keyDisplayName(0x2D) == "INSERT");
+        CHECK(keyDisplayName(0x2E) == "DELETE");
+        CHECK(keyDisplayName(0x24) == "HOME");
+        CHECK(keyDisplayName(0x23) == "END");
+        CHECK(keyDisplayName(0x21) == "PGUP");
+        CHECK(keyDisplayName(0x22) == "PGDN");
+        CHECK(keyDisplayName(0x20) == "SPACE");
+        CHECK(keyDisplayName(0xA0) == "LSHIFT");
+        CHECK(keyDisplayName(0xA1) == "RSHIFT");
+        CHECK(keyDisplayName(0xA2) == "LCTRL");
+        CHECK(keyDisplayName(0xA3) == "RCTRL");
+        CHECK(keyDisplayName(0x09) == "TAB");
+        CHECK(keyDisplayName(0x14) == "CAPS");
+        CHECK(keyDisplayName(0x70) == "F1");
+        CHECK(keyDisplayName(0x7B) == "F12");
+        CHECK(keyDisplayName('A') == "A");
+        CHECK(keyDisplayName('Z') == "Z");
+        CHECK(keyDisplayName('5') == "5");
+        CHECK(keyDisplayName(0x1B) == "VK 0x1B");
+        CHECK(keyDisplayName(0x100) == "VK 0x00");
+    }
+    // 1.67: WCAG 2.2 contrast math + every theme keeps text and accent readable.
+    {
+        CHECK_NEAR(contrastRatio(0, 0, 0, 0, 0, 0), 1.f, 1e-4f);
+        CHECK_NEAR(contrastRatio(255, 255, 255, 255, 255, 255), 1.f, 1e-4f);
+        CHECK_NEAR(contrastRatio(0, 0, 0, 255, 255, 255), 21.f, 1e-3f);
+        CHECK_NEAR(contrastRatio(255, 255, 255, 0, 0, 0), 21.f, 1e-3f);
+        CHECK_NEAR(contrastRatio(118, 118, 118, 255, 255, 255), 4.54f, 0.02f); // #767676 on white
+        CHECK(contrastRatio(200, 50, 50, 20, 20, 20) > 1.f);
+        CHECK_NEAR(contrastRatio(300, -5, 0, 255, 0, 0), 1.f, 1e-4f); // clamped inputs
+        for (int id = 0; id <= 4; ++id) {
+            const ThemePalette pal = themePalette(id);
+            const int wr = static_cast<int>(pal.windowBg[0] * 255.f + 0.5f);
+            const int wg = static_cast<int>(pal.windowBg[1] * 255.f + 0.5f);
+            const int wb = static_cast<int>(pal.windowBg[2] * 255.f + 0.5f);
+            const int tr = static_cast<int>(pal.text[0] * 255.f + 0.5f);
+            const int tg = static_cast<int>(pal.text[1] * 255.f + 0.5f);
+            const int tb = static_cast<int>(pal.text[2] * 255.f + 0.5f);
+            const int ar = static_cast<int>(pal.accent[0] * 255.f + 0.5f);
+            const int ag = static_cast<int>(pal.accent[1] * 255.f + 0.5f);
+            const int ab = static_cast<int>(pal.accent[2] * 255.f + 0.5f);
+            const int br = static_cast<int>(pal.accentBright[0] * 255.f + 0.5f);
+            const int bg = static_cast<int>(pal.accentBright[1] * 255.f + 0.5f);
+            const int bb = static_cast<int>(pal.accentBright[2] * 255.f + 0.5f);
+            CHECK(contrastRatio(tr, tg, tb, wr, wg, wb) >= 7.f);       // body text: AAA
+            CHECK(contrastRatio(ar, ag, ab, wr, wg, wb) >= 3.f);       // accent: UI parts
+            CHECK(contrastRatio(br, bg, bb, wr, wg, wb) >= 4.5f);      // bright accent: small text
+            CHECK(contrastRatio(164, 169, 190, wr, wg, wb) >= 4.5f);   // muted text: AA
+        }
+    }
+    // 1.67: theme names and ids cover the new Ember theme.
+    {
+        CHECK(std::string(themeName(0)) == "Aurora");
+        CHECK(std::string(themeName(1)) == "Midnight");
+        CHECK(std::string(themeName(2)) == "Neon");
+        CHECK(std::string(themeName(3)) == "Glass");
+        CHECK(std::string(themeName(4)) == "Ember");
+        CHECK(std::string(themeName(99)) == "Aurora");
+        CHECK(parseThemeId("ember") == 4);
+        CHECK(parseThemeId("4") == 4);
+        CHECK(parseThemeId("glass") == 3);
+        CHECK(parseThemeId("neon") == 2);
+        CHECK(parseThemeId("midnight") == 1);
+        CHECK(parseThemeId("aurora") == 0);
+        CHECK(parseThemeId("unknown") == 0);
+        const ThemePalette ember = themePalette(4);
+        CHECK(ember.accent[0] > ember.accent[2]); // warm accent: red above blue
+        CHECK(ember.windowBg[0] > ember.windowBg[2]); // warm dark surface
+    }
+    // 1.67: reduced motion snaps animations and pins the radar sweep.
+    {
+        CHECK_NEAR(animApproach(0.f, 1.f, 1.f / 60.f, 14.f, true), 1.f, 1e-6f);
+        CHECK_NEAR(animApproach(0.25f, 1.f, 1.f / 60.f, 14.f, true), 1.f, 1e-6f);
+        CHECK_NEAR(animApproach(0.f, 1.f, 1.f / 60.f, 14.f, false), 14.f / 60.f, 1e-5f);
+        CHECK_NEAR(animApproach(0.f, 1.f, 0.f, 14.f, false), 1.f, 1e-6f);     // zero dt snaps
+        CHECK_NEAR(animApproach(0.f, 1.f, -1.f, 14.f, false), 1.f, 1e-6f);    // bad dt snaps
+        CHECK_NEAR(animApproach(0.f, 1.f, 1.f, 14.f, false), 1.f, 1e-6f);     // step clamped to 1
+        CHECK_NEAR(animApproach(0.4f, 0.4f, 1.f / 60.f, 14.f, false), 0.4f, 1e-6f);
+        CHECK_NEAR(radarSweepAngle(0.f, false), 0.f, 1e-6f);
+        CHECK_NEAR(radarSweepAngle(1.f, false, 4.f), 1.5707963f, 1e-4f);
+        CHECK_NEAR(radarSweepAngle(2.f, false, 4.f), 3.1415926f, 1e-4f);
+        CHECK_NEAR(radarSweepAngle(4.f, false, 4.f), 0.f, 1e-4f);             // wraps
+        CHECK_NEAR(radarSweepAngle(-1.f, false, 4.f), 4.712389f, 1e-4f);      // negative time wraps
+        CHECK(radarSweepAngle(1.f, true) == 0.f);                             // reduced motion
+        CHECK(radarSweepAngle(1.f, false, 0.f) == 0.f);                       // bad period
+        CHECK(radarSweepAngle(std::numeric_limits<float>::quiet_NaN(), false) == 0.f);
+    }
+    // 1.67: HUD status card model (segments, tones, peak suffix).
+    {
+        const HudStatusModel m = hudStatusModel(true, 4, 6.4, true, 60.f);
+        CHECK(m.tone == 1);
+        CHECK(m.segments.size() == 5);
+        CHECK(m.segments[0].label == "world" && m.segments[0].value == "ok" && m.segments[0].tone == 1);
+        CHECK(m.segments[1].label == "players" && m.segments[1].value == "4" && m.segments[1].tone == 1);
+        CHECK(m.segments[2].label == "nearest" && m.segments[2].value == "6 m" && m.segments[2].tone == 0);
+        CHECK(m.segments[3].label == "camera" && m.segments[3].value == "ok" && m.segments[3].tone == 1);
+        CHECK(m.segments[4].label == "fps" && m.segments[4].value == "60" && m.segments[4].tone == 1);
+        const HudStatusModel peak = hudStatusModel(true, 4, 6.4, true, 60.f, 144.f);
+        CHECK(peak.segments.size() == 6);
+        CHECK(peak.segments[5].label == "peak" && peak.segments[5].value == "144");
+        const HudStatusModel noWorld = hudStatusModel(false, 0, -1.0, false, 30.f);
+        CHECK(noWorld.tone == 2);
+        CHECK(noWorld.segments.size() == 4); // no nearest segment
+        CHECK(noWorld.segments[0].value == "none" && noWorld.segments[0].tone == 2);
+        CHECK(noWorld.segments[1].value == "0" && noWorld.segments[1].tone == 0);
+        CHECK(noWorld.segments[2].value == "none" && noWorld.segments[2].tone == 2);
+        CHECK(noWorld.segments[3].value == "30" && noWorld.segments[3].tone == 2);
+        const HudStatusModel noCam = hudStatusModel(true, 2, -1.0, false, 0.f);
+        CHECK(noCam.tone == 2);
+        CHECK(noCam.segments[3].value == "0" && noCam.segments[3].tone == 0); // no fps yet
+    }
+    // 1.67: footer meta line (offsets, fps, session clock, read-only).
+    {
+        CHECK(footerMetaText("offsets current", 60.f, true, 61) == "offsets current  \u00b7  60 fps  \u00b7  session 01:01  \u00b7  read-only");
+        CHECK(footerMetaText("offsets current", 60.f, false, 61) == "offsets current  \u00b7  60 fps  \u00b7  read-only");
+        CHECK(footerMetaText("offsets current", 0.f, false, 61) == "offsets current  \u00b7  read-only");
+        CHECK(footerMetaText("offsets current", std::numeric_limits<float>::quiet_NaN(), false, 0) == "offsets current  \u00b7  read-only");
+        CHECK(footerMetaText("", 60.f, false, 0) == "60 fps  \u00b7  read-only");
+        CHECK(footerMetaText("offsets stale", 30.f, true, 3661) == "offsets stale  \u00b7  30 fps  \u00b7  session 1:01:01  \u00b7  read-only");
+    }
+    // 1.67: theme id and reduce motion save, load and clamp.
+    {
+        using namespace app;
+        gSet.themeId = 4;
+        gSet.reduceMotion = true;
+        const std::string bundle = exportProfileJson();
+        const nlohmann::json parsed = nlohmann::json::parse(bundle);
+        CHECK(parsed["settings"]["theme_id"] == 4);
+        CHECK(parsed["settings"]["reduce_motion"] == true);
+        gSet.themeId = 0;
+        gSet.reduceMotion = false;
+        std::string error;
+        CHECK(importProfileJsonText(bundle, error));
+        CHECK(gSet.themeId.load() == 4);
+        CHECK(gSet.reduceMotion.load() == true);
+        const nlohmann::json raw = nlohmann::json::parse(R"({"settings":{"theme_id": 99, "reduce_motion": true}})");
+        loadSettings(raw);
+        CHECK(gSet.themeId.load() == 4);
+        CHECK(gSet.reduceMotion.load() == true);
+        const nlohmann::json neg = nlohmann::json::parse(R"({"settings":{"theme_id": -3}})");
+        loadSettings(neg);
+        CHECK(gSet.themeId.load() == 0);
+        resetSettingsDefaults();
+        CHECK(gSet.themeId.load() == 0);
+        CHECK(gSet.reduceMotion.load() == false);
+    }
+}
+
 static void testRound12_66()
 {
     using namespace app;
@@ -1649,7 +1809,7 @@ static void testRound12_66()
         CHECK(gSet.triggerDelay.load() == 1000);
         CHECK(gSet.radarSize.load() == 80.f);
         CHECK(gSet.radarRange.load() == 800.f);
-        CHECK(gSet.themeId.load() == 3);
+        CHECK(gSet.themeId.load() == 4);
         CHECK(gMenuScale.load() == 140);
         resetSettingsDefaults();
     }
@@ -2119,6 +2279,7 @@ int main(int argc, char** argv)
         CHECK(nf::hudLineFits(nf::hudNarrowText(true, 3, -1.0, true, 60.f, 144.f).size(), 8.5f, 370.f));
     }
 
+    testRound13_67();
     testUndoStack();
     std::printf("\n%d checks, %d failures\n", gChecks, gFailures);
     return gFailures == 0 ? 0 : 1;

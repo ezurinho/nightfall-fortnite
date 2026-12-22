@@ -29,20 +29,23 @@ inline const ImVec4 pageBackground = rgba(11, 12, 14, 1.f);
 // 2 Neon, 3 Glass. applyTheme() swaps the active accent/text/base colors; accent()
 // and friends below read the active accent so RGB cycle still layers on top.
 inline int activeTheme = 0;
-inline ImVec4 accentBase = rgba(173, 143, 233, 1.f);
-inline ImVec4 accentBrightBase = rgba(202, 181, 250, 1.f);
-inline ImVec4 mainColor = rgba(173, 143, 233, 1.f);
-inline ImVec4 textColor = rgba(236, 237, 243, 1.f);
+inline ImVec4 accentBase = rgba(167, 139, 250, 1.f);
+inline ImVec4 accentBrightBase = rgba(205, 188, 255, 1.f);
+inline ImVec4 mainColor = rgba(167, 139, 250, 1.f);
+inline ImVec4 textColor = rgba(240, 241, 247, 1.f);
 inline ImVec4 backgroundColor = rgba(20, 20, 20, 0.5f);
-inline ImVec4 windowBackground = rgba(15, 16, 19, 0.96f);
-inline ImVec4 sidebarBackground = rgba(19, 20, 24, 0.98f);
-inline ImVec4 headerBackground = rgba(20, 21, 26, 0.90f);
-inline ImVec4 cardBackground = rgba(255, 255, 255, 0.035f);
-inline ImVec4 cardHover = rgba(255, 255, 255, 0.06f);
-inline ImVec4 rowHover = rgba(255, 255, 255, 0.045f);
-inline ImVec4 strokeColor = rgba(255, 255, 255, 0.075f);
-inline ImVec4 controlBackground = rgba(255, 255, 255, 0.06f);
-inline ImVec4 mutedText = rgba(150, 154, 172, 1.f);
+inline ImVec4 windowBackground = rgba(12, 13, 17, 0.97f);
+inline ImVec4 sidebarBackground = rgba(15, 16, 21, 0.98f);
+inline ImVec4 headerBackground = rgba(17, 18, 24, 0.94f);
+inline ImVec4 cardBackground = rgba(255, 255, 255, 0.045f);
+inline ImVec4 cardHover = rgba(255, 255, 255, 0.075f);
+inline ImVec4 rowHover = rgba(255, 255, 255, 0.055f);
+inline ImVec4 strokeColor = rgba(255, 255, 255, 0.085f);
+inline ImVec4 controlBackground = rgba(255, 255, 255, 0.065f);
+inline ImVec4 mutedText = rgba(164, 169, 190, 1.f);
+// 1.67: reduced motion: animations snap instead of easing and the radar sweep
+// sits still. The widgets read this global, set once per frame from the setting.
+inline bool reduceMotion = false;
 
 inline void syncAccentStyle();
 
@@ -50,41 +53,55 @@ inline void applyTheme(int id)
 {
     activeTheme = id;
     if (id == 1) { // Midnight: deep blue, cool accent
-        accentBase = rgba(74, 107, 222, 1.f);
-        accentBrightBase = rgba(140, 171, 250, 1.f);
+        accentBase = rgba(86, 125, 255, 1.f);
+        accentBrightBase = rgba(158, 184, 255, 1.f);
         mainColor = accentBase;
-        textColor = rgba(224, 230, 245, 1.f);
-        windowBackground = rgba(9, 11, 20, 0.97f);
-        sidebarBackground = rgba(12, 15, 26, 0.98f);
-        headerBackground = rgba(13, 16, 28, 0.92f);
+        textColor = rgba(232, 237, 250, 1.f);
+        windowBackground = rgba(8, 10, 19, 0.97f);
+        sidebarBackground = rgba(11, 14, 25, 0.98f);
+        headerBackground = rgba(12, 15, 27, 0.94f);
+        cardBackground = rgba(255, 255, 255, 0.050f);
+        controlBackground = rgba(255, 255, 255, 0.070f);
     } else if (id == 2) { // Neon: magenta/pink neon
-        accentBase = rgba(255, 69, 184, 1.f);
-        accentBrightBase = rgba(255, 140, 217, 1.f);
+        accentBase = rgba(255, 79, 190, 1.f);
+        accentBrightBase = rgba(255, 150, 223, 1.f);
         mainColor = accentBase;
-        textColor = rgba(245, 235, 250, 1.f);
-        windowBackground = rgba(11, 6, 16, 0.97f);
-        sidebarBackground = rgba(14, 8, 22, 0.98f);
-        headerBackground = rgba(18, 9, 28, 0.92f);
+        textColor = rgba(248, 240, 252, 1.f);
+        windowBackground = rgba(11, 6, 17, 0.97f);
+        sidebarBackground = rgba(15, 8, 23, 0.98f);
+        headerBackground = rgba(19, 10, 29, 0.94f);
+        cardBackground = rgba(255, 255, 255, 0.050f);
+        controlBackground = rgba(255, 255, 255, 0.070f);
     } else if (id == 3) { // Glass: cool cyan glass
         accentBase = rgba(115, 217, 230, 1.f);
-        accentBrightBase = rgba(179, 240, 245, 1.f);
+        accentBrightBase = rgba(185, 242, 246, 1.f);
         mainColor = accentBase;
-        textColor = rgba(235, 242, 250, 1.f);
-        windowBackground = rgba(20, 22, 27, 0.94f);
-        sidebarBackground = rgba(24, 27, 33, 0.97f);
-        headerBackground = rgba(26, 29, 36, 0.92f);
-        cardBackground = rgba(255, 255, 255, 0.05f);
-        controlBackground = rgba(255, 255, 255, 0.08f);
-    } else { // Aurora: classic purple kit
-        accentBase = rgba(173, 143, 233, 1.f);
-        accentBrightBase = rgba(202, 181, 250, 1.f);
+        textColor = rgba(238, 244, 252, 1.f);
+        windowBackground = rgba(18, 21, 27, 0.95f);
+        sidebarBackground = rgba(23, 26, 33, 0.97f);
+        headerBackground = rgba(25, 28, 36, 0.94f);
+        cardBackground = rgba(255, 255, 255, 0.055f);
+        controlBackground = rgba(255, 255, 255, 0.085f);
+    } else if (id == 4) { // Ember: warm amber on warm charcoal
+        accentBase = rgba(255, 143, 92, 1.f);
+        accentBrightBase = rgba(255, 191, 151, 1.f);
         mainColor = accentBase;
-        textColor = rgba(236, 237, 243, 1.f);
-        windowBackground = rgba(15, 16, 19, 0.96f);
-        sidebarBackground = rgba(19, 20, 24, 0.98f);
-        headerBackground = rgba(20, 21, 26, 0.90f);
-        cardBackground = rgba(255, 255, 255, 0.035f);
-        controlBackground = rgba(255, 255, 255, 0.06f);
+        textColor = rgba(248, 238, 231, 1.f);
+        windowBackground = rgba(18, 12, 10, 0.97f);
+        sidebarBackground = rgba(23, 15, 12, 0.98f);
+        headerBackground = rgba(26, 17, 13, 0.94f);
+        cardBackground = rgba(255, 255, 255, 0.050f);
+        controlBackground = rgba(255, 255, 255, 0.075f);
+    } else { // Aurora: violet on cool graphite
+        accentBase = rgba(167, 139, 250, 1.f);
+        accentBrightBase = rgba(205, 188, 255, 1.f);
+        mainColor = accentBase;
+        textColor = rgba(240, 241, 247, 1.f);
+        windowBackground = rgba(12, 13, 17, 0.97f);
+        sidebarBackground = rgba(15, 16, 21, 0.98f);
+        headerBackground = rgba(17, 18, 24, 0.94f);
+        cardBackground = rgba(255, 255, 255, 0.045f);
+        controlBackground = rgba(255, 255, 255, 0.065f);
     }
     syncAccentStyle();
 }
@@ -122,12 +139,15 @@ inline ImVec4 accentLine()
     a.w = 0.55f;
     return a;
 }
-inline const ImVec4 controlHover = rgba(255, 255, 255, 0.10f);
-inline const ImVec4 success = rgba(110, 222, 162, 1.f);
+inline const ImVec4 controlHover = rgba(255, 255, 255, 0.11f);
+inline const ImVec4 success = rgba(110, 231, 168, 1.f);
 inline const ImVec4 warning = rgba(255, 198, 96, 1.f);
-inline const ImVec4 danger = rgba(255, 112, 112, 1.f);
+inline const ImVec4 danger = rgba(255, 122, 122, 1.f);
 inline const ImVec4 info = rgba(122, 186, 255, 1.f);
+inline const ImVec4 gold = rgba(255, 205, 70, 1.f);
+inline const ImVec4 onAccent = rgba(14, 13, 20, 1.f);
 
+inline ImFont* tinyFont = nullptr;
 inline ImFont* smallFont = nullptr;
 inline ImFont* regularFont = nullptr;
 inline ImFont* mediumFont = nullptr;
@@ -151,20 +171,22 @@ inline void applyStyle()
     s.PopupBorderSize = 1.f;
     s.ChildRounding = 12.f;
     s.ChildBorderSize = 1.f;
+    s.FrameBorderSize = 1.f;
     s.GrabRounding = 6.f;
+    s.GrabMinSize = 10.f;
     s.TabRounding = 8.f;
-    s.ScrollbarRounding = 6.f;
-    s.ScrollbarSize = 6.f;
+    s.ScrollbarRounding = 4.f;
+    s.ScrollbarSize = 8.f;
     s.SeparatorTextPadding = ImVec2(0, 8);
     s.SeparatorTextBorderSize = 1.f;
     s.DisabledAlpha = 0.55f;
 
     ImVec4* c = s.Colors;
     c[ImGuiCol_Text] = textColor;
-    c[ImGuiCol_TextDisabled] = rgba(150, 154, 172, 0.62f);
+    c[ImGuiCol_TextDisabled] = rgba(164, 169, 190, 0.58f);
     c[ImGuiCol_WindowBg] = windowBackground;
     c[ImGuiCol_ChildBg] = ImVec4(0, 0, 0, 0);
-    c[ImGuiCol_PopupBg] = rgba(22, 23, 28, 0.98f);
+    c[ImGuiCol_PopupBg] = rgba(18, 19, 25, 0.99f);
     c[ImGuiCol_Border] = strokeColor;
     c[ImGuiCol_BorderShadow] = rgba(0, 0, 0, 0);
     c[ImGuiCol_FrameBg] = controlBackground;
@@ -175,8 +197,8 @@ inline void applyStyle()
     c[ImGuiCol_TitleBgCollapsed] = pageBackground;
     c[ImGuiCol_MenuBarBg] = backgroundColor;
     c[ImGuiCol_ScrollbarBg] = rgba(0, 0, 0, 0);
-    c[ImGuiCol_ScrollbarGrab] = rgba(255, 255, 255, 0.14f);
-    c[ImGuiCol_ScrollbarGrabHovered] = rgba(255, 255, 255, 0.24f);
+    c[ImGuiCol_ScrollbarGrab] = rgba(255, 255, 255, 0.20f);
+    c[ImGuiCol_ScrollbarGrabHovered] = rgba(255, 255, 255, 0.34f);
     c[ImGuiCol_ScrollbarGrabActive] = mainColor;
     c[ImGuiCol_CheckMark] = mainColor;
     c[ImGuiCol_SliderGrab] = mainColor;
@@ -184,9 +206,9 @@ inline void applyStyle()
     c[ImGuiCol_Button] = controlBackground;
     c[ImGuiCol_ButtonHovered] = controlHover;
     c[ImGuiCol_ButtonActive] = accentDim();
-    c[ImGuiCol_Header] = rgba(173, 143, 233, 0.18f);
-    c[ImGuiCol_HeaderHovered] = rgba(173, 143, 233, 0.28f);
-    c[ImGuiCol_HeaderActive] = rgba(173, 143, 233, 0.38f);
+    c[ImGuiCol_Header] = ImVec4(mainColor.x, mainColor.y, mainColor.z, 0.18f);
+    c[ImGuiCol_HeaderHovered] = ImVec4(mainColor.x, mainColor.y, mainColor.z, 0.28f);
+    c[ImGuiCol_HeaderActive] = ImVec4(mainColor.x, mainColor.y, mainColor.z, 0.38f);
     c[ImGuiCol_Separator] = strokeColor;
     c[ImGuiCol_SeparatorHovered] = accentLine();
     c[ImGuiCol_SeparatorActive] = mainColor;
@@ -200,13 +222,13 @@ inline void applyStyle()
     c[ImGuiCol_TabUnfocusedActive] = accentDim();
     c[ImGuiCol_PlotLines] = mainColor;
     c[ImGuiCol_PlotHistogram] = mainColor;
-    c[ImGuiCol_TextSelectedBg] = rgba(173, 143, 233, 0.32f);
+    c[ImGuiCol_TextSelectedBg] = ImVec4(mainColor.x, mainColor.y, mainColor.z, 0.32f);
     c[ImGuiCol_NavHighlight] = mainColor;
     c[ImGuiCol_ModalWindowDimBg] = rgba(0, 0, 0, 0.5f);
 }
 
-// Poppins 17 is the body font, Poppins 14 the caption font and Poppins 21 the
-// heading font. All three borrow the same embedded TTF bytes.
+// Poppins 12 is the micro-caption font, 14 the caption font, 17 the body font
+// and 21 the heading font. All four borrow the same embedded TTF bytes.
 inline void loadFonts()
 {
     ImGuiIO& io = ImGui::GetIO();
@@ -218,6 +240,8 @@ inline void loadFonts()
     cfg.PixelSnapH = true;
 
     const ImWchar* ranges = io.Fonts->GetGlyphRangesDefault();
+    tinyFont = io.Fonts->AddFontFromMemoryTTF(const_cast<unsigned char*>(kPoppinsRegular),
+        static_cast<int>(kPoppinsRegularSize), 12.f, &cfg, ranges);
     smallFont = io.Fonts->AddFontFromMemoryTTF(const_cast<unsigned char*>(kPoppinsRegular),
         static_cast<int>(kPoppinsRegularSize), 14.f, &cfg, ranges);
     regularFont = io.Fonts->AddFontFromMemoryTTF(const_cast<unsigned char*>(kPoppinsRegular),

@@ -71,41 +71,9 @@ ImU32 teamColor(int team)
     }
 }
 
-const char* keyName(int vk)
+std::string keyName(int vk)
 {
-    static char buffer[24];
-    switch (vk) {
-    case VK_LBUTTON: return "MOUSE1";
-    case VK_RBUTTON: return "MOUSE2";
-    case VK_MBUTTON: return "MOUSE3";
-    case VK_XBUTTON1: return "MOUSE4";
-    case VK_XBUTTON2: return "MOUSE5";
-    case VK_INSERT: return "INSERT";
-    case VK_DELETE: return "DELETE";
-    case VK_HOME: return "HOME";
-    case VK_END: return "END";
-    case VK_PRIOR: return "PGUP";
-    case VK_NEXT: return "PGDN";
-    case VK_SPACE: return "SPACE";
-    case VK_LSHIFT: return "LSHIFT";
-    case VK_RSHIFT: return "RSHIFT";
-    case VK_LCONTROL: return "LCTRL";
-    case VK_RCONTROL: return "RCTRL";
-    case VK_TAB: return "TAB";
-    case VK_CAPITAL: return "CAPS";
-    default: break;
-    }
-    if (vk >= VK_F1 && vk <= VK_F12) {
-        std::snprintf(buffer, sizeof(buffer), "F%d", vk - VK_F1 + 1);
-        return buffer;
-    }
-    if ((vk >= 'A' && vk <= 'Z') || (vk >= '0' && vk <= '9')) {
-        buffer[0] = static_cast<char>(vk);
-        buffer[1] = '\0';
-        return buffer;
-    }
-    std::snprintf(buffer, sizeof(buffer), "VK 0x%02X", vk);
-    return buffer;
+    return nf::keyDisplayName(vk);
 }
 
 void pollKeyCapture()
@@ -152,7 +120,7 @@ void rebindRow(const char* label, int slot, std::atomic<int>& binding)
     KeyCapture& state = capture();
     ImGui::TextUnformatted(label);
     ImGui::SameLine(170.f);
-    ImGui::TextColored(ImVec4(0.65f, 0.85f, 1.f, 1.f), "%s", keyName(binding.load()));
+    ImGui::TextColored(ImVec4(0.65f, 0.85f, 1.f, 1.f), "%s", keyName(binding.load()).c_str());
     ImGui::SameLine(300.f);
     char id[64]{};
     std::snprintf(id, sizeof(id), "rebind##%d", slot);
@@ -190,6 +158,24 @@ void keybindRow(const char* key, const char* label, int slot, std::atomic<int>& 
     ImDrawList* draw = ImGui::GetWindowDrawList();
     const bool capturing = capture().slot == slot;
     widgets::text(draw, theme::regularFont, 17.f, ImVec2(pos.x + 10.f, pos.y + 5.f), theme::textColor, label);
+    // 1.67: a small warning dot marks a key that is bound to more than one slot.
+    {
+        const int v = binding.load();
+        if (v != 0) {
+            const int all[] = { gSet.menuKey.load(), gSet.aimKey.load(), gSet.triggerKey.load(),
+                gSet.panicKey.load(), gSet.espToggleKey.load(), gSet.aimBotToggleKey.load(),
+                gSet.panicDisableKey.load(), gSet.crosshairCycleKey.load(),
+                gSet.presetCycleKey.load(), gSet.radarCycleKey.load() };
+            int uses = 0;
+            for (int k : all) if (k == v) ++uses;
+            if (uses > 1) {
+                const float lw = widgets::textSize(theme::regularFont, 17.f, label).x;
+                const float dx = pos.x + 10.f + lw + 12.f;
+                draw->AddCircleFilled(ImVec2(dx, pos.y + 16.f), 3.5f, theme::col(theme::warning), 12);
+                widgets::text(draw, theme::tinyFont, 12.f, ImVec2(dx + 8.f, pos.y + 9.f), theme::warning, "shared");
+            }
+        }
+    }
     const std::string value = capturing ? "press a key..." : keyName(binding.load());
     ImGui::SetCursorScreenPos(ImVec2(pos.x + width - 174.f, pos.y + 3.f));
     if (widgets::pillButton("##bind", value.c_str(), false, capturing, 164.f, 28.f))
@@ -229,43 +215,33 @@ void noteLine(const char* textValue, const ImVec4& color = theme::mutedText)
     ImGui::SetCursorScreenPos(ImVec2(pos.x, pos.y + 22.f));
 }
 
-// 1.24: mini preview of the selected ESP box style, drawn with the same shapes
-// drawEsp uses so what the preview shows is what the overlay draws. For the 3D
-// style the depth offset mimics the projected cage.
-void boxStylePreview(ImDrawList* draw, const ImVec2& pos, float w, float h, int style, ImU32 color)
+// 1.67: small label above a control row.
+void labelText(const char* label, const ImVec4& color)
 {
-    const float arm = std::max(4.f, std::min(w, h) * 0.28f);
-    const ImVec2 br(pos.x + w, pos.y + h);
-    switch (style) {
-    case 1: // corners
-        draw->AddLine(pos, ImVec2(pos.x + arm, pos.y), color, 1.5f);
-        draw->AddLine(pos, ImVec2(pos.x, pos.y + arm), color, 1.5f);
-        draw->AddLine(ImVec2(br.x - arm, br.y), br, color, 1.5f);
-        draw->AddLine(ImVec2(br.x, br.y - arm), br, color, 1.5f);
-        draw->AddLine(ImVec2(br.x - arm, pos.y), ImVec2(br.x, pos.y), color, 1.5f);
-        draw->AddLine(ImVec2(br.x, pos.y), ImVec2(br.x, pos.y + arm), color, 1.5f);
-        draw->AddLine(ImVec2(pos.x, br.y), ImVec2(pos.x + arm, br.y), color, 1.5f);
-        draw->AddLine(ImVec2(pos.x, br.y - arm), ImVec2(pos.x, br.y), color, 1.5f);
-        break;
-    case 2: // filled
-        draw->AddRectFilled(pos, br, (color & 0x00FFFFFFu) | (30u << 24));
-        draw->AddRect(pos, br, color, 0.f, 0, 1.6f);
-        break;
-    case 3: { // 3D cage
-        const float dx = w * 0.22f, dy = -h * 0.18f;
-        const ImVec2 back(pos.x + dx, pos.y + dy), backR(br.x + dx, br.y + dy);
-        draw->AddRect(pos, br, color, 0.f, 0, 1.5f);
-        draw->AddRect(back, backR, (color & 0x00FFFFFFu) | (140u << 24), 0.f, 0, 1.2f);
-        draw->AddLine(pos, back, color, 1.2f);
-        draw->AddLine(ImVec2(br.x, pos.y), ImVec2(backR.x, back.y), color, 1.2f);
-        draw->AddLine(ImVec2(pos.x, br.y), ImVec2(back.x, backR.y), color, 1.2f);
-        draw->AddLine(br, backR, color, 1.2f);
-        break;
+    if (!widgets::matchesFilter(label)) return;
+    const ImVec2 pos = ImGui::GetCursorScreenPos();
+    const float width = widgets::rowWidth();
+    ImDrawList* draw = ImGui::GetWindowDrawList();
+    widgets::text(draw, theme::smallFont, 14.f, ImVec2(pos.x + 10.f, pos.y + 2.f), color, label);
+    ImGui::SetCursorScreenPos(pos);
+    ImGui::Dummy(ImVec2(std::max(1.f, width), 20.f));
+    ImGui::SetCursorScreenPos(ImVec2(pos.x, pos.y + 20.f));
+}
+
+// 1.67: one row of status chips inside a card.
+void chipRow(const std::vector<std::pair<std::string, ImVec4>>& chips)
+{
+    const ImVec2 pos = ImGui::GetCursorScreenPos();
+    const float width = widgets::rowWidth();
+    ImDrawList* draw = ImGui::GetWindowDrawList();
+    float x = pos.x + 10.f;
+    for (const auto& c : chips) {
+        const float w = widgets::drawChip(draw, ImVec2(x, pos.y + 2.f), c.first.c_str(), c.second);
+        x += w + 8.f;
     }
-    default: // full
-        draw->AddRect(pos, br, color, 0.f, 0, 1.6f);
-        break;
-    }
+    ImGui::SetCursorScreenPos(pos);
+    ImGui::Dummy(ImVec2(std::max(1.f, width), 28.f));
+    ImGui::SetCursorScreenPos(ImVec2(pos.x, pos.y + 32.f));
 }
 
 // 1.25: crosshair colors. Same palette ids as crosshairColor in Settings.
@@ -317,10 +293,11 @@ void drawCrosshairOverlayImpl()
 }
 
 // 1.25: dismissible HUD stats strip at the top-centre. Same text builder as
-// the HUD chip line so the two never disagree.
+// the HUD chip line so the two never disagree. 1.67: rounded pill with a
+// status dot, bright text and a compact narrow-display variant.
 void drawHudStripImpl(const State& state)
 {
-    if (!gSet.hudStrip.load() || gPanic.load()) return;
+    if (!gSet.hudStrip.load() || gPanic.load() || gSet.zenHud.load()) return;
     size_t alive = 0;
     for (const auto& p : state.players)
         if (!p.self && !p.dying) ++alive;
@@ -346,40 +323,57 @@ void drawHudStripImpl(const State& state)
     // 1.55: average and 1% low over the last 120 frames, named only on a dip.
     static nf::FpsWindow sStripFpsWin;
     sStripFpsWin.add(stripFps);
-    std::string text = nf::hudStripText(state.world != 0, alive, nearest,
-        state.camera.valid, stripFps, app::versionString(), sStripPeak);
-    text += nf::fpsLowText(sStripFpsWin.count, sStripFpsWin.avg(), sStripFpsWin.low1());
-    // 1.58: the average frame time, named whenever the average itself is.
-    text += nf::frameMsText(sStripFpsWin.avg());
-    // 1.62: the floor flag, once the rolling window is real.
-    text += nf::hudLowFpsText(sStripFpsWin.count, sStripFpsWin.avg());
-    // 1.56: how long this overlay has been up, named after the first minute.
-    static const ULONGLONG sStripStartMs = GetTickCount64();
-    text += nf::hudUptimeText(static_cast<unsigned long long>(GetTickCount64() - sStripStartMs));
-    // 1.65: session peak hits/min, named after two minutes of play.
-    text += nf::hudPeakHitsText(static_cast<unsigned long long>(GetTickCount64() - sStripStartMs),
-                                gHitHits.load());
-    // 1.57: local time closes the strip - the one watermark every player reads.
-    {
-        SYSTEMTIME local{};
-        GetLocalTime(&local);
-        text += nf::hudClockText(static_cast<int>(local.wHour), static_cast<int>(local.wMinute));
-    }
-    // 1.59: session hit total, first fire on.
-    text += nf::hitsText(gHitHits.load());
-    // 1.60: the best chain of the session, named once a chain of 2+ lands.
-    text += nf::bestStreakText(gHitStreakBest.load());
-    ImDrawList* draw = ImGui::GetBackgroundDrawList();
     const ImVec2 display = ImGui::GetIO().DisplaySize;
-    ImFont* font = theme::smallFont;
-    const ImVec2 ts = font ? font->CalcTextSizeA(14.f, 100000.f, 0.f, text.c_str())
+    const bool narrow = nf::narrowHud(display.x);
+    std::string text;
+    if (narrow) {
+        text = nf::hudNarrowText(state.world != 0, alive, nearest, state.camera.valid, stripFps, sStripPeak);
+    } else {
+        text = nf::hudStripText(state.world != 0, alive, nearest,
+            state.camera.valid, stripFps, app::versionString(), sStripPeak);
+        text += nf::fpsLowText(sStripFpsWin.count, sStripFpsWin.avg(), sStripFpsWin.low1());
+        // 1.58: the average frame time, named whenever the average itself is.
+        text += nf::frameMsText(sStripFpsWin.avg());
+        // 1.62: the floor flag, once the rolling window is real.
+        text += nf::hudLowFpsText(sStripFpsWin.count, sStripFpsWin.avg());
+        // 1.56: how long this overlay has been up, named after the first minute.
+        static const ULONGLONG sStripStartMs = GetTickCount64();
+        text += nf::hudUptimeText(static_cast<unsigned long long>(GetTickCount64() - sStripStartMs));
+        // 1.65: session peak hits/min, named after two minutes of play.
+        text += nf::hudPeakHitsText(static_cast<unsigned long long>(GetTickCount64() - sStripStartMs),
+                                    gHitHits.load());
+        // 1.57: local time closes the strip - the one watermark every player reads.
+        {
+            SYSTEMTIME local{};
+            GetLocalTime(&local);
+            text += nf::hudClockText(static_cast<int>(local.wHour), static_cast<int>(local.wMinute));
+        }
+        // 1.59: session hit total, first fire on.
+        text += nf::hitsText(gHitHits.load());
+        // 1.60: the best chain of the session, named once a chain of 2+ lands.
+        text += nf::bestStreakText(gHitStreakBest.load());
+    }
+    ImDrawList* draw = ImGui::GetBackgroundDrawList();
+    ImFont* font = narrow ? theme::tinyFont : theme::smallFont;
+    const float fontPx = narrow ? 12.f : 14.f;
+    const ImVec2 ts = font ? font->CalcTextSizeA(fontPx, 100000.f, 0.f, text.c_str())
                            : ImGui::CalcTextSize(text.c_str());
-    const ImVec2 pos((display.x - ts.x) * 0.5f, 8.f);
-    draw->AddRectFilled(ImVec2(pos.x - 10.f, pos.y - 4.f), ImVec2(pos.x + ts.x + 10.f, pos.y + ts.y + 4.f),
-        IM_COL32(8, 10, 12, 140), 6.f);
-    widgets::text(draw, theme::smallFont, 14.f, pos, theme::mutedText, text.c_str());
+    const float padX = narrow ? 10.f : 14.f;
+    const float h = narrow ? 24.f : 28.f;
+    const float dotW = 14.f;
+    const float x0 = (display.x - ts.x) * 0.5f - padX - dotW;
+    const float y0 = narrow ? 8.f : 10.f;
+    const float x1 = x0 + ts.x + padX * 2.f + dotW;
+    const float y1 = y0 + h;
+    const bool inMatch = state.world != 0 && state.listOk && !state.players.empty();
+    const ImVec4 dotCol = !state.world ? theme::warning : (inMatch ? theme::success : theme::danger);
+    draw->AddRectFilled(ImVec2(x0 + 1.f, y0 + 2.f), ImVec2(x1 + 1.f, y1 + 2.f), IM_COL32(0, 0, 0, 70), h * 0.5f);
+    draw->AddRectFilled(ImVec2(x0, y0), ImVec2(x1, y1), IM_COL32(10, 12, 16, 190), h * 0.5f);
+    draw->AddRect(ImVec2(x0, y0), ImVec2(x1, y1), theme::col(theme::strokeColor, 0.9f), h * 0.5f, 0, 1.f);
+    draw->AddCircleFilled(ImVec2(x0 + padX + 3.f, y0 + h * 0.5f), 3.f, theme::col(dotCol), 12);
+    widgets::text(draw, font, fontPx, ImVec2(x0 + padX + dotW, y0 + (h - ts.y) * 0.5f),
+        theme::textColor, text.c_str());
 }
-
 ImVec4 offsetStatusColor()
 {
     const std::string shortLabel = app::offsetsStatusShort();
@@ -425,6 +419,7 @@ std::string snapshotState()
     j["zeroDecrypt"] = gSet.zeroDecrypt.load();
     j["nullAimFallback"] = gSet.nullAimFallback.load();
     j["themeId"] = gSet.themeId.load();
+    j["reduceMotion"] = gSet.reduceMotion.load();
     j["radarPulse"] = gSet.radarPulse.load();
     j["onboardingDone"] = gSet.onboardingDone.load();
     j["panicDisableKey"] = gSet.panicDisableKey.load(); // 1.24
@@ -494,6 +489,7 @@ void applySnapshotState(const std::string& state)
     flag("zeroDecrypt", gSet.zeroDecrypt);
     flag("nullAimFallback", gSet.nullAimFallback);
     num("themeId", gSet.themeId);
+    flag("reduceMotion", gSet.reduceMotion);
     flag("radarPulse", gSet.radarPulse);
     flag("soundAlerts", gSet.soundAlerts); flag("hudStrip", gSet.hudStrip); // 1.25
     flag("crosshairOn", gSet.crosshairOn); // 1.25
@@ -555,21 +551,35 @@ void drawHud(const State& state)
 {
     if (!gSet.hud.load() || gPanic.load()) return;
 
+    ImDrawList* draw = ImGui::GetBackgroundDrawList();
+    const ImVec2 hudDsp = ImGui::GetIO().DisplaySize;
+    const bool narrow = nf::narrowHud(hudDsp.x);
+    const auto toneColor = [](int tone) -> ImVec4 {
+        switch (tone) {
+        case 1: return theme::success;
+        case 2: return theme::warning;
+        case 3: return theme::danger;
+        default: return theme::textColor;
+        }
+    };
+
     // 1.48: auto-save confirmation pill (top-right), survives zen mode off only.
     if (!gSet.zenHud.load()) {
         const float savedA = nf::savedFlashAlpha(static_cast<long long>(GetTickCount64()),
             gAutoSaveAtMs.load());
         if (savedA > 0.01f) {
-            const ImVec2 dsp = ImGui::GetIO().DisplaySize;
-            ImDrawList* sdraw = ImGui::GetBackgroundDrawList();
             const char* label = "saved";
-            const ImVec2 tsz = ImGui::CalcTextSize(label);
-            const float w = tsz.x + 16.f, h = tsz.y + 8.f;
-            const float x1 = dsp.x - 10.f, y1 = 10.f, x0 = x1 - w, y0 = y1;
-            sdraw->AddRectFilled(ImVec2(x0, y0), ImVec2(x1, y0 + h),
-                IM_COL32(8, 10, 12, static_cast<int>(130 * savedA)), 4.f);
-            sdraw->AddText(ImVec2(x0 + 8.f, y0 + 4.f),
-                IM_COL32(120, 220, 120, static_cast<int>(235 * savedA)), label);
+            const ImVec2 tsz = widgets::textSize(theme::smallFont, 14.f, label);
+            const float w = tsz.x + 40.f, h = 26.f;
+            const float x1 = hudDsp.x - 12.f, y0 = 10.f, x0 = x1 - w;
+            draw->AddRectFilled(ImVec2(x0, y0), ImVec2(x1, y0 + h),
+                theme::col(theme::success, 0.14f * savedA), h * 0.5f);
+            draw->AddRect(ImVec2(x0, y0), ImVec2(x1, y0 + h),
+                theme::col(theme::success, 0.40f * savedA), h * 0.5f, 0, 1.f);
+            widgets::drawIcon(draw, ImVec2(x0 + 15.f, y0 + h * 0.5f), 6,
+                ImVec4(theme::success.x, theme::success.y, theme::success.z, savedA), 0.72f);
+            widgets::text(draw, theme::smallFont, 14.f, ImVec2(x0 + 27.f, y0 + (h - tsz.y) * 0.5f),
+                ImVec4(theme::textColor.x, theme::textColor.y, theme::textColor.z, savedA), label);
         }
     }
 
@@ -579,26 +589,36 @@ void drawHud(const State& state)
     if (zen) return;
 
     // 1.27: FPS sparkline — one sample per frame, rendered as bars at the
-    // top-left. Pure logic (FpsSparkline) is unit tested; this only feeds it.
-    if (gSet.fpsGraph.load()) {
+    // top-right. Pure logic (FpsSparkline) is unit tested; this only feeds it.
+    if (gSet.fpsGraph.load() && !narrow) {
         static nf::FpsSparkline spark;
         spark.push(ImGui::GetIO().Framerate);
-        ImDrawList* sdraw = ImGui::GetBackgroundDrawList();
-        const float boxW = 90.f, boxH = 26.f;
-        const ImVec2 origin(10.f, 10.f);
-        sdraw->AddRectFilled(origin, ImVec2(origin.x + boxW, origin.y + boxH),
-            IM_COL32(8, 10, 12, 130), 4.f);
+        const float boxW = 104.f, boxH = 32.f;
+        const ImVec2 origin(hudDsp.x - boxW - 12.f, 10.f);
+        draw->AddRectFilled(origin, ImVec2(origin.x + boxW, origin.y + boxH),
+            IM_COL32(10, 12, 16, 185), 8.f);
+        draw->AddRect(origin, ImVec2(origin.x + boxW, origin.y + boxH),
+            theme::col(theme::strokeColor, 0.9f), 8.f, 0, 1.f);
+        widgets::text(draw, theme::tinyFont, 12.f, ImVec2(origin.x + 8.f, origin.y + 3.f),
+            theme::mutedText, "fps");
+        char cur[16]{};
+        std::snprintf(cur, sizeof(cur), "%.0f", ImGui::GetIO().Framerate);
+        const ImVec2 cw = widgets::textSize(theme::tinyFont, 12.f, cur);
+        widgets::text(draw, theme::tinyFont, 12.f, ImVec2(origin.x + boxW - cw.x - 8.f, origin.y + 3.f),
+            theme::textColor, cur);
         float lo = 0.f, hi = 0.f;
         spark.minMax(lo, hi);
         const int n = spark.count;
+        const float barArea = boxH - 18.f;
+        const float barW = (boxW - 16.f) / static_cast<float>(nf::FpsSparkline::kCapacity);
+        const ImVec4 barCol = ImGui::GetIO().Framerate < 45.f ? theme::warning : theme::success;
         for (int i = 0; i < n; ++i) {
             const float v = spark.at(i);
-            const float h = nf::sparklineBarHeight(v, lo, hi, boxH - 4.f);
-            const float x = origin.x + 3.f + i * (boxW - 6.f) / static_cast<float>(nf::FpsSparkline::kCapacity);
-            sdraw->AddRectFilled(ImVec2(x, origin.y + boxH - 2.f - h),
-                ImVec2(x + std::max(1.f, (boxW - 6.f) / static_cast<float>(nf::FpsSparkline::kCapacity) - 1.f),
-                    origin.y + boxH - 2.f),
-                IM_COL32(120, 230, 150, 200), 0.f);
+            const float h = nf::sparklineBarHeight(v, lo, hi, barArea);
+            const float x = origin.x + 8.f + i * barW;
+            draw->AddRectFilled(ImVec2(x, origin.y + boxH - 5.f - h),
+                ImVec2(x + std::max(1.f, barW - 1.f), origin.y + boxH - 5.f),
+                theme::col(barCol, 0.85f), 0.f);
         }
     }
 
@@ -627,72 +647,110 @@ void drawHud(const State& state)
     static float sPeakFps = 0.f;
     const float curFps = ImGui::GetIO().Framerate;
     sPeakFps = nf::hudPeakFps(curFps, sPeakFps);
-    char peakSuffix[48]{};
-    if (nf::hudShowPeak(curFps, sPeakFps))
-        std::snprintf(peakSuffix, sizeof(peakSuffix), "  (peak %.0f)", sPeakFps);
-    char text[256]{};
-    if (nearest >= 0.0)
-        std::snprintf(text, sizeof(text), "nightfall  world %s  players %zu  nearest %.0f m  camera %s  %.0f fps%s",
-            state.world ? "ok" : "none", alive, nearest, state.camera.valid ? "ok" : "none",
-            curFps, peakSuffix);
-    else
-        std::snprintf(text, sizeof(text), "nightfall  world %s  players %zu  camera %s  %.0f fps%s",
-            state.world ? "ok" : "none", alive, state.camera.valid ? "ok" : "none",
-            curFps, peakSuffix);
 
     const bool inMatch = state.world != 0 && state.listOk && !state.players.empty();
-    const ImU32 color = !state.world ? IM_COL32(255, 190, 80, 235)
-                                     : (inMatch ? IM_COL32(120, 230, 150, 235) : IM_COL32(255, 120, 110, 235));
     const char* hint = "";
     if (!state.world) hint = "no world - launch Fortnite, then run --update-offsets after a patch";
     else if (!state.listOk) hint = "player list unreadable - run --update-offsets";
     else if (state.players.empty()) hint = "in lobby? waiting for a match";
     else if (!state.camera.valid) hint = "camera unresolved";
 
-    // 1.49: narrow displays (< 480 px, e.g. 390x844) get the compact status
-    // line and short hint so nothing is clipped at the right edge.
-    const ImVec2 hudDsp = ImGui::GetIO().DisplaySize;
-    const bool narrow = nf::narrowHud(hudDsp.x);
-    const std::string narrowText = narrow
-        ? nf::hudNarrowText(state.world != 0, alive, nearest, state.camera.valid, ImGui::GetIO().Framerate, sPeakFps)
-        : std::string();
-    const char* narrowHint = narrow
-        ? nf::hudNarrowHint(state.world != 0, state.listOk, !state.players.empty(), state.camera.valid)
-        : "";
-    const char* shownText = narrow ? narrowText.c_str() : text;
-    const char* shownHint = narrow ? narrowHint : hint;
-    ImDrawList* draw = ImGui::GetBackgroundDrawList();
-    const ImVec2 at = narrow ? ImVec2(10.f, 12.f) : ImVec2(18.f, 14.f);
-    ImFont* font = narrow ? theme::smallFont : theme::mediumFont;
-    const float fontPx = narrow ? 15.f : 21.f;
-    const ImVec2 size = font ? font->CalcTextSizeA(fontPx, 100000.f, 0.f, shownText)
-                             : ImGui::CalcTextSize(shownText);
-
     // 1.24: panic-disable feedback: a top-centre banner that flashes for 1.5 s
     // after the panic disable key fires (alpha envelope in nf::panicFlashAlpha).
     const float flashAlpha = nf::panicFlashAlpha(ImGui::GetTime() - app::gPanicFlashAt.load());
     if (flashAlpha > 0.01f) {
         const char* banner = "PANIC - aim / trigger / ESP disabled";
-        const ImVec2 bs = ImGui::CalcTextSize(banner);
-        const ImVec2 displaySize = ImGui::GetIO().DisplaySize;
-        const ImVec2 bp((displaySize.x - bs.x) * 0.5f, 16.f);
-        ImU32 flashCol = IM_COL32(255, 205, 70, 235);
-        draw->AddRectFilled(ImVec2(bp.x - 10.f, bp.y - 5.f), ImVec2(bp.x + bs.x + 10.f, bp.y + bs.y + 5.f),
-            IM_COL32(40, 12, 12, static_cast<int>(170 * flashAlpha)), 6.f);
-        draw->AddRect(ImVec2(bp.x - 10.f, bp.y - 5.f), ImVec2(bp.x + bs.x + 10.f, bp.y + bs.y + 5.f),
-            (flashCol & 0x00FFFFFFu) | (static_cast<ImU32>(flashAlpha * 235.f) << 24), 6.f, 0, 2.f);
-        draw->AddText(ImVec2(bp.x + 1.f, bp.y + 1.f), IM_COL32(0, 0, 0, static_cast<int>(190 * flashAlpha)), banner);
-        draw->AddText(bp, (flashCol & 0x00FFFFFFu) | (static_cast<ImU32>(flashAlpha * 255.f) << 24), banner);
+        const ImVec2 bs = widgets::textSize(theme::smallFont, 14.f, banner);
+        const float bw = bs.x + 46.f, bh = 30.f;
+        const ImVec2 bp((hudDsp.x - bw) * 0.5f, 46.f);
+        draw->AddRectFilled(bp, ImVec2(bp.x + bw, bp.y + bh),
+            theme::col(theme::danger, 0.20f * flashAlpha), bh * 0.5f);
+        draw->AddRect(bp, ImVec2(bp.x + bw, bp.y + bh),
+            theme::col(theme::danger, 0.75f * flashAlpha), bh * 0.5f, 0, 1.5f);
+        widgets::drawIcon(draw, ImVec2(bp.x + 18.f, bp.y + bh * 0.5f), 8,
+            ImVec4(theme::danger.x, theme::danger.y, theme::danger.z, flashAlpha), 0.8f);
+        widgets::text(draw, theme::smallFont, 14.f, ImVec2(bp.x + 32.f, bp.y + (bh - bs.y) * 0.5f),
+            ImVec4(theme::textColor.x, theme::textColor.y, theme::textColor.z, flashAlpha), banner);
     }
 
-    draw->AddRectFilled(ImVec2(at.x - 8.f, at.y - 5.f),
-        ImVec2(std::min(hudDsp.x - 2.f, at.x + size.x + 8.f), at.y + size.y + 5.f), IM_COL32(0, 0, 0, 140), 4.f);
-    if (font) draw->AddText(font, fontPx, at, color, shownText);
-    else draw->AddText(at, color, shownText);
-    if (*shownHint) {
-        const ImVec2 hintAt(at.x, at.y + size.y + 2.f);
-        if (font) draw->AddText(font, fontPx, hintAt, color, shownHint);
-        else draw->AddText(hintAt, color, shownHint);
+    // 1.67: top-left status card. Wide displays get a segmented card (status
+    // dot + brand + label/value pairs); narrow displays keep the compact line.
+    float nextY = 14.f;
+    if (narrow) {
+        const std::string narrowText = nf::hudNarrowText(state.world != 0, alive, nearest,
+            state.camera.valid, curFps, sPeakFps);
+        const char* narrowHint = nf::hudNarrowHint(state.world != 0, state.listOk,
+            !state.players.empty(), state.camera.valid);
+        const ImVec2 ts = widgets::textSize(theme::smallFont, 14.f, narrowText.c_str());
+        const float padX = 10.f, h = 28.f;
+        const float x0 = 10.f, y0 = 10.f;
+        const float x1 = std::min(hudDsp.x - 8.f, x0 + ts.x + padX * 2.f + 14.f);
+        const ImVec4 dotCol = !state.world ? theme::warning : (inMatch ? theme::success : theme::danger);
+        draw->AddRectFilled(ImVec2(x0, y0), ImVec2(x1, y0 + h), IM_COL32(10, 12, 16, 190), 8.f);
+        draw->AddRect(ImVec2(x0, y0), ImVec2(x1, y0 + h), theme::col(theme::strokeColor, 0.9f), 8.f, 0, 1.f);
+        draw->AddCircleFilled(ImVec2(x0 + padX + 3.f, y0 + h * 0.5f), 3.f, theme::col(dotCol), 12);
+        widgets::text(draw, theme::smallFont, 14.f, ImVec2(x0 + padX + 14.f, y0 + (h - ts.y) * 0.5f),
+            theme::textColor, narrowText.c_str());
+        nextY = y0 + h + 6.f;
+        if (*narrowHint) {
+            const ImVec2 hs = widgets::textSize(theme::tinyFont, 12.f, narrowHint);
+            draw->AddRectFilled(ImVec2(x0, nextY), ImVec2(std::min(hudDsp.x - 8.f, x0 + hs.x + 16.f), nextY + 22.f),
+                theme::col(theme::warning, 0.14f), 6.f);
+            widgets::text(draw, theme::tinyFont, 12.f, ImVec2(x0 + 8.f, nextY + 3.f),
+                theme::warning, narrowHint);
+            nextY += 28.f;
+        }
+    } else {
+        const nf::HudStatusModel model = nf::hudStatusModel(state.world != 0, alive, nearest,
+            state.camera.valid, curFps, sPeakFps);
+        const ImVec2 brandSize = widgets::textSize(theme::mediumFont, 18.f, "nightfall");
+        const float padX = 14.f, h = 36.f;
+        const float labelPx = 12.f, valuePx = 14.f;
+        float contentW = 16.f + brandSize.x + 14.f;
+        for (const auto& seg : model.segments) {
+            contentW += widgets::textSize(theme::tinyFont, labelPx, seg.label.c_str()).x + 5.f
+                + widgets::textSize(theme::smallFont, valuePx, seg.value.c_str()).x + 14.f;
+        }
+        const float x0 = 18.f, y0 = 14.f;
+        const float x1 = std::min(hudDsp.x - 12.f, x0 + contentW + padX);
+        const float y1 = y0 + h;
+        draw->AddRectFilled(ImVec2(x0 + 1.f, y0 + 2.f), ImVec2(x1 + 1.f, y1 + 2.f), IM_COL32(0, 0, 0, 80), 10.f);
+        draw->AddRectFilled(ImVec2(x0, y0), ImVec2(x1, y1), IM_COL32(10, 12, 16, 196), 10.f);
+        draw->AddRectFilled(ImVec2(x0 + 10.f, y0 + 1.f), ImVec2(x1 - 10.f, y0 + 2.f),
+            theme::col(ImVec4(1.f, 1.f, 1.f, 0.06f)), 1.f);
+        draw->AddRect(ImVec2(x0, y0), ImVec2(x1, y1), theme::col(theme::strokeColor, 0.95f), 10.f, 0, 1.f);
+        const ImVec4 dotCol = toneColor(model.tone);
+        const float cy = y0 + h * 0.5f;
+        draw->AddCircleFilled(ImVec2(x0 + padX + 4.f, cy), 7.f, theme::col(dotCol, 0.18f), 16);
+        draw->AddCircleFilled(ImVec2(x0 + padX + 4.f, cy), 3.6f, theme::col(dotCol), 12);
+        float tx = x0 + padX + 16.f;
+        widgets::text(draw, theme::mediumFont, 18.f, ImVec2(tx, cy - brandSize.y * 0.5f - 1.f),
+            theme::textColor, "nightfall");
+        tx += brandSize.x + 14.f;
+        draw->AddLine(ImVec2(tx - 7.f, y0 + 9.f), ImVec2(tx - 7.f, y1 - 9.f), theme::col(theme::strokeColor));
+        for (const auto& seg : model.segments) {
+            const ImVec2 ls = widgets::textSize(theme::tinyFont, labelPx, seg.label.c_str());
+            const ImVec2 vs = widgets::textSize(theme::smallFont, valuePx, seg.value.c_str());
+            widgets::text(draw, theme::tinyFont, labelPx, ImVec2(tx, cy - ls.y * 0.5f),
+                theme::mutedText, seg.label.c_str());
+            tx += ls.x + 5.f;
+            widgets::text(draw, theme::smallFont, valuePx, ImVec2(tx, cy - vs.y * 0.5f - 1.f),
+                toneColor(seg.tone), seg.value.c_str());
+            tx += vs.x + 14.f;
+        }
+        nextY = y1 + 8.f;
+        if (*hint) {
+            const ImVec2 hs = widgets::textSize(theme::smallFont, 13.f, hint);
+            const float hw = hs.x + 34.f;
+            draw->AddRectFilled(ImVec2(x0, nextY), ImVec2(std::min(hudDsp.x - 12.f, x0 + hw), nextY + 26.f),
+                theme::col(theme::warning, 0.14f), 8.f);
+            draw->AddRect(ImVec2(x0, nextY), ImVec2(std::min(hudDsp.x - 12.f, x0 + hw), nextY + 26.f),
+                theme::col(theme::warning, 0.35f), 8.f, 0, 1.f);
+            draw->AddCircleFilled(ImVec2(x0 + 13.f, nextY + 13.f), 3.f, theme::col(theme::warning), 10);
+            widgets::text(draw, theme::smallFont, 13.f, ImVec2(x0 + 22.f, nextY + (26.f - hs.y) * 0.5f),
+                theme::warning, hint);
+            nextY += 34.f;
+        }
     }
 
     // 1.51: low-FPS warning chip (bottom-right, wide displays only). Once the
@@ -709,16 +767,18 @@ void drawHud(const State& state)
         }
         const std::string warn = nf::lowFpsWarning(fpsNow, sLowFpsSince, nowMs);
         if (!warn.empty()) {
-            const ImVec2 ws = ImGui::CalcTextSize(warn.c_str());
-            const ImVec2 wp(hudDsp.x - ws.x - 18.f, hudDsp.y - ws.y - 36.f);
-            draw->AddRectFilled(ImVec2(wp.x - 8.f, wp.y - 4.f), ImVec2(wp.x + ws.x + 8.f, wp.y + ws.y + 4.f),
-                IM_COL32(46, 30, 6, 180), 4.f);
-            draw->AddText(wp, IM_COL32(255, 196, 90, 235), warn.c_str());
+            const ImVec2 ws = widgets::textSize(theme::smallFont, 14.f, warn.c_str());
+            const float ww = ws.x + 34.f, wh = 26.f;
+            const ImVec2 wp(hudDsp.x - ww - 18.f, hudDsp.y - wh - 44.f);
+            draw->AddRectFilled(wp, ImVec2(wp.x + ww, wp.y + wh), theme::col(theme::warning, 0.16f), wh * 0.5f);
+            draw->AddRect(wp, ImVec2(wp.x + ww, wp.y + wh), theme::col(theme::warning, 0.40f), wh * 0.5f, 0, 1.f);
+            draw->AddCircleFilled(ImVec2(wp.x + 14.f, wp.y + wh * 0.5f), 3.f, theme::col(theme::warning), 10);
+            widgets::text(draw, theme::smallFont, 14.f, ImVec2(wp.x + 23.f, wp.y + (wh - ws.y) * 0.5f),
+                theme::warning, warn.c_str());
         }
     }
 
-    // 1.11: spectator count badge (top-left, below the status line).
-    float nextY = at.y + size.y + 26.f;
+    // 1.11: spectator count badge (top-left, below the status card).
     if (gSet.spectators.load()) {
         int spectatorCount = -1;
         for (const auto& p : state.players) {
@@ -726,14 +786,15 @@ void drawHud(const State& state)
         }
         const std::string badge = nf::spectatorBadge(spectatorCount);
         if (!badge.empty()) {
-            const ImVec2 at2(at.x, nextY);
-            const ImVec2 bs = ImGui::CalcTextSize(badge.c_str());
-            draw->AddRectFilled(ImVec2(at2.x - 6.f, at2.y - 3.f),
-                ImVec2(at2.x + bs.x + 10.f, at2.y + bs.y + 3.f), IM_COL32(120, 20, 20, 170), 4.f);
-            draw->AddRect(ImVec2(at2.x - 6.f, at2.y - 3.f),
-                ImVec2(at2.x + bs.x + 10.f, at2.y + bs.y + 3.f), IM_COL32(255, 120, 110, 200), 4.f, 0, 1.f);
-            draw->AddText(at2, IM_COL32(255, 225, 220, 235), badge.c_str());
-            nextY += bs.y + 8.f;
+            const ImVec2 bs = widgets::textSize(theme::smallFont, 14.f, badge.c_str());
+            const float bw = bs.x + 40.f, bh = 26.f;
+            const ImVec2 at2(narrow ? 10.f : 18.f, nextY);
+            draw->AddRectFilled(at2, ImVec2(at2.x + bw, at2.y + bh), theme::col(theme::danger, 0.16f), bh * 0.5f);
+            draw->AddRect(at2, ImVec2(at2.x + bw, at2.y + bh), theme::col(theme::danger, 0.45f), bh * 0.5f, 0, 1.f);
+            widgets::drawIcon(draw, ImVec2(at2.x + 16.f, at2.y + bh * 0.5f), 0, theme::danger, 0.72f);
+            widgets::text(draw, theme::smallFont, 14.f, ImVec2(at2.x + 29.f, at2.y + (bh - bs.y) * 0.5f),
+                theme::textColor, badge.c_str());
+            nextY += bh + 6.f;
         }
     }
 
@@ -760,44 +821,163 @@ void drawHud(const State& state)
         std::string badge = nf::targetBadge(targetName, targetDistance, locked);
         if (locked) badge += nf::lockAgeSuffix(gLockStartMs.load(), static_cast<long long>(GetTickCount64())); // 1.47
         if (!badge.empty()) {
-            const ImVec2 at3(at.x, nextY);
-            const ImVec2 bs = ImGui::CalcTextSize(badge.c_str());
+            const ImVec2 bs = widgets::textSize(theme::smallFont, 14.f, badge.c_str());
+            const float bw = bs.x + 40.f, bh = 26.f;
+            const ImVec2 at3(narrow ? 10.f : 18.f, nextY);
             const ImVec4 acc = theme::accent();
-            const ImU32 fill = IM_COL32(static_cast<int>(acc.x * 255), static_cast<int>(acc.y * 255), static_cast<int>(acc.z * 255), 60);
-            const ImU32 line = IM_COL32(static_cast<int>(acc.x * 255), static_cast<int>(acc.y * 255), static_cast<int>(acc.z * 255), 210);
-            draw->AddRectFilled(ImVec2(at3.x - 6.f, at3.y - 3.f),
-                ImVec2(at3.x + bs.x + 10.f, at3.y + bs.y + 3.f), fill, 4.f);
-            draw->AddRect(ImVec2(at3.x - 6.f, at3.y - 3.f),
-                ImVec2(at3.x + bs.x + 10.f, at3.y + bs.y + 3.f), line, 4.f, 0, 1.f);
-            draw->AddText(at3, IM_COL32(235, 232, 248, 240), badge.c_str());
+            draw->AddRectFilled(at3, ImVec2(at3.x + bw, at3.y + bh),
+                theme::col(ImVec4(acc.x, acc.y, acc.z, 0.16f)), bh * 0.5f);
+            draw->AddRect(at3, ImVec2(at3.x + bw, at3.y + bh),
+                theme::col(ImVec4(acc.x, acc.y, acc.z, 0.50f)), bh * 0.5f, 0, 1.f);
+            widgets::drawIcon(draw, ImVec2(at3.x + 16.f, at3.y + bh * 0.5f), 1, theme::accentBright(), 0.68f);
+            widgets::text(draw, theme::smallFont, 14.f, ImVec2(at3.x + 29.f, at3.y + (bh - bs.y) * 0.5f),
+                theme::textColor, badge.c_str());
         }
     }
 
     // 1.5: hotkey hint strip at the bottom left, built from the live binds.
-    // keyName() reuses a static buffer, so copy each name before concatenating.
     const std::string kMenu = keyName(gSet.menuKey.load());
     const std::string kPanic = keyName(gSet.panicKey.load());
     const std::string kEsp = keyName(gSet.espToggleKey.load());
     const std::string kAimbot = keyName(gSet.aimBotToggleKey.load());
     const std::string kAim = keyName(gSet.aimKey.load());
-    const std::string keys = "menu " + kMenu + "   panic " + kPanic + "   esp " + kEsp
-        + "   aim " + kAimbot + "   aim key " + kAim;
-    // 1.49: on narrow displays the strip keeps only the hotkey pairs that fit
-    // inside the screen width, so it never runs off the right edge.
-    std::string shownKeys = keys;
+    const std::vector<std::pair<std::string, std::string>> pairs = {
+        { "menu", kMenu }, { "panic", kPanic }, { "esp", kEsp },
+        { "aim", kAimbot }, { "aim key", kAim }
+    };
     if (narrow) {
         const float zeroW = ImGui::CalcTextSize("000000").x / 6.f;
         const size_t maxChars = static_cast<size_t>(std::max(10.f, (hudDsp.x - 28.f) / std::max(1.f, zeroW)));
-        shownKeys = nf::hudKeyLine({ { "menu", kMenu }, { "panic", kPanic }, { "esp", kEsp },
-            { "aim", kAimbot }, { "aim key", kAim } }, maxChars);
+        const std::string shownKeys = nf::hudKeyLine(pairs, maxChars);
+        const float narrowRadar = gSet.radar.load() ? gSet.radarSize.load() : 0.f;
+        const ImVec2 keyPos(10.f, hudDsp.y - 26.f - (narrowRadar > 0.f ? narrowRadar + 8.f : 0.f));
+        const float keysW = ImGui::CalcTextSize(shownKeys.c_str()).x;
+        draw->AddRectFilled(ImVec2(keyPos.x - 8.f, keyPos.y - 4.f),
+            ImVec2(std::min(hudDsp.x - 2.f, keyPos.x + keysW + 8.f), keyPos.y + 20.f),
+            IM_COL32(0, 0, 0, 130), 4.f);
+        if (!shownKeys.empty()) draw->AddText(keyPos, IM_COL32(225, 228, 235, 210), shownKeys.c_str());
+    } else {
+        const float labelPx = 12.f, keyH = 20.f, gap = 6.f, pairGap = 14.f, padX = 10.f;
+        float totalW = padX * 2.f;
+        for (size_t i = 0; i < pairs.size(); ++i) {
+            totalW += widgets::textSize(theme::tinyFont, labelPx, pairs[i].first.c_str()).x + gap
+                + widgets::textSize(theme::tinyFont, 12.f, pairs[i].second.c_str()).x + 14.f;
+            if (i + 1 < pairs.size()) totalW += pairGap;
+        }
+        const float stripH = 30.f;
+        // 1.67: keep the strip clear of the radar in the bottom-left corner.
+        const float radarW = gSet.radar.load() ? gSet.radarSize.load() : 0.f;
+        const ImVec2 origin(radarW > 0.f ? 24.f + radarW + 16.f : 18.f, hudDsp.y - stripH - 14.f);
+        draw->AddRectFilled(ImVec2(origin.x + 1.f, origin.y + 2.f),
+            ImVec2(origin.x + totalW + 1.f, origin.y + stripH + 2.f), IM_COL32(0, 0, 0, 70), 8.f);
+        draw->AddRectFilled(origin, ImVec2(origin.x + totalW, origin.y + stripH),
+            IM_COL32(10, 12, 16, 185), 8.f);
+        draw->AddRect(origin, ImVec2(origin.x + totalW, origin.y + stripH),
+            theme::col(theme::strokeColor, 0.9f), 8.f, 0, 1.f);
+        float x = origin.x + padX;
+        const float cy = origin.y + stripH * 0.5f;
+        for (size_t i = 0; i < pairs.size(); ++i) {
+            const ImVec2 ls = widgets::textSize(theme::tinyFont, labelPx, pairs[i].first.c_str());
+            widgets::text(draw, theme::tinyFont, labelPx, ImVec2(x, cy - ls.y * 0.5f),
+                theme::mutedText, pairs[i].first.c_str());
+            x += ls.x + gap;
+            x += widgets::keycap(draw, ImVec2(x, cy - keyH * 0.5f), pairs[i].second.c_str(), keyH);
+            x += 14.f + (i + 1 < pairs.size() ? pairGap : 0.f);
+        }
     }
-    const ImVec2 keyPos(narrow ? 10.f : 18.f, ImGui::GetIO().DisplaySize.y - (narrow ? 26.f : 30.f));
-    const float keysW = ImGui::CalcTextSize(shownKeys.c_str()).x;
-    draw->AddRectFilled(ImVec2(keyPos.x - 8.f, keyPos.y - 4.f),
-        ImVec2(std::min(hudDsp.x - 2.f, keyPos.x + keysW + 8.f), keyPos.y + 20.f),
-        IM_COL32(0, 0, 0, 130), 4.f);
-    if (!shownKeys.empty()) draw->AddText(keyPos, IM_COL32(225, 228, 235, 210), shownKeys.c_str());
 }
+namespace {
+
+// Skeleton joints in BoneSlot order: head, neck, spine, pelvis, arms, legs.
+constexpr int kSkeletonLinks[][2] = {
+    { nf::kBoneHead, nf::kBoneNeck },
+    { nf::kBoneNeck, nf::kBoneSpine },
+    { nf::kBoneSpine, nf::kBonePelvis },
+    { nf::kBoneNeck, nf::kBoneUpperArmL },
+    { nf::kBoneUpperArmL, nf::kBoneLowerArmL },
+    { nf::kBoneLowerArmL, nf::kBoneHandL },
+    { nf::kBoneNeck, nf::kBoneUpperArmR },
+    { nf::kBoneUpperArmR, nf::kBoneLowerArmR },
+    { nf::kBoneLowerArmR, nf::kBoneHandR },
+    { nf::kBonePelvis, nf::kBoneThighL },
+    { nf::kBoneThighL, nf::kBoneCalfL },
+    { nf::kBoneCalfL, nf::kBoneFootL },
+    { nf::kBonePelvis, nf::kBoneThighR },
+    { nf::kBoneThighR, nf::kBoneCalfR },
+    { nf::kBoneCalfR, nf::kBoneFootR },
+};
+constexpr int kSkeletonLinkCount = static_cast<int>(sizeof(kSkeletonLinks) / sizeof(kSkeletonLinks[0]));
+
+// 1.67: shared box drawing for the overlay and the menu preview. A dark
+// underlay keeps the box readable over bright sky or snow; the locked target
+// gets gold corner brackets that breathe unless reduced motion is on.
+void drawEspBox(ImDrawList* draw, const ImVec2& min, const ImVec2& max, int style, ImU32 color,
+    float fillAlpha, float cornerRadius, float thickness, bool locked, float pulse)
+{
+    const float w = max.x - min.x, h = max.y - min.y;
+    const ImU32 outline = IM_COL32(0, 0, 0, 95);
+    if (style == 2) {
+        const ImU32 fill = (color & 0x00FFFFFFu) | (static_cast<unsigned>(fillAlpha) << 24);
+        draw->AddRectFilled(min, max, fill, 0.f);
+    }
+    if (style == 0 || style == 2) {
+        draw->AddRect(min, max, outline, cornerRadius, 0, thickness + 2.2f);
+        draw->AddRect(min, max, color, cornerRadius, 0, thickness);
+    } else if (style == 1) {
+        const float arm = std::max(4.f, std::min(w, h) * 0.28f);
+        const ImVec2 segs[8][2] = {
+            { min, ImVec2(min.x + arm, min.y) },
+            { min, ImVec2(min.x, min.y + arm) },
+            { ImVec2(max.x - arm, min.y), ImVec2(max.x, min.y) },
+            { ImVec2(max.x, min.y), ImVec2(max.x, min.y + arm) },
+            { ImVec2(min.x, max.y), ImVec2(min.x + arm, max.y) },
+            { ImVec2(min.x, max.y - arm), ImVec2(min.x, max.y) },
+            { ImVec2(max.x - arm, max.y), max },
+            { ImVec2(max.x, max.y - arm), max },
+        };
+        for (const auto& seg : segs) draw->AddLine(seg[0], seg[1], outline, thickness + 2.2f);
+        for (const auto& seg : segs) draw->AddLine(seg[0], seg[1], color, thickness);
+    }
+    if (locked) {
+        const float arm = std::max(6.f, std::min(w, h) * 0.22f);
+        const ImU32 gold = IM_COL32(255, 205, 70, static_cast<int>(200.f + 55.f * pulse));
+        const float t = 2.4f;
+        draw->AddLine(min, ImVec2(min.x + arm, min.y), gold, t);
+        draw->AddLine(min, ImVec2(min.x, min.y + arm), gold, t);
+        draw->AddLine(ImVec2(max.x - arm, min.y), ImVec2(max.x, min.y), gold, t);
+        draw->AddLine(ImVec2(max.x, min.y), ImVec2(max.x, min.y + arm), gold, t);
+        draw->AddLine(ImVec2(min.x, max.y), ImVec2(min.x + arm, max.y), gold, t);
+        draw->AddLine(ImVec2(min.x, max.y - arm), ImVec2(min.x, max.y), gold, t);
+        draw->AddLine(ImVec2(max.x - arm, max.y), max, gold, t);
+        draw->AddLine(ImVec2(max.x, max.y - arm), max, gold, t);
+    }
+}
+
+// 1.67: skeleton lines with a dark underlay and small joint dots.
+void drawEspSkeleton(ImDrawList* draw, const ImVec2* points, const bool* ok, ImU32 color,
+    float width, bool joints)
+{
+    for (int i = 0; i < kSkeletonLinkCount; ++i) {
+        if (ok[kSkeletonLinks[i][0]] && ok[kSkeletonLinks[i][1]])
+            draw->AddLine(points[kSkeletonLinks[i][0]], points[kSkeletonLinks[i][1]],
+                IM_COL32(0, 0, 0, 100), width + 2.0f);
+    }
+    for (int i = 0; i < kSkeletonLinkCount; ++i) {
+        if (ok[kSkeletonLinks[i][0]] && ok[kSkeletonLinks[i][1]])
+            draw->AddLine(points[kSkeletonLinks[i][0]], points[kSkeletonLinks[i][1]], color, width);
+    }
+    if (joints) {
+        static const int kJoints[] = { nf::kBoneHead, nf::kBoneNeck, nf::kBoneSpine, nf::kBonePelvis,
+            nf::kBoneHandL, nf::kBoneHandR, nf::kBoneFootL, nf::kBoneFootR };
+        for (int slot : kJoints) {
+            if (!ok[slot]) continue;
+            draw->AddCircleFilled(points[slot], 2.6f, IM_COL32(0, 0, 0, 140), 10);
+            draw->AddCircleFilled(points[slot], 1.7f, color, 10);
+        }
+    }
+}
+
+} // namespace
 
 void drawEsp()
 {
@@ -814,10 +994,12 @@ void drawEsp()
     const float cy = display.y * 0.5f;
     const uintptr_t target = gAimTarget.load();
     const int myTeam = findLocalTeam(st);
+    localTeamCache = myTeam;
+    const bool reduceMotion = gSet.reduceMotion.load();
 
     if (gSet.aimbot.load() && gSet.fovCircle.load()) {
         // 1.28: the ring breathes while a target is locked (fovPulse toggle).
-        const float pulse = gSet.fovPulse.load()
+        const float pulse = (gSet.fovPulse.load() && !reduceMotion)
             ? nf::fovPulseScale(ImGui::GetTime(), target != 0) : 1.f;
         if (gSet.fovCircleStyle.load() == 1) {
             // 1.38: dashed ring — every other arc segment drawn.
@@ -828,12 +1010,17 @@ void drawEsp()
                 const float a0 = static_cast<float>(s) * dash - 1.5707963f; // start at 12 o'clock
                 const float a1 = a0 + dash;
                 draw->PathArcTo(ImVec2(cx, cy), radius, a0, a1, 6);
-                draw->PathStroke(IM_COL32(255, 200, 60, 55), 0, 1.4f);
+                draw->PathStroke(IM_COL32(0, 0, 0, 70), 0, 3.2f);
+                draw->PathArcTo(ImVec2(cx, cy), radius, a0, a1, 6);
+                draw->PathStroke(IM_COL32(255, 200, 60, 70), 0, 1.4f);
             }
         } else {
-            draw->AddCircle(ImVec2(cx, cy), gSet.aimFov.load() * pulse, IM_COL32(255, 200, 60, 55), 64, 1.4f);
+            const float radius = gSet.aimFov.load() * pulse;
+            draw->AddCircle(ImVec2(cx, cy), radius, IM_COL32(0, 0, 0, 70), 64, 3.2f);
+            draw->AddCircle(ImVec2(cx, cy), radius, IM_COL32(255, 200, 60, 70), 64, 1.4f);
         }
-        draw->AddCircleFilled(ImVec2(cx, cy), 2.f, IM_COL32(255, 200, 60, 180));
+        draw->AddCircleFilled(ImVec2(cx, cy), 3.4f, IM_COL32(0, 0, 0, 110));
+        draw->AddCircleFilled(ImVec2(cx, cy), 2.f, IM_COL32(255, 200, 60, 200));
     }
 
     // 1.28: hit marker — a small X at the crosshair for ~180 ms after each
@@ -847,15 +1034,22 @@ void drawEsp()
         // 1.43: the marker tints toward gold as the streak grows.
         const int streak = gHitStreak.load();
         const ImU32 hc = static_cast<ImU32>(nf::hitStreakColor(streak)); // 1.43
-        hdraw->AddLine(ImVec2(cx - gap - r, cy - gap - r), ImVec2(cx - gap, cy - gap), hc, 2.f);
-        hdraw->AddLine(ImVec2(cx + gap, cy + gap), ImVec2(cx + gap + r, cy + gap + r), hc, 2.f);
-        hdraw->AddLine(ImVec2(cx + gap, cy - gap), ImVec2(cx + gap + r, cy - gap - r), hc, 2.f);
-        hdraw->AddLine(ImVec2(cx - gap - r, cy + gap + r), ImVec2(cx - gap, cy + gap), hc, 2.f);
+        const ImVec2 segs[4][2] = {
+            { ImVec2(cx - gap - r, cy - gap - r), ImVec2(cx - gap, cy - gap) },
+            { ImVec2(cx + gap, cy + gap), ImVec2(cx + gap + r, cy + gap + r) },
+            { ImVec2(cx + gap, cy - gap), ImVec2(cx + gap + r, cy - gap - r) },
+            { ImVec2(cx - gap - r, cy + gap + r), ImVec2(cx - gap, cy + gap) },
+        };
+        for (const auto& seg : segs) hdraw->AddLine(seg[0], seg[1], IM_COL32(0, 0, 0, 120), 4.2f);
+        for (const auto& seg : segs) hdraw->AddLine(seg[0], seg[1], hc, 2.f);
         if (gSet.hitStreak.load() && streak >= 2) { // 1.43: chain count
             char sbuf[16]{};
             std::snprintf(sbuf, sizeof(sbuf), "x%d", streak);
-            const ImVec2 tsz = ImGui::CalcTextSize(sbuf);
-            hdraw->AddText(ImVec2(cx - tsz.x * 0.5f, cy + gap + r + 3.f), hc, sbuf);
+            const ImVec2 tsz = widgets::textSize(theme::smallFont, 14.f, sbuf);
+            widgets::text(hdraw, theme::smallFont, 14.f,
+                ImVec2(cx - tsz.x * 0.5f + 1.f, cy + gap + r + 4.f), IM_COL32(0, 0, 0, 170), sbuf);
+            widgets::text(hdraw, theme::smallFont, 14.f,
+                ImVec2(cx - tsz.x * 0.5f, cy + gap + r + 3.f), hc, sbuf);
         }
     }
     // 1.9: FOV arrows: for each player not on screen, a small triangle on the
@@ -883,30 +1077,11 @@ void drawEsp()
             const float by = arrow.y - std::sin(a) * 3.f;
             const float px = -std::sin(a) * 4.f, py = std::cos(a) * 4.f;
             const ImU32 col = teamColor(p.team);
+            draw->AddTriangleFilled(ImVec2(tipX, tipY), ImVec2(bx + px, by + py), ImVec2(bx - px, by - py),
+                IM_COL32(0, 0, 0, 110));
             draw->AddTriangleFilled(ImVec2(tipX, tipY), ImVec2(bx + px, by + py), ImVec2(bx - px, by - py), col);
-            draw->AddTriangle(ImVec2(tipX, tipY), ImVec2(bx + px, by + py), ImVec2(bx - px, by - py),
-                IM_COL32(0, 0, 0, 110), 1.0f);
         }
     }
-
-    // Skeleton joints in BoneSlot order: head, neck, spine, pelvis, arms, legs.
-    static const int kLinks[][2] = {
-        { nf::kBoneHead, nf::kBoneNeck },
-        { nf::kBoneNeck, nf::kBoneSpine },
-        { nf::kBoneSpine, nf::kBonePelvis },
-        { nf::kBoneNeck, nf::kBoneUpperArmL },
-        { nf::kBoneUpperArmL, nf::kBoneLowerArmL },
-        { nf::kBoneLowerArmL, nf::kBoneHandL },
-        { nf::kBoneNeck, nf::kBoneUpperArmR },
-        { nf::kBoneUpperArmR, nf::kBoneLowerArmR },
-        { nf::kBoneLowerArmR, nf::kBoneHandR },
-        { nf::kBonePelvis, nf::kBoneThighL },
-        { nf::kBoneThighL, nf::kBoneCalfL },
-        { nf::kBoneCalfL, nf::kBoneFootL },
-        { nf::kBonePelvis, nf::kBoneThighR },
-        { nf::kBoneThighR, nf::kBoneCalfR },
-        { nf::kBoneCalfR, nf::kBoneFootR },
-    };
 
     const bool zeroDecrypt = gSet.zeroDecrypt.load();
     for (size_t pi = 0; pi < st.players.size(); ++pi) {
@@ -958,6 +1133,7 @@ void drawEsp()
         // badges (BOT, KNOCKED) so the overlay carries the same information as
         // the popular external references.
         const int style = gSet.boxStyle.load(); // 0 full, 1 corners, 2 filled, 3 3D (1.24)
+        const float pulse = reduceMotion ? 0.5f : (0.5f + 0.5f * std::sin(static_cast<float>(ImGui::GetTime()) * 5.f));
         if (gSet.box.load() && style == 3) {
             // 1.24: 3D box — project the eight world corners and draw the 12
             // edges. Same corner bit order as nf::box3DCorners: 1 = +x, 2 = +y,
@@ -971,47 +1147,27 @@ void drawEsp()
                 static const int kEdges[12][2] = { {0,1},{2,3},{4,5},{6,7}, {0,2},{1,3},{4,6},{5,7}, {0,4},{1,5},{2,6},{3,7} };
                 const float thick = locked ? 2.2f : 1.5f;
                 for (const auto& e : kEdges)
+                    draw->AddLine(sc[e[0]], sc[e[1]], IM_COL32(0, 0, 0, 95), thick + 2.2f);
+                for (const auto& e : kEdges)
                     draw->AddLine(sc[e[0]], sc[e[1]], color, thick);
             }
         }
         if (gSet.box.load() && style != 3) {
-            // 1.37: fill opacity from the percent slider (locked keeps the
-            // accent flash at the user-chosen alpha, 0 pct = outline only).
-            const int fillA = locked ? nf::boxFillAlpha(gSet.boxFillPct.load())
-                                     : nf::boxFillAlpha(gSet.boxFillPct.load());
-            const ImU32 fill = locked ? IM_COL32(255, 205, 70, fillA) : ((color & 0x00FFFFFFu) | (static_cast<unsigned>(fillA) << 24));
-            if (style == 2) draw->AddRectFilled(ImVec2(left, top), ImVec2(left + boxWidth, bottom), fill, 0.f);
-            if (style == 0 || style == 2) {
-                const float cornerR = nf::boxCornerRadius(static_cast<float>(gSet.boxRadiusPx.load()),
-                    boxWidth, bottom - top); // 1.38
-                draw->AddRect(ImVec2(left, top), ImVec2(left + boxWidth, bottom), color, cornerR, 0,
-                    locked ? 2.4f : 1.6f);
-            } else {
-                // Corners: four L-shaped brackets.
-                const float arm = std::max(4.f, std::min(boxWidth, boxHeight) * 0.28f);
-                const float thick = locked ? 2.2f : 1.5f;
-                draw->AddLine(ImVec2(left, top), ImVec2(left + arm, top), color, thick);
-                draw->AddLine(ImVec2(left, top), ImVec2(left, top + arm), color, thick);
-                draw->AddLine(ImVec2(left + boxWidth - arm, top), ImVec2(left + boxWidth, top), color, thick);
-                draw->AddLine(ImVec2(left + boxWidth, top), ImVec2(left + boxWidth, top + arm), color, thick);
-                draw->AddLine(ImVec2(left, bottom), ImVec2(left + arm, bottom), color, thick);
-                draw->AddLine(ImVec2(left, bottom - arm), ImVec2(left, bottom), color, thick);
-                draw->AddLine(ImVec2(left + boxWidth - arm, bottom), ImVec2(left + boxWidth, bottom), color, thick);
-                draw->AddLine(ImVec2(left + boxWidth, bottom - arm), ImVec2(left + boxWidth, bottom), color, thick);
-            }
-            const float tick = boxWidth * 0.28f;
-            const ImU32 edge = IM_COL32(0, 0, 0, 120);
-            draw->AddLine(ImVec2(left, top), ImVec2(left + tick, top), edge, 1.f);
-            draw->AddLine(ImVec2(left + boxWidth - tick, bottom), ImVec2(left + boxWidth, bottom), edge, 1.f);
+            // 1.37: fill opacity from the percent slider (0 pct = outline only).
+            const int fillA = nf::boxFillAlpha(gSet.boxFillPct.load());
+            const float cornerR = nf::boxCornerRadius(static_cast<float>(gSet.boxRadiusPx.load()),
+                boxWidth, bottom - top); // 1.38
+            drawEspBox(draw, ImVec2(left, top), ImVec2(left + boxWidth, bottom), style, color,
+                static_cast<float>(fillA), cornerR, locked ? 2.4f : 1.6f, locked, pulse);
         }
 
         if (gSet.badges.load() && (p.bot || p.dbno)) {
             const char* badge = p.dbno ? "KNOCKED" : "BOT";
-            const ImVec2 size = ImGui::CalcTextSize(badge);
-            const ImVec2 at(left + boxWidth * 0.5f - size.x * 0.5f, top - size.y - (gSet.names.load() ? 18.f : 2.f));
-            const ImU32 badgeColor = p.dbno ? IM_COL32(255, 150, 70, 240) : IM_COL32(160, 170, 185, 220);
-            draw->AddText(ImVec2(at.x + 1.f, at.y + 1.f), IM_COL32(0, 0, 0, 190), badge);
-            draw->AddText(at, badgeColor, badge);
+            const ImVec2 size = widgets::textSize(theme::tinyFont, 12.f, badge);
+            const ImVec2 at(left + boxWidth * 0.5f - size.x * 0.5f, top - size.y - (gSet.names.load() ? 20.f : 2.f));
+            const ImU32 badgeColor = p.dbno ? IM_COL32(255, 160, 80, 240) : IM_COL32(176, 184, 200, 230);
+            widgets::text(draw, theme::tinyFont, 12.f, ImVec2(at.x + 1.f, at.y + 1.f), IM_COL32(0, 0, 0, 190), badge);
+            widgets::text(draw, theme::tinyFont, 12.f, at, badgeColor, badge);
         }
 
         if (gSet.skeleton.load()) {
@@ -1027,10 +1183,7 @@ void drawEsp()
             if (gSet.skeletonColorMode.load() == 1) skelColor = IM_COL32(255, 200, 60, 235);
             else if (gSet.skeletonColorMode.load() == 2) skelColor = IM_COL32(240, 240, 240, 235);
             const float skelW = nf::skeletonLineWidth(gSet.skeletonWidthPct.load());
-            for (const auto& link : kLinks) {
-                if (ok[link[0]] && ok[link[1]])
-                    draw->AddLine(points[link[0]], points[link[1]], skelColor, skelW);
-            }
+            drawEspSkeleton(draw, points, ok, skelColor, skelW, true);
         }
 
         if (gSet.snaplines.load()) {
@@ -1039,15 +1192,16 @@ void drawEsp()
             const int slStyle = gSet.snaplineStyle.load();
             if (slStyle == 1) from = ImVec2(0.f, display.y);
             else if (slStyle == 2) from = ImVec2(display.x * 0.5f, 0.f);
-            draw->AddLine(from, ImVec2(rx, bottom), color,
-                static_cast<float>(nf::snaplineWidthClamp(gSet.snaplineWidth.load()))); // 1.49
+            const float slW = static_cast<float>(nf::snaplineWidthClamp(gSet.snaplineWidth.load())); // 1.49
+            draw->AddLine(from, ImVec2(rx, bottom), IM_COL32(0, 0, 0, 90), slW + 2.0f);
+            draw->AddLine(from, ImVec2(rx, bottom), color, slW);
         }
 
         if (gSet.names.load()) {
             // 1.16: names are resolved by the read worker; render never decrypts.
             const std::string label = nf::namePlaceholder(p.name, static_cast<int>(pi), zeroDecrypt);
             if (!label.empty()) {
-                const ImVec2 textSize = ImGui::CalcTextSize(label.c_str());
+                const ImVec2 textSize = widgets::textSize(theme::smallFont, 14.f, label.c_str());
                 // 1.41: clamp inside the screen, optional soft pill behind.
                 const float nx = nf::clampCenteredTextX(rx, textSize.x, display.x, 6.f);
                 const float ny = top - textSize.y - 3.f;
@@ -1055,28 +1209,36 @@ void drawEsp()
                     float pr[4];
                     nf::textPillBounds(nx, ny, textSize.x, textSize.y, 3.f, pr);
                     draw->AddRectFilled(ImVec2(pr[0], pr[1]), ImVec2(pr[2], pr[3]),
-                        IM_COL32(0, 0, 0, 120), 2.f);
+                        IM_COL32(0, 0, 0, 140), 4.f);
                 }
-                draw->AddText(ImVec2(nx, ny + 1.f), IM_COL32(0, 0, 0, 180), label.c_str());
-                draw->AddText(ImVec2(nx, ny), color, label.c_str());
+                widgets::text(draw, theme::smallFont, 14.f, ImVec2(nx, ny + 1.f), IM_COL32(0, 0, 0, 190), label.c_str());
+                widgets::text(draw, theme::smallFont, 14.f, ImVec2(nx, ny), color, label.c_str());
             }
         }
 
         if (gSet.distance.load()) {
             char text[48]{};
             std::snprintf(text, sizeof(text), "%.0f m", p.distance);
-            const ImVec2 textSize = ImGui::CalcTextSize(text);
+            const ImVec2 textSize = widgets::textSize(theme::tinyFont, 12.f, text);
             const float dx = nf::clampCenteredTextX(rx, textSize.x, display.x, 6.f); // 1.41
-            draw->AddText(ImVec2(dx, bottom + 2.f), color, text);
+            if (gSet.textPill.load()) {
+                float pr[4];
+                nf::textPillBounds(dx, bottom + 3.f, textSize.x, textSize.y, 2.f, pr);
+                draw->AddRectFilled(ImVec2(pr[0], pr[1]), ImVec2(pr[2], pr[3]), IM_COL32(0, 0, 0, 120), 3.f);
+            }
+            widgets::text(draw, theme::tinyFont, 12.f, ImVec2(dx, bottom + 4.f), IM_COL32(0, 0, 0, 190), text);
+            widgets::text(draw, theme::tinyFont, 12.f, ImVec2(dx, bottom + 3.f), color, text);
         }
 
         if (gSet.headDot.load()) {
-            draw->AddCircleFilled(ImVec2(hx, hy), 2.5f, color);
-            draw->AddCircle(ImVec2(hx, hy), 4.f, IM_COL32(0, 0, 0, 150), 12, 1.0f);
+            draw->AddCircleFilled(ImVec2(hx, hy), 3.4f, IM_COL32(0, 0, 0, 150), 12);
+            draw->AddCircleFilled(ImVec2(hx, hy), 2.2f, color, 12);
         }
 
         if (locked) {
-            draw->AddCircle(ImVec2(hx, hy), 5.f, IM_COL32(255, 205, 70, 220), 12, 1.6f);
+            const float ringR = 5.f + 1.2f * pulse;
+            draw->AddCircle(ImVec2(hx, hy), ringR + 1.4f, IM_COL32(0, 0, 0, 130), 14, 2.6f);
+            draw->AddCircle(ImVec2(hx, hy), ringR, IM_COL32(255, 205, 70, 235), 14, 1.6f);
         }
     }
 }
@@ -1112,33 +1274,32 @@ void drawLoot()
     }
 }
 
-void drawRadar()
+namespace {
+
+// 1.67: radar renderer shared by the overlay and the Radar page preview.
+// Rings, crosshair ticks, a rotating sweep wedge, blip outlines and a range
+// label make the map readable at a glance; reduced motion pins the sweep.
+void drawRadarAt(ImDrawList* draw, const ImVec2& center, float radius, float range,
+    const State& st, bool preview)
 {
-    if (!gSet.radar.load() || gPanic.load() || !snapshotReady()) return;
-
-    const State st = copyState();
-    nf::Vec3 origin{};
-    bool haveOrigin = false;
-    for (const auto& p : st.players) {
-        if (p.self && p.hasRoot) { origin = p.root; haveOrigin = true; break; }
-    }
-    if (!haveOrigin && st.camera.valid) { origin = st.camera.location; haveOrigin = true; }
-    if (!haveOrigin) return;
-
+    const nf::Vec3 origin = [&]() {
+        for (const auto& p : st.players)
+            if (p.self && p.hasRoot) return p.root;
+        return st.camera.location;
+    }();
     const float rad = static_cast<float>(st.camera.angles.y) * 3.14159265f / 180.f;
     const nf::Vec3 forward{ std::sin(rad), std::cos(rad), 0.0 };
     const nf::Vec3 right{ std::cos(rad), -std::sin(rad), 0.0 };
-
-    const float size = gSet.radarSize.load();
-    const float range = gSet.radarRange.load() <= 0.f ? 100.f : gSet.radarRange.load();
-    const float radius = size * 0.5f;
     const int myTeam = findLocalTeam(st);
-
+    localTeamCache = myTeam;
     const ImVec2 display = ImGui::GetIO().DisplaySize;
-    const ImVec2 center(24.f + radius, display.y - 24.f - radius);
+    const bool reduceMotion = gSet.reduceMotion.load();
 
-    ImDrawList* draw = ImGui::GetBackgroundDrawList();
-    draw->AddCircleFilled(center, radius, IM_COL32(8, 10, 12, 150), 64);
+    // Backdrop: dark disc with a soft inner gradient and a thin outer ring.
+    draw->AddCircleFilled(center, radius + 2.f, IM_COL32(0, 0, 0, 70), 64);
+    draw->AddCircleFilled(center, radius, IM_COL32(8, 10, 14, 178), 64);
+    draw->AddCircleFilled(center, radius * 0.72f, IM_COL32(20, 24, 32, 90), 48);
+
     // 1.46: threat ring — nearest visible enemy in range reddens the border.
     bool enemyInRange = false;
     double threatDist = -1.0;
@@ -1149,10 +1310,38 @@ void drawRadar()
             enemyInRange = true;
         }
     }
-    draw->AddCircle(center, radius, static_cast<ImU32>(nf::radarThreatColor(
+    const ImU32 ringCol = static_cast<ImU32>(nf::radarThreatColor(
         gSet.radarThreatOn.load(), enemyInRange,
-        static_cast<float>(threatDist), range)), 64, 1.5f);
-    draw->AddCircle(center, radius * 0.5f, IM_COL32(235, 235, 235, 35), 64, 1.f);
+        static_cast<float>(threatDist), range));
+    draw->AddCircle(center, radius, ringCol, 64, 1.6f);
+    draw->AddCircle(center, radius * 0.75f, IM_COL32(235, 235, 235, 26), 64, 1.f);
+    draw->AddCircle(center, radius * 0.5f, IM_COL32(235, 235, 235, 34), 64, 1.f);
+    draw->AddCircle(center, radius * 0.25f, IM_COL32(235, 235, 235, 20), 48, 1.f);
+    // Crosshair ticks at the four cardinal points.
+    for (int i = 0; i < 4; ++i) {
+        const float a = static_cast<float>(i) * 1.5707963f;
+        const ImVec2 dir(std::sin(a), -std::cos(a));
+        draw->AddLine(ImVec2(center.x + dir.x * (radius - 5.f), center.y + dir.y * (radius - 5.f)),
+            ImVec2(center.x + dir.x * radius, center.y + dir.y * radius),
+            IM_COL32(235, 235, 235, 80), 1.2f);
+    }
+
+    // Sweep wedge: a 50-degree trail behind the rotating scan line.
+    if (!reduceMotion) {
+        const float sweep = nf::radarSweepAngle(static_cast<float>(ImGui::GetTime()), false);
+        const int segs = 10;
+        const float span = 0.9f;
+        for (int i = 0; i < segs; ++i) {
+            const float a0 = sweep - span * (static_cast<float>(i + 1) / static_cast<float>(segs));
+            const float a1 = sweep - span * (static_cast<float>(i) / static_cast<float>(segs));
+            const int alpha = 4 + (22 * (segs - i)) / segs;
+            const ImVec2 p0(center.x + std::sin(a0) * radius, center.y - std::cos(a0) * radius);
+            const ImVec2 p1(center.x + std::sin(a1) * radius, center.y - std::cos(a1) * radius);
+            draw->AddTriangleFilled(center, p0, p1, IM_COL32(120, 190, 255, alpha));
+        }
+        const ImVec2 tip(center.x + std::sin(sweep) * radius, center.y - std::cos(sweep) * radius);
+        draw->AddLine(center, tip, IM_COL32(140, 205, 255, 90), 1.2f);
+    }
 
     if (gSet.radarCone.load() && st.camera.valid) {
         const float aspect = display.y > 1.f ? display.x / display.y : 1.6f;
@@ -1162,9 +1351,9 @@ void drawRadar()
         if (halfAngle < 0.1f) halfAngle = 0.1f;
         const ImVec2 leftEdge(center.x - std::sin(halfAngle) * radius, center.y - std::cos(halfAngle) * radius);
         const ImVec2 rightEdge(center.x + std::sin(halfAngle) * radius, center.y - std::cos(halfAngle) * radius);
-        draw->AddTriangleFilled(center, leftEdge, rightEdge, IM_COL32(120, 190, 255, 26));
-        draw->AddLine(center, leftEdge, IM_COL32(120, 190, 255, 90), 1.f);
-        draw->AddLine(center, rightEdge, IM_COL32(120, 190, 255, 90), 1.f);
+        draw->AddTriangleFilled(center, leftEdge, rightEdge, IM_COL32(120, 190, 255, 30));
+        draw->AddLine(center, leftEdge, IM_COL32(120, 190, 255, 100), 1.f);
+        draw->AddLine(center, rightEdge, IM_COL32(120, 190, 255, 100), 1.f);
     }
 
     // 1.17: nearest drawn enemy gets the pulse ring; pre-pass so the ring does
@@ -1256,37 +1445,279 @@ void drawRadar()
         const int cls = nf::smartRadarClass(inViewNow, blip.onEdge, p.distance, gSet.maxDistance.load());
         if (cls == 2) {
             // Off camera: small dim marker so it does not read as close.
-            draw->AddCircleFilled(at, locked ? 3.f : 2.2f, teamColor(p.team) & 0x80FFFFFFu);
+            draw->AddCircleFilled(at, locked ? 3.4f : 2.6f, IM_COL32(0, 0, 0, 120), 10);
+            draw->AddCircleFilled(at, locked ? 2.6f : 1.9f, teamColor(p.team) & 0x80FFFFFFu, 10);
             continue;
         }
-        if (pi == nearestIdx && pulseActive) {
+        if (pi == nearestIdx && (pulseActive || (pulseOn && reduceMotion))) {
             // 1.17: subtle pulsing ring around the nearest enemy blip.
-            draw->AddCircle(at, blipR + 4.f, IM_COL32(255, 205, 70, 130), 18, 1.5f);
+            draw->AddCircle(at, blipR + 4.f, IM_COL32(255, 205, 70, reduceMotion ? 90 : 140), 18, 1.5f);
+        }
+        if (locked) {
+            // Locked target: a gold diamond with a dark outline reads differently
+            // from the round team blips.
+            const float d = blipR + 2.2f;
+            const ImVec2 pts[4] = { ImVec2(at.x, at.y - d), ImVec2(at.x + d, at.y),
+                ImVec2(at.x, at.y + d), ImVec2(at.x - d, at.y) };
+            draw->AddConvexPolyFilled(pts, 4, IM_COL32(0, 0, 0, 150));
+            const float d2 = d - 1.4f;
+            const ImVec2 pts2[4] = { ImVec2(at.x, at.y - d2), ImVec2(at.x + d2, at.y),
+                ImVec2(at.x, at.y + d2), ImVec2(at.x - d2, at.y) };
+            draw->AddConvexPolyFilled(pts2, 4, IM_COL32(255, 205, 70, 255));
+            continue;
         }
         if (blip.onEdge) {
-            draw->AddCircleFilled(at, blipR, teamColor(p.team));
-            draw->AddCircle(at, blipR + 2.f, IM_COL32(255, 255, 255, 90), 12, 1.f);
+            draw->AddCircleFilled(at, blipR + 1.4f, IM_COL32(0, 0, 0, 130), 12);
+            draw->AddCircleFilled(at, blipR, teamColor(p.team), 12);
+            draw->AddCircle(at, blipR + 2.f, IM_COL32(255, 255, 255, 110), 12, 1.f);
         } else {
-            draw->AddCircleFilled(at, locked ? blipR + 1.f : blipR,
-                locked ? IM_COL32(255, 205, 70, 255) : teamColor(p.team));
+            draw->AddCircleFilled(at, blipR + 1.4f, IM_COL32(0, 0, 0, 130), 12);
+            draw->AddCircleFilled(at, blipR, teamColor(p.team), 12);
         }
     }
 
-    draw->AddTriangleFilled(ImVec2(center.x, center.y - 7.f),
-        ImVec2(center.x - 5.f, center.y + 5.f), ImVec2(center.x + 5.f, center.y + 5.f),
-        IM_COL32(255, 255, 255, 220));
+    // Player marker: white triangle with a dark outline.
+    const ImVec2 tri[3] = { ImVec2(center.x, center.y - 8.f),
+        ImVec2(center.x - 5.5f, center.y + 5.f), ImVec2(center.x + 5.5f, center.y + 5.f) };
+    draw->AddTriangleFilled(ImVec2(tri[0].x, tri[0].y - 1.5f), ImVec2(tri[1].x - 1.5f, tri[1].y + 1.5f),
+        ImVec2(tri[2].x + 1.5f, tri[2].y + 1.5f), IM_COL32(0, 0, 0, 150));
+    draw->AddTriangleFilled(tri[0], tri[1], tri[2], IM_COL32(255, 255, 255, 235));
+
+    // Range label at the bottom of the disc.
+    if (!preview || radius >= 60.f) {
+        char label[24]{};
+        std::snprintf(label, sizeof(label), "%.0f m", static_cast<double>(range));
+        const ImVec2 ts = widgets::textSize(theme::tinyFont, 12.f, label);
+        const ImVec2 lp(center.x - ts.x * 0.5f, center.y + radius - 18.f);
+        draw->AddRectFilled(ImVec2(lp.x - 6.f, lp.y - 1.f), ImVec2(lp.x + ts.x + 6.f, lp.y + ts.y + 1.f),
+            IM_COL32(8, 10, 14, 170), 6.f);
+        widgets::text(draw, theme::tinyFont, 12.f, lp, theme::mutedText, label);
+    }
 }
+
+} // namespace
+
+void drawRadar()
+{
+    if (!gSet.radar.load() || gPanic.load() || !snapshotReady()) return;
+
+    const State st = copyState();
+    nf::Vec3 origin{};
+    bool haveOrigin = false;
+    for (const auto& p : st.players) {
+        if (p.self && p.hasRoot) { origin = p.root; haveOrigin = true; break; }
+    }
+    if (!haveOrigin && st.camera.valid) { origin = st.camera.location; haveOrigin = true; }
+    if (!haveOrigin) return;
+
+    const float size = gSet.radarSize.load();
+    const float range = gSet.radarRange.load() <= 0.f ? 100.f : gSet.radarRange.load();
+    const float radius = size * 0.5f;
+    const ImVec2 display = ImGui::GetIO().DisplaySize;
+    const ImVec2 center(24.f + radius, display.y - 24.f - radius);
+    drawRadarAt(ImGui::GetBackgroundDrawList(), center, radius, range, st, false);
+}
+
+namespace {
+
+// 1.67: synthetic player for the Visuals page live preview. Uses the current
+// box style, fill, radius, skeleton, name, distance and head dot settings.
+void drawEspPreviewPanel(ImDrawList* draw, const ImVec2& pos, float width)
+{
+    const float height = 156.f;
+    const ImVec2 max(pos.x + width, pos.y + height);
+    draw->AddRectFilledMultiColor(pos, max, IM_COL32(24, 28, 38, 235), IM_COL32(20, 24, 34, 235),
+        IM_COL32(10, 12, 17, 240), IM_COL32(10, 12, 17, 240));
+    draw->AddRect(pos, max, theme::col(theme::strokeColor), 10.f, 0, 1.f);
+    for (float gx = pos.x + 24.f; gx < max.x; gx += 24.f)
+        draw->AddLine(ImVec2(gx, pos.y + 1.f), ImVec2(gx, max.y - 1.f), IM_COL32(255, 255, 255, 7), 1.f);
+    for (float gy = pos.y + 24.f; gy < max.y; gy += 24.f)
+        draw->AddLine(ImVec2(pos.x + 1.f, gy), ImVec2(max.x - 1.f, gy), IM_COL32(255, 255, 255, 7), 1.f);
+    widgets::text(draw, theme::tinyFont, 12.f, ImVec2(pos.x + 12.f, pos.y + 8.f), theme::mutedText, "LIVE PREVIEW");
+    const char* caption = "box \u00b7 skeleton \u00b7 name \u00b7 distance";
+    const ImVec2 cw = widgets::textSize(theme::tinyFont, 12.f, caption);
+    widgets::text(draw, theme::tinyFont, 12.f, ImVec2(max.x - cw.x - 12.f, pos.y + 8.f), theme::mutedText, caption);
+
+    localTeamCache = 0;
+    const float cx = pos.x + width * 0.5f;
+    const float top = pos.y + 30.f, bottom = pos.y + 132.f;
+    const float boxH = bottom - top, boxW = boxH * 0.45f;
+    const ImVec2 bmin(cx - boxW * 0.5f, top), bmax(cx + boxW * 0.5f, bottom);
+    const ImU32 color = teamColor(1);
+    const int style = gSet.boxStyle.load();
+    if (gSet.box.load()) {
+        if (style == 3) {
+            const float dx = boxW * 0.22f, dy = -boxH * 0.18f;
+            const ImVec2 back(bmin.x + dx, bmin.y + dy), backR(bmax.x + dx, bmax.y + dy);
+            const ImU32 edge = IM_COL32(0, 0, 0, 95);
+            draw->AddRect(bmin, bmax, edge, 0.f, 0, 3.4f);
+            draw->AddRect(back, backR, edge, 0.f, 0, 3.0f);
+            draw->AddLine(bmin, back, edge, 3.0f);
+            draw->AddLine(ImVec2(bmax.x, bmin.y), ImVec2(backR.x, back.y), edge, 3.0f);
+            draw->AddLine(ImVec2(bmin.x, bmax.y), ImVec2(back.x, backR.y), edge, 3.0f);
+            draw->AddLine(bmax, backR, edge, 3.0f);
+            draw->AddRect(bmin, bmax, color, 0.f, 0, 1.6f);
+            draw->AddRect(back, backR, (color & 0x00FFFFFFu) | (150u << 24), 0.f, 0, 1.2f);
+            draw->AddLine(bmin, back, color, 1.2f);
+            draw->AddLine(ImVec2(bmax.x, bmin.y), ImVec2(backR.x, back.y), color, 1.2f);
+            draw->AddLine(ImVec2(bmin.x, bmax.y), ImVec2(back.x, backR.y), color, 1.2f);
+            draw->AddLine(bmax, backR, color, 1.2f);
+        } else {
+            const float cornerR = nf::boxCornerRadius(static_cast<float>(gSet.boxRadiusPx.load()), boxW, boxH);
+            drawEspBox(draw, bmin, bmax, style, color,
+                static_cast<float>(nf::boxFillAlpha(gSet.boxFillPct.load())), cornerR, 1.8f, false, 0.5f);
+        }
+    }
+    if (gSet.skeleton.load()) {
+        ImVec2 pts[nf::kBoneSlots];
+        bool ok[nf::kBoneSlots]{};
+        const float hx = cx, hy = top + boxH * 0.08f;
+        const float neckY = top + boxH * 0.22f, spineY = top + boxH * 0.40f, pelvisY = top + boxH * 0.52f;
+        const float shoulder = boxW * 0.34f, hand = boxW * 0.42f;
+        const float kneeY = top + boxH * 0.76f, footY = bottom;
+        auto set = [&](int slot, float x, float y) { pts[slot] = ImVec2(x, y); ok[slot] = true; };
+        set(nf::kBoneHead, hx, hy);
+        set(nf::kBoneNeck, hx, neckY);
+        set(nf::kBoneSpine, hx, spineY);
+        set(nf::kBonePelvis, hx, pelvisY);
+        set(nf::kBoneUpperArmL, hx - shoulder, neckY + 4.f);
+        set(nf::kBoneLowerArmL, hx - hand, spineY + 4.f);
+        set(nf::kBoneHandL, hx - hand - 2.f, pelvisY);
+        set(nf::kBoneUpperArmR, hx + shoulder, neckY + 4.f);
+        set(nf::kBoneLowerArmR, hx + hand, spineY + 4.f);
+        set(nf::kBoneHandR, hx + hand + 2.f, pelvisY);
+        set(nf::kBoneThighL, hx - boxW * 0.16f, pelvisY + 4.f);
+        set(nf::kBoneCalfL, hx - boxW * 0.16f, kneeY);
+        set(nf::kBoneFootL, hx - boxW * 0.16f, footY);
+        set(nf::kBoneThighR, hx + boxW * 0.16f, pelvisY + 4.f);
+        set(nf::kBoneCalfR, hx + boxW * 0.16f, kneeY);
+        set(nf::kBoneFootR, hx + boxW * 0.16f, footY);
+        ImU32 skelColor = color;
+        if (gSet.skeletonColorMode.load() == 1) skelColor = IM_COL32(255, 200, 60, 235);
+        else if (gSet.skeletonColorMode.load() == 2) skelColor = IM_COL32(240, 240, 240, 235);
+        drawEspSkeleton(draw, pts, ok, skelColor, nf::skeletonLineWidth(gSet.skeletonWidthPct.load()), true);
+    }
+    if (gSet.names.load()) {
+        const char* name = "Ttv_SweatyBuilder";
+        const ImVec2 ts = widgets::textSize(theme::smallFont, 14.f, name);
+        const float nx = cx - ts.x * 0.5f, ny = top - ts.y - 3.f;
+        if (gSet.textPill.load()) {
+            float pr[4];
+            nf::textPillBounds(nx, ny, ts.x, ts.y, 3.f, pr);
+            draw->AddRectFilled(ImVec2(pr[0], pr[1]), ImVec2(pr[2], pr[3]), IM_COL32(0, 0, 0, 140), 4.f);
+        }
+        const ImVec4 textCol = ImGui::ColorConvertU32ToFloat4(color);
+        widgets::text(draw, theme::smallFont, 14.f, ImVec2(nx, ny + 1.f), ImVec4(0.f, 0.f, 0.f, 0.75f), name);
+        widgets::text(draw, theme::smallFont, 14.f, ImVec2(nx, ny), textCol, name);
+    }
+    if (gSet.distance.load()) {
+        const char* dist = "42 m";
+        const ImVec2 ts = widgets::textSize(theme::tinyFont, 12.f, dist);
+        const float dx = cx - ts.x * 0.5f, dy = bottom + 3.f;
+        if (gSet.textPill.load()) {
+            float pr[4];
+            nf::textPillBounds(dx, dy, ts.x, ts.y, 2.f, pr);
+            draw->AddRectFilled(ImVec2(pr[0], pr[1]), ImVec2(pr[2], pr[3]), IM_COL32(0, 0, 0, 120), 3.f);
+        }
+        widgets::text(draw, theme::tinyFont, 12.f, ImVec2(dx, dy + 1.f), ImVec4(0.f, 0.f, 0.f, 0.75f), dist);
+        widgets::text(draw, theme::tinyFont, 12.f, ImVec2(dx, dy), ImGui::ColorConvertU32ToFloat4(color), dist);
+    }
+    if (gSet.headDot.load()) {
+        const float hx = cx, hy = top + boxH * 0.08f;
+        draw->AddCircleFilled(ImVec2(hx, hy), 3.4f, IM_COL32(0, 0, 0, 150), 12);
+        draw->AddCircleFilled(ImVec2(hx, hy), 2.2f, color, 12);
+    }
+}
+
+// 1.67: radar preview state: live players when a match is running, otherwise
+// a fixed ring of blips so the Radar page still shows what the settings do.
+State previewRadarState()
+{
+    State st = copyState();
+    if (st.players.size() >= 2 && st.camera.valid) return st;
+    State fake;
+    fake.world = 1;
+    fake.listOk = true;
+    fake.camera.valid = true;
+    fake.camera.location = { 0.0, 0.0, 0.0 };
+    fake.camera.angles = { 0.0, 0.0, 0.0 };
+    fake.camera.fov = 90.f;
+    nf::Player self;
+    self.self = true;
+    self.pawn = 1;
+    self.team = 0;
+    self.hasRoot = true;
+    self.root = { 0.0, 0.0, 0.0 };
+    fake.players.push_back(self);
+    const double bearings[] = { 18.0, 72.0, -38.0, 138.0, -112.0 };
+    const double dists[] = { 32.0, 68.0, 96.0, 132.0, 176.0 };
+    for (int i = 0; i < 5; ++i) {
+        nf::Player p;
+        p.pawn = 100 + static_cast<uintptr_t>(i);
+        p.team = 1;
+        p.hasRoot = true;
+        p.distance = dists[i];
+        const double a = bearings[i] * 3.14159265 / 180.0;
+        p.root = { dists[i] * 100.0 * std::sin(a), dists[i] * 100.0 * std::cos(a), 0.0 };
+        p.name = "player";
+        fake.players.push_back(p);
+    }
+    return fake;
+}
+
+
+// 1.67: five clickable theme swatches (name + three color dots). Returns the
+// picked theme id, or -1.
+int themeSwatchRow(int current)
+{
+    const int count = 5;
+    const float gap = 6.f;
+    const float sw = (widgets::rowWidth() - gap * static_cast<float>(count - 1)) / static_cast<float>(count);
+    int picked = -1;
+    for (int i = 0; i < count; ++i) {
+        if (i) ImGui::SameLine(0.f, gap);
+        ImGui::PushID(400 + i);
+        const ImVec2 p = ImGui::GetCursorScreenPos();
+        ImGui::InvisibleButton("##theme", ImVec2(sw, 32.f));
+        const bool hov = ImGui::IsItemHovered();
+        if (ImGui::IsItemClicked()) picked = i;
+        ImDrawList* d = ImGui::GetWindowDrawList();
+        const nf::ThemePalette pal = nf::themePalette(i);
+        const bool active = current == i;
+        const float hovA = widgets::animate(ImGui::GetID("thov"), hov ? 1.f : 0.f, 18.f);
+        d->AddRectFilled(p, ImVec2(p.x + sw, p.y + 32.f),
+            theme::col(active ? theme::accentDim() : widgets::lerpColor(theme::controlBackground, theme::controlHover, hovA)), 8.f);
+        d->AddRect(p, ImVec2(p.x + sw, p.y + 32.f),
+            theme::col(active ? theme::accentLine() : theme::strokeColor), 8.f, 0, 1.f);
+        const ImVec2 c(p.x + 15.f, p.y + 16.f);
+        d->AddCircleFilled(c, 7.f, IM_COL32(static_cast<int>(pal.windowBg[0] * 255.f),
+            static_cast<int>(pal.windowBg[1] * 255.f), static_cast<int>(pal.windowBg[2] * 255.f), 255), 16);
+        d->AddCircleFilled(ImVec2(c.x + 5.f, c.y + 3.f), 5.f, IM_COL32(static_cast<int>(pal.surface[0] * 255.f),
+            static_cast<int>(pal.surface[1] * 255.f), static_cast<int>(pal.surface[2] * 255.f), 255), 14);
+        d->AddCircleFilled(ImVec2(c.x + 8.f, c.y - 4.f), 4.f, IM_COL32(static_cast<int>(pal.accent[0] * 255.f),
+            static_cast<int>(pal.accent[1] * 255.f), static_cast<int>(pal.accent[2] * 255.f), 255), 12);
+        widgets::text(d, theme::tinyFont, 12.f, ImVec2(p.x + 28.f, p.y + 9.f),
+            active ? theme::textColor : theme::mutedText, nf::themeName(i));
+        ImGui::PopID();
+    }
+    return picked;
+}
+
+} // namespace
 
 void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen, bool& quit)
 {
+    static float openT = 0.f;
     if (!menuOpen) {
         widgets::setFilter("");
+        openT = 0.f;
         return;
     }
     // 1.14: RGB accent cycle. The accent helpers read ImGui::GetTime(); when the
     // option is off they return the fixed purple kit accent.
     theme::applyTheme(gSet.themeId.load());
     theme::rgbCycle = gSet.rgbAccent.load();
+    theme::reduceMotion = gSet.reduceMotion.load();
     theme::syncAccentStyle();
     pollKeyCapture();
 
@@ -1302,6 +1733,7 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
         const float dt = ImGui::GetIO().DeltaTime;
         lastDt = (dt > 0.f && dt < 0.1f) ? dt : 1.f / 60.f;
     }
+    openT = nf::animApproach(openT, 1.f, lastDt, 14.f, gSet.reduceMotion.load());
     const auto setStatus = [&](const std::string& text) {
         status = text;
         statusAt = ImGui::GetTime();
@@ -1319,22 +1751,22 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
     const bool pageChanged = page != lastPage;
     pageAlpha = nf::pageFadeAlpha(pageAlpha, lastDt, pageChanged);
 
-    ImGui::SetNextWindowSize(ImVec2(780.f, 680.f), ImGuiCond_FirstUseEver);
-    ImGui::SetNextWindowPos(ImVec2(140.f, 70.f), ImGuiCond_FirstUseEver);
+    ImGui::SetNextWindowSize(ImVec2(820.f, 700.f), ImGuiCond_FirstUseEver);
+    ImGui::SetNextWindowPos(ImVec2(130.f, 50.f), ImGuiCond_FirstUseEver);
+    ImGui::PushStyleVar(ImGuiStyleVar_Alpha, ImGui::GetStyle().Alpha * (0.30f + 0.70f * openT));
     ImGui::Begin("##nightfall", nullptr, ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize
         | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse | ImGuiWindowFlags_NoCollapse);
     const ImVec2 winPos = ImGui::GetWindowPos();
     const ImVec2 winSize = ImGui::GetWindowSize();
     ImDrawList* draw = ImGui::GetWindowDrawList();
-    const float headerH = 62.f, sidebarW = 188.f, footerH = 34.f;
+    const float headerH = 64.f, sidebarW = 196.f, footerH = 36.f;
 
     // 1.19: animated glass sheen behind the menu content: two soft accent blobs that
     // drift slowly with ImGui::GetTime() so the surface never looks flat. Drawn first
     // so every control sits above it; alpha is low (8-12%) and clipped to the window.
+    // 1.67: reduced motion pins the blobs in place.
     {
-        const float t = static_cast<float>(ImGui::GetTime());
-        const ImU32 blobA = theme::col(theme::accent(), 0.10f);
-        const ImU32 blobB = theme::col(theme::accentBright(), 0.06f);
+        const float t = gSet.reduceMotion.load() ? 0.f : static_cast<float>(ImGui::GetTime());
         const float ax = winPos.x + winSize.x * (0.22f + 0.10f * std::sin(t * 0.31f));
         const float ay = winPos.y + winSize.y * (0.18f + 0.08f * std::cos(t * 0.23f));
         const float bx = winPos.x + winSize.x * (0.78f + 0.09f * std::cos(t * 0.27f));
@@ -1347,7 +1779,6 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
             draw->AddCircleFilled(ImVec2(ax, ay), rr, theme::col(theme::accent(), fall), 32);
             draw->AddCircleFilled(ImVec2(bx, by), rr * 0.9f, theme::col(theme::accentBright(), fall * 0.45f), 32);
         }
-        (void)blobA; (void)blobB;
     }
 
     // ---- header (also the drag surface) ----
@@ -1365,10 +1796,10 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
     const float headerMid = winPos.y + headerH * 0.5f;
     draw->AddCircleFilled(ImVec2(winPos.x + 24.f, headerMid), 5.f, theme::col(theme::accent()), 16);
     draw->AddCircle(ImVec2(winPos.x + 24.f, headerMid), 8.5f, theme::col(theme::accent(), 0.35f), 20, 1.6f);
-    widgets::text(draw, theme::mediumFont, 21.f, ImVec2(winPos.x + 38.f, winPos.y + 15.f), theme::textColor, "nightfall");
+    widgets::text(draw, theme::mediumFont, 21.f, ImVec2(winPos.x + 38.f, winPos.y + 16.f), theme::textColor, "nightfall");
     const float logoW = widgets::textSize(theme::mediumFont, 21.f, "nightfall").x;
     const std::string versionChip = std::string("v") + app::versionString();
-    widgets::drawChip(draw, ImVec2(winPos.x + 48.f + logoW, winPos.y + 19.f), versionChip.c_str(),
+    widgets::drawChip(draw, ImVec2(winPos.x + 48.f + logoW, winPos.y + 20.f), versionChip.c_str(),
         theme::accent(), false, 22.f);
 
     bool worldOk = false, listOk = false;
@@ -1386,48 +1817,34 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
     else if (playerCount == 0) { matchLabel = "waiting for match"; matchColor = theme::mutedText; }
     else { matchLabel = std::to_string(playerCount) + (playerCount == 1 ? " player" : " players"); matchColor = theme::success; }
 
-    // 1.10: Simple / Advanced toggle (visible pill, remembered in offsets.json).
+    // 1.10: Simple / Advanced switch (segmented control, remembered in offsets.json).
     {
-        static float modeHover = 0.f;
         const bool adv = gSet.advancedView.load();
-        const char* label = adv ? "Advanced" : "Simple";
-        const float pw = 78.f + 22.f;
-        const ImVec2 pmin(winPos.x + 232.f, winPos.y + 18.f);
-        const ImVec2 pmax(pmin.x + pw, pmin.y + 26.f);
-        ImGui::SetCursorScreenPos(pmin);
-        ImGui::InvisibleButton("##viewmode", ImVec2(pw, 26.f));
-        const bool hovered = ImGui::IsItemHovered();
-        if (ImGui::IsItemClicked()) {
-            gSet.advancedView = !adv;
+        ImGui::SetCursorScreenPos(ImVec2(winPos.x + 236.f, winPos.y + 18.f));
+        const int seg = widgets::segmented("##viewmode", "Simple", "Advanced", adv ? 1 : 0, 164.f, 28.f);
+        if (seg >= 0) {
+            gSet.advancedView = seg == 1;
             if (!gSet.advancedView.load()) {
                 filterBuf[0] = '\0';
                 widgets::setFilter("");
             }
             setStatus(gSet.advancedView.load() ? "view: advanced" : "view: simple (saved)");
         }
-        modeHover = widgets::animate(ImGui::GetID("##viewmode"), hovered ? 1.f : 0.f, 16.f);
-        draw->AddRectFilled(pmin, pmax, theme::col(theme::controlHover, 0.55f + 0.35f * modeHover), 13.f);
-        draw->AddRect(pmin, pmax, theme::col(theme::accentLine(), 0.7f + 0.3f * modeHover), 13.f);
-        draw->AddCircleFilled(ImVec2(pmin.x + 13.f, pmin.y + 13.f), 3.5f,
-            theme::col(adv ? theme::accentBright() : theme::accent()), 12);
-        widgets::text(draw, theme::smallFont, 14.f, ImVec2(pmin.x + 24.f, pmin.y + 5.f),
-            theme::textColor, label);
     }
 
     const std::string offShort = app::offsetsStatusShort();
     const ImVec4 offColor = offsetStatusColor();
-    char fpsText[32]{};
-    std::snprintf(fpsText, sizeof(fpsText), "%.0f fps", ImGui::GetIO().Framerate);
 
     float chipX = winPos.x + winSize.x - 16.f;
-    const float chipY = winPos.y + 19.f;
+    const float chipY = winPos.y + 20.f;
+    const float chipLimit = winPos.x + 424.f;
     const auto placeChip = [&](const char* label, const ImVec4& color, bool dot) {
         const float w = 20.f + (dot ? 12.f : 0.f) + widgets::textSize(theme::smallFont, 14.f, label).x;
+        if (chipX - w < chipLimit) return;
         chipX -= w;
         widgets::drawChip(draw, ImVec2(chipX, chipY), label, color, dot, 24.f);
         chipX -= 8.f;
     };
-    placeChip(fpsText, theme::mutedText, false);
     // 1.23: update pill only when a newer release with a nightfall.exe asset is
     // published. It shows the latest tag; the Config page carries the action.
     {
@@ -1437,9 +1854,6 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
             placeChip(pill.c_str(), theme::accentBright(), true);
         }
     }
-    placeChip(offShort.c_str(), offColor, true);
-    placeChip(matchLabel.c_str(), matchColor, true);
-    if (gSet.autoPlay.load()) placeChip("auto", theme::accentBright(), true);
     if (gSet.spectators.load()) {
         int spectatorCount = -1;
         {
@@ -1456,6 +1870,8 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
         const std::string eyes = nf::spectatorChipText(gLastSpectatorCount.load());
         placeChip(eyes.c_str(), theme::danger, true);
     }
+    placeChip(matchLabel.c_str(), matchColor, true);
+    if (gSet.autoPlay.load()) placeChip("auto", theme::accentBright(), true);
 
     // ---- sidebar ----
     const float contentY = winPos.y + headerH;
@@ -1481,7 +1897,7 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
     const float targetPillY = itemTop0 + page * (itemH + itemGap);
     // page may have changed above (click / preview override): snap on the same frame.
     if (page != lastPage) { pillY = targetPillY; lastPage = page; }
-    pillY += (targetPillY - pillY) * (1.f - std::exp(-18.f * lastDt));
+    pillY = nf::animApproach(pillY, targetPillY, lastDt, 18.f, gSet.reduceMotion.load());
     if (std::fabs(targetPillY - pillY) < 0.15f) pillY = targetPillY;
     // Sliding selection pill behind the nav items (drawn first).
     draw->AddRectFilled(ImVec2(winPos.x + 12.f, pillY), ImVec2(winPos.x + sidebarW - 12.f, pillY + itemH),
@@ -1525,15 +1941,21 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
         const int activePreset = detectPreset();
         const float sx = winPos.x + 14.f;
         const float pillW = sidebarW - 28.f;
-        // 1.51: the preset block is anchored above the shortcut hint line so
-        // the last pill no longer overlaps it (pure presetBlockLayout).
-        const nf::PresetBlock pb = nf::presetBlockLayout(bodyBottom, 28.f, 30.f, 4, 22.f, 10.f);
-        widgets::text(draw, theme::smallFont, 14.f, ImVec2(sx + 10.f, pb.labelY), theme::mutedText, "PRESET");
+        const float pillH = 30.f, pitch = 36.f;
+        // 1.51: the preset block is anchored above the shortcut hint lines so
+        // the last pill no longer overlaps them (pure presetBlockLayout).
+        const nf::PresetBlock pb = nf::presetBlockLayout(bodyBottom, pillH, pitch, 4, 36.f, 10.f);
+        widgets::text(draw, theme::tinyFont, 12.f, ImVec2(sx + 10.f, pb.labelY + 2.f), theme::mutedText, "PRESET");
+        if (activePreset >= 0 && activePreset < 4) {
+            const ImVec2 aw = widgets::textSize(theme::tinyFont, 12.f, kPresetNames[activePreset]);
+            widgets::text(draw, theme::tinyFont, 12.f,
+                ImVec2(sx + pillW - aw.x - 10.f, pb.labelY + 2.f), theme::accentBright(), kPresetNames[activePreset]);
+        }
         for (int i = 0; i < 4; ++i) {
             ImGui::PushID(100 + i);
-            const ImVec2 ppos(sx, pb.firstPillY + i * 30.f);
+            const ImVec2 ppos(sx, pb.firstPillY + i * pitch);
             ImGui::SetCursorScreenPos(ppos);
-            ImGui::InvisibleButton("##preset", ImVec2(pillW, 28.f));
+            ImGui::InvisibleButton("##preset", ImVec2(pillW, pillH));
             const bool hovered = ImGui::IsItemHovered();
             if (ImGui::IsItemClicked()) {
                 applyPreset(i);
@@ -1541,46 +1963,58 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
             }
             const bool active = activePreset == i;
             const float hov = widgets::animate(ImGui::GetID("phov"), hovered ? 1.f : 0.f, 18.f);
-            const ImVec2 pmin = ppos, pmax(ppos.x + pillW, ppos.y + 28.f);
+            const ImVec2 pmin = ppos, pmax(ppos.x + pillW, ppos.y + pillH);
+            draw->AddRectFilled(pmin, pmax,
+                theme::col(active ? theme::accentDim() : widgets::lerpColor(theme::controlBackground, theme::controlHover, hov)), 8.f);
+            draw->AddRect(pmin, pmax,
+                theme::col(active ? theme::accentLine() : widgets::lerpColor(theme::strokeColor, theme::accentLine(), hov * 0.7f)), 8.f, 0, 1.f);
             if (active) {
-                draw->AddRectFilled(pmin, pmax, theme::col(theme::accentDim()), 8.f);
-                draw->AddRect(pmin, pmax, theme::col(theme::accentLine()), 8.f);
-                draw->AddRectFilled(ImVec2(pmin.x + 1.f, pmin.y + 7.f), ImVec2(pmin.x + 4.f, pmax.y - 7.f),
+                draw->AddRectFilled(ImVec2(pmin.x + 1.f, pmin.y + 8.f), ImVec2(pmin.x + 4.f, pmax.y - 8.f),
                     theme::col(theme::accent()), 2.f);
-            } else if (hov > 0.01f) {
-                draw->AddRectFilled(pmin, pmax, theme::col(theme::controlHover, 0.8f * hov), 8.f);
+                widgets::drawIcon(draw, ImVec2(pmax.x - 16.f, ppos.y + pillH * 0.5f), 6, theme::accentBright(), 0.62f);
             }
-            const ImVec4 textCol = active ? ImVec4(1.f, 1.f, 1.f, 1.f)
+            const ImVec4 textCol = active ? theme::textColor
                 : widgets::lerpColor(theme::mutedText, theme::textColor, hov);
-            widgets::text(draw, theme::smallFont, 14.f, ImVec2(ppos.x + 14.f, ppos.y + 5.f), textCol, kPresetNames[i]);
+            widgets::text(draw, theme::smallFont, 14.f, ImVec2(ppos.x + 14.f, ppos.y + 6.f), textCol, kPresetNames[i]);
             ImGui::PopID();
         }
-        // 1.20: shortcut hint at the bottom of the sidebar (small muted caption).
+        // 1.20: shortcut hints at the bottom of the sidebar, two crisp lines.
         {
-            const float hintY = bodyBottom - 22.f;
             const float hintAlpha = widgets::filterActive() ? 0.5f : 1.f;
-            widgets::text(draw, theme::smallFont, 11.5f, ImVec2(sx, hintY),
-                ImVec4(theme::mutedText.x, theme::mutedText.y, theme::mutedText.z, hintAlpha),
-                "Ctrl+Z undo \u00b7 Ctrl+Y redo \u00b7 Ctrl+1..5 pages");
+            const ImVec4 hintCol(theme::mutedText.x, theme::mutedText.y, theme::mutedText.z, hintAlpha);
+            widgets::text(draw, theme::tinyFont, 12.f, ImVec2(sx + 4.f, bodyBottom - 34.f), hintCol,
+                "Ctrl+Z undo \u00b7 Ctrl+Y redo");
+            widgets::text(draw, theme::tinyFont, 12.f, ImVec2(sx + 4.f, bodyBottom - 18.f), hintCol,
+                "Ctrl+1-5 pages \u00b7 Ctrl+Tab next");
         }
     }
 
     // ---- content ----
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(20.f, 14.f));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(22.f, 16.f));
     // 1.8: page switch micro-fade (content fades in over ~120 ms).
     ImGui::PushStyleVar(ImGuiStyleVar_Alpha, ImGui::GetStyle().Alpha * (0.55f + 0.45f * pageAlpha));
     ImGui::SetCursorScreenPos(ImVec2(winPos.x + sidebarW, contentY));
+    bool moreBelow = false;
     ImGui::BeginChild("##content", ImVec2(winSize.x - sidebarW, bodyBottom - contentY), false, ImGuiWindowFlags_None);
     {
         const bool advView = gSet.advancedView.load();
         ImDrawList* cdraw = ImGui::GetWindowDrawList();
         const ImVec2 headPos = ImGui::GetCursorScreenPos();
         const float contentW = ImGui::GetContentRegionAvail().x;
-        widgets::text(cdraw, theme::mediumFont, 21.f, ImVec2(headPos.x, headPos.y), theme::textColor, kPageTitles[page]);
-        widgets::text(cdraw, theme::smallFont, 14.f, ImVec2(headPos.x, headPos.y + 27.f), theme::mutedText, kPageSubs[page]);
+        // 1.67: page header with an icon tile and a hairline divider so the
+        // page title reads as the top of the hierarchy.
+        cdraw->AddRectFilled(headPos, ImVec2(headPos.x + 30.f, headPos.y + 30.f),
+            theme::col(theme::accentDim()), 8.f);
+        cdraw->AddRect(headPos, ImVec2(headPos.x + 30.f, headPos.y + 30.f),
+            theme::col(theme::accentLine(), 0.5f), 8.f, 0, 1.f);
+        widgets::drawIcon(cdraw, ImVec2(headPos.x + 15.f, headPos.y + 15.f), page, theme::accentBright(), 0.85f);
+        widgets::text(cdraw, theme::mediumFont, 21.f, ImVec2(headPos.x + 42.f, headPos.y - 1.f), theme::textColor, kPageTitles[page]);
+        widgets::text(cdraw, theme::smallFont, 14.f, ImVec2(headPos.x + 42.f, headPos.y + 27.f), theme::mutedText, kPageSubs[page]);
+        cdraw->AddLine(ImVec2(headPos.x, headPos.y + 56.f), ImVec2(headPos.x + contentW, headPos.y + 56.f),
+            theme::col(theme::strokeColor, 0.8f));
         // Ctrl+F focuses the search box, Esc clears it (1.7). Advanced view only.
         if (advView) {
-            ImGui::SetCursorScreenPos(ImVec2(headPos.x + contentW - 208.f, headPos.y + 3.f));
+            ImGui::SetCursorScreenPos(ImVec2(headPos.x + contentW - 208.f, headPos.y + 2.f));
             const bool focusSearch = keyDown(VK_CONTROL) && (GetAsyncKeyState('F') & 1) != 0;
             if (focusSearch) ImGui::SetKeyboardFocusHere();
             const bool edited = widgets::searchBox("##search", filterBuf, sizeof(filterBuf), 208.f);
@@ -1599,7 +2033,7 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
                     ImVec2(headPos.x + contentW - cw, headPos.y + 36.f), theme::mutedText, caption);
             }
         }
-        ImGui::SetCursorScreenPos(ImVec2(headPos.x, headPos.y + 58.f));
+        ImGui::SetCursorScreenPos(ImVec2(headPos.x, headPos.y + 68.f));
 
         const bool adv = gSet.advancedView.load();
         // 1.10: Simple view hides the advanced-only rows. Advanced shows all.
@@ -1611,12 +2045,12 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
 
         if (page == 0) {
             {
-                widgets::Card card("esp", "ESP", "What the overlay draws on each visible player");
+                widgets::Card card("esp", "ESP", "What the overlay draws on each visible player", 0);
                 toggle("esp", "ESP overlay", gSet.esp, "Master switch for boxes, skeleton, names and markers");
                 toggle("box", "Boxes", gSet.box, "Foot-based box around the player");
-                // 1.24: 2D corners / 2D full / filled / 3D box, with a mini
-                // preview drawn next to the combo so the style is visible before
-                // it hits the overlay.
+                // 1.24: 2D corners / 2D full / filled / 3D box. 1.67: the live
+                // preview below uses the current settings so the style is visible
+                // before it hits the overlay.
                 static const char* kBoxStyles[] = { "Full (2D)", "Corners (2D)", "Filled (2D)", "3D box" };
                 int style = gSet.boxStyle.load();
                 if (style < 0 || style > 3) style = 0;
@@ -1625,13 +2059,9 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
                     const ImVec2 pvPos = ImGui::GetCursorScreenPos();
                     ImDrawList* pdraw = ImGui::GetWindowDrawList();
                     const float pvW = widgets::rowWidth();
-                    const float boxH = 64.f, boxW = 96.f;
-                    pdraw->AddRectFilled(pvPos, ImVec2(pvPos.x + pvW, pvPos.y + boxH + 16.f),
-                        theme::col(theme::cardBackground, 0.8f), 10.f);
-                    boxStylePreview(pdraw, ImVec2(pvPos.x + (pvW - boxW) * 0.5f, pvPos.y + 8.f),
-                        boxW, boxH, style, IM_COL32(255, 92, 92, 235));
-                    ImGui::SetCursorScreenPos(ImVec2(pvPos.x, pvPos.y + boxH + 16.f));
-                    ImGui::Dummy(ImVec2(std::max(1.f, pvW), 6.f));
+                    drawEspPreviewPanel(pdraw, pvPos, pvW);
+                    ImGui::SetCursorScreenPos(ImVec2(pvPos.x, pvPos.y + 164.f));
+                    ImGui::Dummy(ImVec2(std::max(1.f, pvW), 2.f));
                 }
                 toggle("skeleton", "Skeleton", gSet.skeleton, "Bone lines for the 16 tracked bones");
                 toggle("names", "Names", gSet.names, "Decrypted player names above the head");
@@ -1639,7 +2069,6 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
                 toggle("xhairmenu", "Hide crosshair in menu", gSet.crosshairHideMenu, "Crosshair vanishes while the settings menu is open"); // 1.42
                 toggle("hitstreak", "Hit streak", gSet.hitStreak, "Chained trigger fires tint the marker gold and show the count"); // 1.43
                 toggle("knocktint", "Knocked tint", gSet.knockedTintOn, "Boxes of knocked players lean orange"); // 1.44
-                toggle("radthreat", "Threat ring", gSet.radarThreatOn, "Radar border reddens as the nearest enemy closes"); // 1.46
                 toggle("distance", "Distance", gSet.distance, "Distance in metres below the box");
                 {
                     int nameMax = gSet.maxNameChars.load();
@@ -1673,7 +2102,6 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
                 toggle("teamcolors", "Team colors", gSet.teamColors, "Same team cyan, enemies red instead of a per-team palette");
                 toggle("loot", "Loot ESP", gSet.lootEsp, "Names and rarity colors for world loot actors");
                 toggle("specalert", "Spectator alert", gSet.spectatorAlert, "Flash an eyes chip when someone starts watching"); // 1.34
-                toggle("radartrails", "Radar trails", gSet.radarTrails, "Fading motion trail behind each radar blip"); // 1.35
                 {
                     int fillPct = gSet.boxFillPct.load();
                     if (widgets::sliderIntRow("boxfill", "Box fill", &fillPct, 0, 100, "%d %%",
@@ -1696,7 +2124,7 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
                 }
             }
             {
-                widgets::Card card("filters", "Visibility & filters", "Who is drawn and at what range");
+                widgets::Card card("filters", "Visibility & filters", "Who is drawn and at what range", 5);
                 toggle("team", "Team filter", gSet.teamCheck, "Hide players on your own team");
                 if (advOnly()) {
                     toggle("visibleOnly", "Visible only (heuristic)", gSet.visibleOnly,
@@ -1733,7 +2161,7 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
 
         if (page == 0) {
             // 1.25: crosshair customization with a live mini preview.
-            widgets::Card card("crosshair", "Crosshair", "Drawn at the screen centre");
+            widgets::Card card("crosshair", "Crosshair", "Drawn at the screen centre", 1);
             toggle("crosshairon", "Show crosshair", gSet.crosshairOn, "Overlay crosshair on/off");
             static const char* kXhStyles[] = { "Dot", "Cross", "T-shape", "Circle" };
             int xhStyle = gSet.crosshairStyle.load();
@@ -1755,19 +2183,28 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
                 const ImVec2 pvPos = ImGui::GetCursorScreenPos();
                 ImDrawList* pdraw = ImGui::GetWindowDrawList();
                 const float pvW = widgets::rowWidth();
-                pdraw->AddRectFilled(pvPos, ImVec2(pvPos.x + pvW, pvPos.y + 72.f),
-                    theme::col(theme::cardBackground, 0.8f), 10.f);
-                crosshairPreview(pdraw, ImVec2(pvPos.x + pvW * 0.5f, pvPos.y + 36.f),
+                const float pvH = 96.f;
+                const ImVec2 pvMax(pvPos.x + pvW, pvPos.y + pvH);
+                pdraw->AddRectFilledMultiColor(pvPos, pvMax, IM_COL32(24, 28, 38, 235), IM_COL32(20, 24, 34, 235),
+                    IM_COL32(10, 12, 17, 240), IM_COL32(10, 12, 17, 240));
+                pdraw->AddRect(pvPos, pvMax, theme::col(theme::strokeColor), 10.f, 0, 1.f);
+                for (float gx = pvPos.x + 24.f; gx < pvMax.x; gx += 24.f)
+                    pdraw->AddLine(ImVec2(gx, pvPos.y + 1.f), ImVec2(gx, pvMax.y - 1.f), IM_COL32(255, 255, 255, 7), 1.f);
+                for (float gy = pvPos.y + 24.f; gy < pvMax.y; gy += 24.f)
+                    pdraw->AddLine(ImVec2(pvPos.x + 1.f, gy), ImVec2(pvMax.x - 1.f, gy), IM_COL32(255, 255, 255, 7), 1.f);
+                widgets::text(pdraw, theme::tinyFont, 12.f, ImVec2(pvPos.x + 12.f, pvPos.y + 8.f),
+                    theme::mutedText, "LIVE PREVIEW");
+                crosshairPreview(pdraw, ImVec2(pvPos.x + pvW * 0.5f, pvPos.y + pvH * 0.5f + 4.f),
                     xhStyle, gSet.crosshairSize.load(), gSet.crosshairThickness.load(),
                     gSet.crosshairGap.load(), xhColor);
-                ImGui::SetCursorScreenPos(ImVec2(pvPos.x, pvPos.y + 78.f));
-                ImGui::Dummy(ImVec2(std::max(1.f, pvW), 6.f));
+                ImGui::SetCursorScreenPos(ImVec2(pvPos.x, pvPos.y + pvH + 6.f));
+                ImGui::Dummy(ImVec2(std::max(1.f, pvW), 2.f));
             }
         }
 
         if (page == 1) {
             if (advOnly()) {
-                widgets::Card card("live", "Match", "Live snapshot from the read-only worker");
+                widgets::Card card("live", "Match", "Live snapshot from the read-only worker", 8);
                 char worldHex[32]{}, pawnHex[32]{}, fps[24]{};
                 uintptr_t snapWorld = 0, snapPawn = 0;
                 { std::lock_guard<std::mutex> lock(gSnapshot.mtx); snapWorld = gSnapshot.state.world; snapPawn = gSnapshot.state.localPawn; }
@@ -1781,7 +2218,7 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
                 infoRow("Frame rate", fps);
             }
             {
-                widgets::Card card("aimbot", "Aimbot", "Humanized mouse movement with relative SendInput");
+                widgets::Card card("aimbot", "Aimbot", "Humanized mouse movement with relative SendInput", 1);
                 bool aim = gSet.aimbot.load();
                 if (widgets::toggleRow("aimbot", "Aimbot", &aim, "Master switch for aim assistance")) {
                     gSet.aimbot = aim;
@@ -1842,7 +2279,7 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
                 }
             }
             if (advOnly()) {
-                widgets::Card card("humanize", "Humanization", "Natural aim curve, jitter and reaction delay");
+                widgets::Card card("humanize", "Humanization", "Natural aim curve, jitter and reaction delay", 3);
                 toggle("humanize", "Humanize aim", gSet.humanize, "Eased mouse curve + jitter + reaction delay");
                 float jitter = gSet.humanizeJitter.load();
                 if (widgets::sliderRow("jitter", "Jitter px", &jitter, 0.f, 3.f, "%.2f px",
@@ -1859,7 +2296,7 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
                     gSet.aimReactionMs = reaction;
             }
             if (advOnly()) {
-                widgets::Card card("trigger", "Triggerbot", "Fires while a target is inside the trigger radius");
+                widgets::Card card("trigger", "Triggerbot", "Fires while a target is inside the trigger radius", 8);
                 toggle("triggerbot", "Triggerbot", gSet.triggerbot, "Hold the trigger key while a target is in range");
                 toggle("trigAim", "Trigger only while aiming", gSet.triggerRequireAim,
                     "Fire only while aim is active (key held or latched)");
@@ -1881,25 +2318,53 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
         }
 
         if (page == 2) {
-            widgets::Card card("radar", "Radar", "Top-down blips rotated by your camera yaw");
-            toggle("radar", "Radar", gSet.radar, "Show the radar in the bottom-left corner");
-            if (advOnly()) {
-                toggle("cone", "View cone", gSet.radarCone, "Shade the area your camera is looking at");
-                toggle("smart", "Smart radar", gSet.smartRadar,
-                    "Dim blips for players outside the camera view so far/off-screen reads differently");
-                toggle("radarpulse", "Nearest enemy pulse", gSet.radarPulse,
-                    "Pulsing ring around the nearest enemy blip (visual only)");
+            {
+                widgets::Card card("radar", "Radar", "Top-down blips rotated by your camera yaw", 2);
+                toggle("radar", "Radar", gSet.radar, "Show the radar in the bottom-left corner");
+                if (advOnly()) {
+                    toggle("cone", "View cone", gSet.radarCone, "Shade the area your camera is looking at");
+                    toggle("smart", "Smart radar", gSet.smartRadar,
+                        "Dim blips for players outside the camera view so far/off-screen reads differently");
+                    toggle("radarpulse", "Nearest enemy pulse", gSet.radarPulse,
+                        "Pulsing ring around the nearest enemy blip (visual only)");
+                }
+                toggle("radthreat", "Threat ring", gSet.radarThreatOn, "Radar border reddens as the nearest enemy closes"); // 1.46
+                toggle("radartrails", "Radar trails", gSet.radarTrails, "Fading motion trail behind each radar blip"); // 1.35
+                float size = gSet.radarSize.load();
+                if (widgets::sliderRow("rsize", "Size", &size, 80.f, 360.f, "%.0f px")) gSet.radarSize = size;
+                float range = gSet.radarRange.load();
+                if (widgets::sliderRow("rrange", "Range", &range, 20.f, 400.f, "%.0f m")) gSet.radarRange = range;
+                noteLine("Blips beyond range sit on the rim (circular clamp). Smart radar dims off-camera blips.");
             }
-            float size = gSet.radarSize.load();
-            if (widgets::sliderRow("rsize", "Size", &size, 80.f, 360.f, "%.0f px")) gSet.radarSize = size;
-            float range = gSet.radarRange.load();
-            if (widgets::sliderRow("rrange", "Range", &range, 20.f, 400.f, "%.0f m")) gSet.radarRange = range;
-            noteLine("Blips beyond range sit on the rim (circular clamp). Smart radar dims off-camera blips.");
+            {
+                widgets::Card card("radarpreview", "Preview", "Live radar look with the current settings", 2);
+                const ImVec2 pvPos = ImGui::GetCursorScreenPos();
+                ImDrawList* pdraw = ImGui::GetWindowDrawList();
+                const float pvW = widgets::rowWidth();
+                const float pvH = 214.f;
+                const ImVec2 pvMax(pvPos.x + pvW, pvPos.y + pvH);
+                pdraw->AddRectFilledMultiColor(pvPos, pvMax, IM_COL32(24, 28, 38, 235), IM_COL32(20, 24, 34, 235),
+                    IM_COL32(10, 12, 17, 240), IM_COL32(10, 12, 17, 240));
+                pdraw->AddRect(pvPos, pvMax, theme::col(theme::strokeColor), 10.f, 0, 1.f);
+                const float radius = 88.f;
+                const ImVec2 center(pvPos.x + pvW * 0.5f, pvPos.y + pvH * 0.5f + 2.f);
+                const float range = gSet.radarRange.load() <= 0.f ? 100.f : gSet.radarRange.load();
+                const State radarState = previewRadarState();
+                drawRadarAt(pdraw, center, radius, range, radarState, true);
+                char info[48]{};
+                std::snprintf(info, sizeof(info), "%.0f px \u00b7 %.0f m", static_cast<double>(gSet.radarSize.load()),
+                    static_cast<double>(range));
+                const ImVec2 iw = widgets::textSize(theme::tinyFont, 12.f, info);
+                widgets::text(pdraw, theme::tinyFont, 12.f, ImVec2(pvMax.x - iw.x - 12.f, pvPos.y + 8.f),
+                    theme::mutedText, info);
+                ImGui::SetCursorScreenPos(ImVec2(pvPos.x, pvPos.y + pvH + 6.f));
+                ImGui::Dummy(ImVec2(std::max(1.f, pvW), 2.f));
+            }
         }
 
         if (page == 3) {
             if (advView) {
-                widgets::Card card("keys", "Key binds", "Click a pill, then press the new key (Esc cancels)");
+                widgets::Card card("keys", "Key binds", "Click a pill, then press the new key (Esc cancels)", 9);
                 keybindRow("menu", "Menu key", 0, gSet.menuKey);
                 keybindRow("aim", "Aim key", 1, gSet.aimKey);
                 keybindRow("trigger", "Trigger key", 2, gSet.triggerKey);
@@ -1920,7 +2385,7 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
                 noteLine("Panic hides the overlay and stops aim. Panic disable (F12) turns aimbot, triggerbot and ESP off.");
             }
             if (advView) {
-                widgets::Card card("offsets", "Offsets", "Public dump merged from itsunderscores/Fortnite-Offsets");
+                widgets::Card card("offsets", "Offsets", "Public dump merged from itsunderscores/Fortnite-Offsets", 7);
                 WIN32_FILE_ATTRIBUTE_DATA info{};
                 const std::string offsetsPath = configPath.empty() ? std::string("offsets.json") : configPath;
                 const std::wstring widePath = widen(offsetsPath);
@@ -1960,13 +2425,18 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
                     setStatus(app::updateOffsets(configPath) ? "offsets updated - restart to apply" : "offset update failed");
             }
             if (!advView) {
-                widgets::Card card("settings", "Settings", "Stored in offsets.json next to the exe");
+                widgets::Card card("settings", "Settings", "Stored in offsets.json next to the exe", 11);
                 {
-                    static const char* kThemes[] = { "Aurora", "Midnight", "Neon", "Glass" };
                     int themeIdx = gSet.themeId.load();
-                    if (themeIdx < 0 || themeIdx > 3) themeIdx = 0;
-                    if (widgets::comboRow("themeid", "Theme", &themeIdx, kThemes, 4)) gSet.themeId = themeIdx;
+                    if (themeIdx < 0 || themeIdx > 4) themeIdx = 0;
+                    labelText("Theme", theme::mutedText);
+                    const int picked = themeSwatchRow(themeIdx);
+                    if (picked >= 0 && picked != themeIdx) {
+                        gSet.themeId = picked;
+                        setStatus(std::string("theme: ") + nf::themeName(picked));
+                    }
                 }
+                toggle("reducemotion", "Reduce motion", gSet.reduceMotion, "Snap animations and keep the radar sweep still");
                 toggle("rgbaccent", "RGB accent cycle", gSet.rgbAccent, "Cycle the accent hue through the menu in real time");
                 toggle("autoplay", "Full auto", gSet.autoPlay,
                     "Attach alone (also after the game restarts) and keep aimbot, triggerbot and ESP on");
@@ -2030,11 +2500,16 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
             if (advView) {
                 widgets::Card card("settings", "Settings", "Stored in offsets.json next to the exe");
                 {
-                    static const char* kThemes[] = { "Aurora", "Midnight", "Neon", "Glass" };
                     int themeIdx = gSet.themeId.load();
-                    if (themeIdx < 0 || themeIdx > 3) themeIdx = 0;
-                    if (widgets::comboRow("themeid", "Theme", &themeIdx, kThemes, 4)) gSet.themeId = themeIdx;
+                    if (themeIdx < 0 || themeIdx > 4) themeIdx = 0;
+                    labelText("Theme", theme::mutedText);
+                    const int picked = themeSwatchRow(themeIdx);
+                    if (picked >= 0 && picked != themeIdx) {
+                        gSet.themeId = picked;
+                        setStatus(std::string("theme: ") + nf::themeName(picked));
+                    }
                 }
+                toggle("reducemotionA", "Reduce motion", gSet.reduceMotion, "Snap animations and keep the radar sweep still");
                 // 1.25: sound alerts + HUD strip toggles (Advanced view).
                 toggle("sndalertsA", "Sound alerts", gSet.soundAlerts, "Short beep when the trigger fires");
                 toggle("hudstripA", "HUD stats strip", gSet.hudStrip, "Small top-centre strip: profile, players, nearest, fps");
@@ -2082,7 +2557,7 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
             // 1.24: profile share, both views: clipboard copy/paste of a
             // "NF1:" + base64(gzip) blob and a JSON file next to the exe.
             {
-                widgets::Card card("profile", "Profile share", "Move or share the whole setup (keys, ESP, aim, everything)");
+                widgets::Card card("profile", "Profile share", "Move or share the whole setup (keys, ESP, aim, everything)", 8);
                 const std::string profFile = exeDir() + "nightfall-profile.txt";
                 const float bw = (widgets::rowWidth() - 12.f) * 0.5f;
                 if (widgets::actionButton("Copy profile", false, bw, 30.f)) {
@@ -2142,14 +2617,28 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
 
         if (page == 4 && !advView) {
             const std::string aboutSub = std::string("nightfall ") + app::versionString() + " - read-only external overlay";
-            widgets::Card card("about", "About", aboutSub.c_str());
+            widgets::Card card("about", "About", aboutSub.c_str(), 4);
+            {
+                char fpsBuf[24]{};
+                std::snprintf(fpsBuf, sizeof(fpsBuf), "%.0f fps", static_cast<double>(ImGui::GetIO().Framerate));
+                const uint64_t elapsed = static_cast<uint64_t>(ImGui::GetTime());
+                chipRow({ { app::offsetsStatusShort(), offsetStatusColor() }, { "read-only", theme::info },
+                    { fpsBuf, theme::accentBright() }, { "session " + nf::sessionClockText(elapsed), theme::mutedText } });
+            }
             infoRow("Version", app::versionString());
             infoRow("Offsets", app::offsetsStatusText());
             infoRow("View", "Simple (toggle Advanced in the top bar)");
-            if (widgets::actionButton("Quit nightfall", false, 160.f, 32.f)) quit = true;
-            if (widgets::actionButton("Replay setup", false, 150.f, 32.f)) {
-                gSet.onboardingDone = false;
-                setStatus("setup wizard reopened");
+            {
+                const float bw = (widgets::rowWidth() - 24.f) / 3.f;
+                if (widgets::actionButton("Quit nightfall", false, bw, 32.f)) quit = true;
+                ImGui::SameLine();
+                if (widgets::actionButton("Replay setup", false, bw, 32.f)) {
+                    gSet.onboardingDone = false;
+                    setStatus("setup wizard reopened");
+                }
+                ImGui::SameLine();
+                if (widgets::actionButton("Check for updates", false, bw, 32.f))
+                    setStatus(app::forceUpdateCheck() ? "checking for updates..." : "update check already running");
             }
             const app::UpdateCheckView up = app::updateCheckView();
             if (!up.checked) {
@@ -2185,7 +2674,7 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
             std::snprintf(targetHex, sizeof(targetHex), "0x%llX", static_cast<unsigned long long>(gAimTarget.load()));
             std::snprintf(fps, sizeof(fps), "%.0f fps", ImGui::GetIO().Framerate);
             {
-                widgets::Card card("runtime", "Runtime", "Live snapshot from the read-only worker");
+                widgets::Card card("runtime", "Runtime", "Live snapshot from the read-only worker", 8);
                 infoRow("World", worldHex);
                 infoRow("Local pawn", pawnHex);
                 infoRow("Controller", ctrlHex);
@@ -2204,19 +2693,26 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
             }
             {
                 const std::string aboutSub = std::string("nightfall ") + app::versionString() + " - read-only external overlay";
-                widgets::Card card("about", "About", aboutSub.c_str());
+                widgets::Card card("about", "About", aboutSub.c_str(), 4);
                 infoRow("Version", app::versionString());
                 infoRow("Offsets", app::offsetsStatusText());
                 infoRow("Config", configPath);
-                if (widgets::actionButton("Quit nightfall", false, 160.f, 32.f)) quit = true;
-                if (widgets::actionButton("Replay setup", false, 150.f, 32.f)) {
-                    gSet.onboardingDone = false;
-                    setStatus("setup wizard reopened");
+                {
+                    const float bw = (widgets::rowWidth() - 24.f) / 3.f;
+                    if (widgets::actionButton("Quit nightfall", false, bw, 32.f)) quit = true;
+                    ImGui::SameLine();
+                    if (widgets::actionButton("Replay setup", false, bw, 32.f)) {
+                        gSet.onboardingDone = false;
+                        setStatus("setup wizard reopened");
+                    }
+                    ImGui::SameLine();
+                    if (widgets::actionButton("Check for updates", false, bw, 32.f))
+                        setStatus(app::forceUpdateCheck() ? "checking for updates..." : "update check already running");
                 }
             }
             {
                 const app::UpdateCheckView up = app::updateCheckView();
-                widgets::Card updates("updates", "Updates", "GitHub release feed (check at launch, every 10 min and on focus)");
+                widgets::Card updates("updates", "Updates", "GitHub release feed (check at launch, every 10 min and on focus)", 6);
                 if (!up.checked) {
                     infoRow("Status", "checking...");
                 } else if (up.available) {
@@ -2253,25 +2749,40 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
                 ImGui::Dummy(ImVec2(1.f, 0.f));
             }
         }
+        // 1.67: bottom padding so the last card can scroll clear of the fade,
+        // plus a "more below" flag for the scroll hint.
+        ImGui::Dummy(ImVec2(1.f, 34.f));
+        moreBelow = ImGui::GetScrollY() < ImGui::GetScrollMaxY() - 2.f;
     }
     ImGui::EndChild();
     ImGui::PopStyleVar(); // alpha
     ImGui::PopStyleVar();
 
     // 1.51: soft fade over the bottom of the scroll area so a row cut by the
-    // footer edge (the half visible "FOV pulse" line at 1920) never reads as a
-    // ghost line.
+    // footer edge never reads as a ghost line. 1.67: taller fade + a small
+    // chevron pill when there is more content below.
     {
         const ImVec4 bg = theme::windowBackground;
         const ImU32 clear = IM_COL32(0, 0, 0, 0);
         const ImU32 solid = IM_COL32(static_cast<int>(bg.x * 255.f), static_cast<int>(bg.y * 255.f),
-            static_cast<int>(bg.z * 255.f), 235);
-        const float fadeH = 24.f;
+            static_cast<int>(bg.z * 255.f), 245);
+        const float fadeH = 30.f;
         const ImVec2 f0(winPos.x + sidebarW + 1.f, bodyBottom - fadeH);
         const ImVec2 f1(winPos.x + winSize.x - 1.f, bodyBottom);
         // Child windows render after the parent list in this ImGui fork, so the
         // fade goes on the foreground list (drawn last, only over this rect).
-        ImGui::GetForegroundDrawList()->AddRectFilledMultiColor(f0, f1, clear, clear, solid, solid);
+        ImDrawList* fg = ImGui::GetForegroundDrawList();
+        fg->AddRectFilledMultiColor(f0, f1, clear, clear, solid, solid);
+        if (moreBelow) {
+            const float cx = winPos.x + sidebarW + (winSize.x - sidebarW) * 0.5f;
+            const ImVec2 c0(cx - 14.f, bodyBottom - 20.f), c1(cx + 14.f, bodyBottom - 6.f);
+            fg->AddRectFilled(c0, c1, theme::col(theme::windowBackground, 0.96f), 7.f);
+            fg->AddRect(c0, c1, theme::col(theme::strokeColor), 7.f, 0, 1.f);
+            fg->AddLine(ImVec2(cx - 4.f, bodyBottom - 15.f), ImVec2(cx, bodyBottom - 11.f),
+                theme::col(theme::mutedText), 1.6f);
+            fg->AddLine(ImVec2(cx, bodyBottom - 11.f), ImVec2(cx + 4.f, bodyBottom - 15.f),
+                theme::col(theme::mutedText), 1.6f);
+        }
     }
 
     // ---- footer ----
@@ -2280,32 +2791,36 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
         theme::col(theme::headerBackground), 15.f, ImDrawFlags_RoundCornersBottom);
     draw->AddLine(ImVec2(winPos.x, footerY), ImVec2(winPos.x + winSize.x, footerY), theme::col(theme::strokeColor));
     const float footerTextY = footerY + (footerH - 14.f * 1.35f) * 0.5f - 1.f;
-    // 1.20: status bar. Left = active page + "  " + active preset name. Right =
-    // the last status message while it is fresh (opaque up to 2 s, linear fade
-    // to 0 at 3 s, statusFadeAlpha) and the "nightfall X · read-only" line after.
+    // 1.20: status bar. Left = active page + active preset name. Right = the
+    // last status message while it is fresh (opaque up to 2 s, linear fade to
+    // 0 at 3 s, statusFadeAlpha) and the offsets / fps / session meta after.
     const double statusAge = ImGui::GetTime() - statusAt;
     const float statusAlpha = status.empty() ? 0.f : nf::statusFadeAlpha(statusAge);
-    const std::string leftText = std::string(kPageTitles[page]) + "  " + app::presetName(detectPreset());
+    draw->AddCircleFilled(ImVec2(winPos.x + 20.f, footerY + footerH * 0.5f), 3.f, theme::col(theme::accent()), 10);
+    const std::string leftText = std::string(kPageTitles[page]) + "  \u00b7  " + app::presetName(detectPreset());
     const float leftTextW = widgets::textSize(theme::smallFont, 14.f, leftText.c_str()).x;
-    widgets::text(draw, theme::smallFont, 14.f, ImVec2(winPos.x + 18.f, footerTextY), theme::textColor, leftText.c_str());
+    widgets::text(draw, theme::smallFont, 14.f, ImVec2(winPos.x + 30.f, footerTextY), theme::textColor, leftText.c_str());
     if (statusAlpha > 0.01f) {
         const ImVec4 statusColor = status.find("failed") != std::string::npos ? theme::danger
             : ((status.find("offsets updated") != std::string::npos || status.find("saved") != std::string::npos)
                     ? theme::success : theme::accentBright());
         const float statusW = widgets::textSize(theme::smallFont, 14.f, status.c_str()).x;
         const float rightLimit = winPos.x + winSize.x - 16.f;
-        const float leftLimit = winPos.x + 18.f + leftTextW + 16.f;
+        const float leftLimit = winPos.x + 30.f + leftTextW + 16.f;
         // Right-anchored next to the right edge; clipped (not wrapped) if the status
         // line is too long for the remaining footer space so it never overlaps.
-        const float statusX = std::max(leftLimit, rightLimit - statusW);
+        const float statusX = std::max(leftLimit, rightLimit - statusW - 12.f);
         draw->PushClipRect(ImVec2(leftLimit, footerY), ImVec2(rightLimit, footerY + footerH), true);
+        draw->AddCircleFilled(ImVec2(statusX - 9.f, footerY + footerH * 0.5f), 3.f,
+            theme::col(ImVec4(statusColor.x, statusColor.y, statusColor.z, statusAlpha)), 10);
         widgets::text(draw, theme::smallFont, 14.f, ImVec2(statusX, footerTextY),
             ImVec4(statusColor.x, statusColor.y, statusColor.z, statusAlpha), status.c_str());
         draw->PopClipRect();
     } else {
         // 1.31: session clock (mm:ss, or h:mm:ss from the first hour) in front of the version line.
         const uint64_t sessionSec = static_cast<uint64_t>((GetTickCount64() - gSessionStartMs) / 1000ULL);
-        const std::string rightText = nf::footerRightText(app::versionString(), gSet.sessionClock.load(), sessionSec);
+        const std::string rightText = nf::footerMetaText(offShort, ImGui::GetIO().Framerate,
+            gSet.sessionClock.load(), sessionSec);
         const float rightW = widgets::textSize(theme::smallFont, 14.f, rightText.c_str()).x;
         widgets::text(draw, theme::smallFont, 14.f, ImVec2(winPos.x + winSize.x - rightW - 16.f, footerTextY),
             theme::mutedText, rightText.c_str());
@@ -2388,6 +2903,7 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
     }
 
     ImGui::End();
+    ImGui::PopStyleVar(); // open alpha
 
     // 1.20: first-run quick setup wizard overlay. Drawn in its own window after
     // the menu so it sits on top and captures the mouse, but positioned and

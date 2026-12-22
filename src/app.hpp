@@ -81,7 +81,7 @@ struct Settings {
     std::atomic<bool> autoPlay{ true }; // 1.23: full auto - re-attach to the game and keep aimbot + triggerbot + ESP on
     std::atomic<bool> targetHud{ true }; // 1.15: locked target name + distance chip
     std::atomic<bool> zeroDecrypt{ false }; // 1.16: neutral placeholder for unresolved (blank) names, no decrypt in render
-    std::atomic<int> themeId{ 0 }; // 1.18: UI theme id (0 Aurora, 1 Midnight, 2 Neon, 3 Glass)
+    std::atomic<int> themeId{ 0 }; // 1.18: UI theme id (0 Aurora, 1 Midnight, 2 Neon, 3 Glass, 4 Ember)
     std::atomic<bool> nullAimFallback{ true }; // 1.16: soft fallback when the aim target is lost
     std::atomic<bool> radarPulse{ true }; // 1.17: pulsing ring around the nearest enemy radar blip
     // 1.10: Simple / Advanced menu. Simple (default) keeps the essential
@@ -167,6 +167,9 @@ struct Settings {
     std::atomic<int> soundVolume{ 70 };
     // 1.25: dismissible HUD stats strip.
     std::atomic<bool> hudStrip{ true };
+    // 1.67: reduced motion: snap UI animations, still radar sweep, no drifting
+    // background blobs. Persisted as "reduce_motion".
+    std::atomic<bool> reduceMotion{ false };
 };
 
 // 1.7: serializes read-modify-write access to offsets.json between the overlay
@@ -257,6 +260,7 @@ struct UpdateCheckView {
     std::string error;
 };
 void startUpdateCheck();
+bool forceUpdateCheck(); // 1.67: manual check from the Info page
 UpdateCheckView updateCheckView();
 // Runs applyUpdate on the last checked info; returns the outcome message.
 std::string applyAvailableUpdate();
