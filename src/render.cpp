@@ -360,6 +360,8 @@ void drawHudStripImpl(const State& state)
         GetLocalTime(&local);
         text += nf::hudClockText(static_cast<int>(local.wHour), static_cast<int>(local.wMinute));
     }
+    // 1.59: session hit total, first fire on.
+    text += nf::hitsText(gHitHits.load());
     ImDrawList* draw = ImGui::GetBackgroundDrawList();
     const ImVec2 display = ImGui::GetIO().DisplaySize;
     ImFont* font = theme::smallFont;

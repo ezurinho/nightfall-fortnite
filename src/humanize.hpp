@@ -180,6 +180,16 @@ inline unsigned hitStreakColor(int streak)
     return 230u << 24 | bl << 16 | g << 8 | 255u;
 }
 
+// 1.59: session hit total for the HUD strip, " | hits 27". Zero stays silent
+// (an empty overlay adds nothing).
+inline std::string hitsText(unsigned hits)
+{
+    if (hits == 0u) return "";
+    char text[24]{};
+    std::snprintf(text, sizeof(text), " | hits %u", hits);
+    return std::string(text);
+}
+
 // 1.28: FOV circle pulse scale when a target is locked: the ring breathes
 // between 1.0x and 1.0x + kPulse using a sine of the clock. Unlocked -> 1.0.
 inline float fovPulseScale(double nowSeconds, bool locked, float pulsePercent = 6.f)

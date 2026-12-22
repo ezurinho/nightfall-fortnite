@@ -484,6 +484,7 @@ void triggerStep(const nf::Camera& cam, uintptr_t mePawn,
         // 1.43: chain streaks off the previous fire stamp.
         gHitStreak = nf::hitStreakNext(gHitStreak.load(), nowMs, gHitMarkerAtMs.load());
         gHitMarkerAtMs = nowMs;
+        gHitHits.fetch_add(1u, std::memory_order_relaxed); // 1.59: session total
     }
 }
 
