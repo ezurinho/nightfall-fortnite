@@ -633,13 +633,13 @@ inline bool hudSectionVisible(bool zenMode, bool section)
 
 // 1.40: crosshair gap bounce while firing: base gap + up to 4 px, decaying
 // linearly over the 300 ms window since the last click. Pure.
-inline float crosshairGapBounce(int baseGapPx, long long nowMs, long long lastClickMs)
+inline float crosshairGapBounce(float baseGapPx, long long nowMs, long long lastClickMs)
 {
     long long since = lastClickMs <= 0 ? 1000 : (nowMs - lastClickMs);
     if (since < 0) since = 0;
     const long long window = 300;
     const float bounce = since >= window ? 0.f : 4.f * (1.f - static_cast<float>(since) / window);
-    return static_cast<float>(baseGapPx) + bounce;
+    return baseGapPx + bounce;
 }
 
 // 1.48: auto-save "saved" pill alpha - steady 1 s then 0.5 s fade. Pure.

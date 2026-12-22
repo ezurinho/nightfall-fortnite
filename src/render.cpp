@@ -309,8 +309,8 @@ void drawCrosshairOverlayImpl()
     const int style = gSet.crosshairStyle.load();
     const ImVec2 center(ImGui::GetIO().DisplaySize.x * 0.5f, ImGui::GetIO().DisplaySize.y * 0.5f);
     // 1.40: the gap breathes open up to 4 px for 300 ms after each click.
-    const int gap = static_cast<int>(nf::crosshairGapBounce(gSet.crosshairGap.load(),
-        static_cast<long long>(GetTickCount64()), gLastClickMs.load()));
+    const float gap = nf::crosshairGapBounce(gSet.crosshairGap.load(),
+        static_cast<long long>(GetTickCount64()), gLastClickMs.load());
     crosshairPreview(ImGui::GetBackgroundDrawList(), center, style,
         gSet.crosshairSize.load(), gSet.crosshairThickness.load(),
         gap, gSet.crosshairColor.load());
@@ -391,22 +391,7 @@ ImVec4 offsetStatusColor()
 }
 
 // 1.7: Ctrl+Z / Ctrl+Y undo stack for settings changes. A snapshot is the
-// settings value list, so adding a setting means adding it to one list.
-const char* const kUndoFields[] = {
-    "menuKey", "aimKey", "triggerKey", "panicKey", "espToggleKey", "aimBotToggleKey", "crosshairCycleKey",
-    "esp", "box", "snaplines", "names", "distance", "skeleton", "teamCheck", "showBots", "showDbno",
-    "aimbot", "triggerbot", "badges", "visibleOnly", "radar", "radarCone", "smartRadar", "fovCircle", "fovArrows", "hud",
-    "humanize", "aimPrediction", "aimToggle", "triggerRequireAim", "triggerHumanize", "headDot",
-    "aimFov", "aimSmooth", "maxDistance", "triggerRadius", "radarSize", "radarRange", "snaplineWidth", "hitChainMs",
-    "humanizeJitter", "triggerDelay", "boxStyle", "humanizeCurve", "aimReactionMs", "aimHitbox",
-    "triggerHoldMs", "autoUpdateOffsets", "spectators", "lootEsp", "minDistance", "teamColors", "rgbAccent", "targetHud",
-    "zeroDecrypt", "nullAimFallback", "themeId", "radarPulse", "onboardingDone",
-    "panicDisableKey", "fpsCap", "renderScale",
-    "crosshairOn", "crosshairStyle", "crosshairSize", "crosshairThickness", "crosshairGap", "crosshairColor",
-    "aimSmoothPercent", "soundAlerts", "soundVolume", "hudStrip", "snaplineStyle", "fpsGraph",
-    "hitMarker", "fovPulse", "streamProof", "autoUnbind", "presetCycleKey", "autoSave", "aimPriority", "sessionClock", "maxNameChars", "spectatorAlert", "radarTrails", "skeletonWidthPct", "skeletonColorMode", "boxFillPct", "boxRadiusPx", "fovCircleStyle", "triggerFireMode", "triggerTapMs", "zenHud", "textPill", "crosshairHideMenu", "hitStreak", "knockedTintOn", "radarThreatOn"
-};
-
+// settings value list; snapshotState and applySnapshotState must stay in sync.
 std::string snapshotState()
 {
     nlohmann::json j;
@@ -451,7 +436,11 @@ std::string snapshotState()
     j["hitMarker"] = gSet.hitMarker.load(); j["fovPulse"] = gSet.fovPulse.load(); // 1.28
     j["streamProof"] = gSet.streamProof.load(); j["autoUnbind"] = gSet.autoUnbind.load(); // 1.29
     j["presetCycleKey"] = gSet.presetCycleKey.load(); j["autoSave"] = gSet.autoSave.load(); // 1.30
-    j["aimPriority"] = gSet.aimPriority.load(); // 1.31, "sessionClock"
+    j["aimPriority"] = gSet.aimPriority.load(); // 1.31
+    j["aimSticky"] = gSet.aimSticky.load(); // 1.66
+    j["autoPlay"] = gSet.autoPlay.load(); // 1.66
+    j["radarCycleKey"] = gSet.radarCycleKey.load(); // 1.66
+    j["sessionClock"] = gSet.sessionClock.load(); // 1.66
     j["maxNameChars"] = gSet.maxNameChars.load(); j["spectatorAlert"] = gSet.spectatorAlert.load(); // 1.34
     j["radarTrails"] = gSet.radarTrails.load(); // 1.35
     j["skeletonWidthPct"] = gSet.skeletonWidthPct.load(); j["skeletonColorMode"] = gSet.skeletonColorMode.load(); // 1.36
@@ -512,7 +501,10 @@ void applySnapshotState(const std::string& state)
     flag("hitMarker", gSet.hitMarker); flag("fovPulse", gSet.fovPulse); // 1.28
     flag("streamProof", gSet.streamProof); flag("autoUnbind", gSet.autoUnbind); // 1.29
     num("presetCycleKey", gSet.presetCycleKey); flag("autoSave", gSet.autoSave); // 1.30
-    num("aimPriority", gSet.aimPriority); // 1.31, "sessionClock"
+    num("aimPriority", gSet.aimPriority); // 1.31
+    flt("aimSticky", gSet.aimSticky); flag("autoPlay", gSet.autoPlay); // 1.66
+    num("radarCycleKey", gSet.radarCycleKey); flag("sessionClock", gSet.sessionClock); // 1.66
+    num("snaplineWidth", gSet.snaplineWidth); num("hitChainMs", gSet.hitChainMs); // 1.66: were in the snapshot only
     num("maxNameChars", gSet.maxNameChars); flag("spectatorAlert", gSet.spectatorAlert); // 1.34
     flag("radarTrails", gSet.radarTrails); // 1.35
     num("skeletonWidthPct", gSet.skeletonWidthPct); num("skeletonColorMode", gSet.skeletonColorMode); // 1.36
@@ -2110,7 +2102,10 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
                 ImGui::SameLine();
                 if (widgets::actionButton("Load from file", false, bw, 30.f)) {
                     std::string err;
-                    setStatus(importProfileFile(profFile, err) ? "profile loaded from file" : err);
+                    if (importProfileFile(profFile, err))
+                        setStatus(saveSettings(configPath) ? "profile loaded from file" : "import save failed");
+                    else
+                        setStatus(err);
                 }
                 noteLine("Copy goes to the clipboard as compressed text; the file lands next to nightfall.exe.");
                 // 1.64: three quick slots — one click save/load next to the exe.
@@ -2119,6 +2114,7 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
                     for (int slot = 1; slot <= 3; ++slot) {
                         const std::string slotPath = profileSlotPath(profFile, slot);
                         const std::string label = std::string("Save S") + std::to_string(slot);
+                        if (slot > 1) ImGui::SameLine(); // 1.66: three buttons per row
                         if (widgets::actionButton(label.c_str(), false, sw, 28.f))
                             setStatus(exportProfileFile(slotPath)
                                           ? ("profile saved to slot " + std::to_string(slot)).c_str()
@@ -2127,7 +2123,7 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
                     for (int slot = 1; slot <= 3; ++slot) {
                         const std::string slotPath = profileSlotPath(profFile, slot);
                         const std::string label = std::string("Load S") + std::to_string(slot);
-                        ImGui::SameLine();
+                        if (slot > 1) ImGui::SameLine(); // 1.66: first Load starts its own row
                         if (widgets::actionButton(label.c_str(), false, sw, 28.f)) {
                             std::string err;
                             if (importProfileFile(slotPath, err)) {

@@ -1,5 +1,35 @@
 # nightfall changelog
 
+## 1.66 — audit fixes: handle leak, UTF-8 offsets refresh, aim lead, profile/undo gaps
+
+- Re-attaching closes the previous process handle (`memory.hpp open()`), so the
+  full-auto re-attach loop no longer leaks a handle per game relaunch.
+- Self-update refreshes `offsets.json` through the wide API (UTF-8 exe folders
+  work), writes atomically and reports a failed refresh instead of dropping it.
+- Aim velocity tracking uses the aimed bone when the head bone was not read
+  (`aimTrackPoint`), instead of the zero-initialized head.
+- Full-auto re-attach retries `bootstrap()` in place instead of jumping back to
+  the overlay with an unbootstrapped game.
+- `applyPreset` writes the same table `detectPreset` compares, so presets
+  round-trip even when FOV arrows were off.
+- Profile export/import carries the 7 settings that were missing
+  (`text_pill`, `crosshair_hide_menu`, `hit_streak`, `knocked_tint`,
+  `radar_threat`, `snapline_width`, `hit_chain_ms`); `--import-profile` accepts
+  `NF1:` blobs; "Load from file" saves the imported profile.
+- Undo/redo covers `aimSticky`, `autoPlay`, `radarCycleKey`, `sessionClock` and
+  restores `snaplineWidth`/`hitChainMs` (they were snapshotted but not applied).
+- Trigger stats (hits, best chain, peak hits/min) count every fire even with the
+  hit-marker visual off; the worker releases a held click and clears the aim
+  state when the game loses focus or panic toggles.
+- Update feed parsing: `\uXXXX` escapes no longer eat the next character and a
+  `null` body no longer reads the next key as the changelog; WinHTTP treats a
+  failed `WinHttpQueryDataAvailable` as a dropped connection (Range resume runs)
+  and honours the URL scheme.
+- Config load clamps the slider-backed ranges; `Offsets::load` tolerates a null
+  `meta`; quick-slot buttons sit 3 per row; tests resolve `offsets.json` next
+  to the exe and count the undo-stack checks.
+- Version 1.66 everywhere; 5238 checks, renders regenerated.
+
 ## 1.65 — session peak hits/min in the HUD strip
 
 - The stats strip gains ` | peak N`: hits per minute over the whole
