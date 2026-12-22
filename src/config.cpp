@@ -174,7 +174,8 @@ void loadSettings(const nlohmann::json& j)
     gSet.radarCone = jsonBool(s, "radar_cone", gSet.radarCone.load());
     gSet.smartRadar = jsonBool(s, "smart_radar", gSet.smartRadar.load());
     gSet.radarSize = clampFloat(jsonFloat(s, "radar_size", gSet.radarSize.load()), 80.f, 360.f);
-    gSet.radarRange = clampFloat(jsonFloat(s, "radar_range", gSet.radarRange.load()), 20.f, 800.f);
+    gSet.radarRange = clampFloat(jsonFloat(s, "radar_range", gSet.radarRange.load()),
+        nf::kRadarRangeMin, nf::kRadarRangeMax);
     gSet.fovCircle = jsonBool(s, "fov_circle", gSet.fovCircle.load());
     gSet.fovArrows = jsonBool(s, "fov_arrows", gSet.fovArrows.load());
     gSet.hud = jsonBool(s, "hud", gSet.hud.load());
@@ -281,6 +282,10 @@ void loadSettings(const nlohmann::json& j)
     gSet.lootMaxDistance = clampFloat(jsonFloat(s, "loot_max_distance", gSet.lootMaxDistance.load()), 20.f, 500.f);
     gSet.lootDistance = jsonBool(s, "loot_distance", gSet.lootDistance.load());
     gSet.dimHidden = jsonBool(s, "dim_hidden", gSet.dimHidden.load());
+    // 1.71: health, shield and overshield bars.
+    gSet.healthBar = jsonBool(s, "health_bar", gSet.healthBar.load());
+    gSet.shieldBar = jsonBool(s, "shield_bar", gSet.shieldBar.load());
+    gSet.overshieldBar = jsonBool(s, "overshield_bar", gSet.overshieldBar.load());
     app::gMenuScale = clampInt(static_cast<int>(jsonFloat(s, "menu_scale", static_cast<float>(app::gMenuScale.load()))), 80, 140);
     if (s.contains("name_filter") && s["name_filter"].is_string()) {
         const std::string f = s["name_filter"].get<std::string>();
@@ -363,6 +368,7 @@ void resetSettingsDefaults()
     gSet.radarCompass = true; gSet.radarNorthUp = false;
     gSet.lootMinRarity = 0; gSet.lootMaxDistance = 250.f; gSet.lootDistance = true;
     gSet.dimHidden = true;
+    gSet.healthBar = true; gSet.shieldBar = true; gSet.overshieldBar = true;
     app::gMenuScale = 100;
     for (int i = 0; i < 32; ++i) gSet.nameFilter[i].store(0);
 }
@@ -470,6 +476,7 @@ bool saveSettings(const std::string& path)
         { "esp_toggle_key", gSet.espToggleKey.load() },
         { "aim_toggle_key", gSet.aimBotToggleKey.load() },
         { "auto_update_offsets", gSet.autoUpdateOffsets.load() },
+        { "auto_update", gSet.autoUpdate.load() },
         { "spectators", gSet.spectators.load() },
         { "loot_esp", gSet.lootEsp.load() },
         { "min_distance", gSet.minDistance.load() },
@@ -487,6 +494,9 @@ bool saveSettings(const std::string& path)
         { "loot_max_distance", gSet.lootMaxDistance.load() },
         { "loot_distance", gSet.lootDistance.load() },
         { "dim_hidden", gSet.dimHidden.load() },
+        { "health_bar", gSet.healthBar.load() },
+        { "shield_bar", gSet.shieldBar.load() },
+        { "overshield_bar", gSet.overshieldBar.load() },
         { "menu_scale", app::gMenuScale.load() },
         { "name_filter", std::string(gSet.nameFilter[0].load() == 0 ? "" : nameFilterString()) }
     };
@@ -529,6 +539,15 @@ std::string stateJson(const State& state, const std::string& offsetsBuild)
         pj["dbno"] = p.dbno;
         pj["visible"] = p.visible;
         pj["spectators"] = p.spectators;
+        pj["health"] = p.health;
+        pj["max_health"] = p.maxHealth;
+        pj["shield"] = p.shield;
+        pj["max_shield"] = p.maxShield;
+        pj["overshield"] = p.overshield;
+        pj["max_overshield"] = p.maxOvershield;
+        pj["has_health"] = p.hasHealth;
+        pj["has_shield"] = p.hasShield;
+        pj["has_overshield"] = p.hasOvershield;
         j["players"].push_back(pj);
     }
     j["loot"] = state.loot.size();
@@ -622,6 +641,9 @@ std::string exportProfileJson()
         { "loot_max_distance", gSet.lootMaxDistance.load() },
         { "loot_distance", gSet.lootDistance.load() },
         { "dim_hidden", gSet.dimHidden.load() },
+        { "health_bar", gSet.healthBar.load() },
+        { "shield_bar", gSet.shieldBar.load() },
+        { "overshield_bar", gSet.overshieldBar.load() },
         { "menu_scale", app::gMenuScale.load() },
         { "name_filter", std::string(gSet.nameFilter[0].load() == 0 ? "" : nameFilterString()) }
     };
@@ -688,8 +710,9 @@ bool copyTextToClipboard(const std::string& text)
     if (!dst) { GlobalFree(mem); CloseClipboard(); return false; }
     std::memcpy(dst, text.c_str(), text.size() + 1);
     GlobalUnlock(mem);
-    // On success the system owns the allocation; do not free it.
+    // On success the system owns the allocation; on failure free it.
     const bool set = SetClipboardData(CF_TEXT, mem) != nullptr;
+    if (!set) GlobalFree(mem);
     CloseClipboard();
     return set;
 }

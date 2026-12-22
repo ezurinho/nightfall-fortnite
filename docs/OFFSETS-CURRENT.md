@@ -444,8 +444,12 @@ tier = *(int32_t*)(hab + 0xD8 + 0x10);    // == hab + 0xE8
 | `APlayerController::PlayerCameraManager` | `0x330` | SDK 44.10 |
 | `APlayerController::NetConnection` | `0x4B0` | SDK 44.10 |
 
-Nightfall currently does not parse `KillScore`, `HabaneroComponent`, `bIsCrouched`, or the
-health/shield fields; they are optional labels only.
+Nightfall 1.71 reads the health, shield and overshield fields when the optional
+`player.Health`, `player.MaxHealth`, `player.Shield`, `player.MaxShield`,
+`player.Overshield` and `player.MaxOvershield` keys are in `offsets.json`. They
+are read from the PlayerState (`AFortPlayerStateZone`). Missing keys mean no
+extra reads and the bars stay hidden. `KillScore`, `HabaneroComponent` and
+`bIsCrouched` are still not parsed.
 
 ### 5.3 Loot containers / pickups
 
@@ -570,7 +574,13 @@ For **44.10**: no public decrypt constants for the static at `0x1C753820` were f
     "Platform": "0x408",
     "HabaneroComponent": "0x9A0",
     "MeshLastSubmit": "0x0",
-    "MeshLastRender": "0x0"
+    "MeshLastRender": "0x0",
+    "Health": "0xD9C",
+    "MaxHealth": "0xDA0",
+    "Shield": "0xDA4",
+    "MaxShield": "0xDA8",
+    "Overshield": "0xDAC",
+    "MaxOvershield": "0xDB0"
   },
 
   "aim": {

@@ -1,5 +1,34 @@
 # nightfall changelog
 
+## 1.71 - health and shield bars, real beep volume, small fixes
+
+- ESP vitals bars: health, shield and overshield bars draw left of the box.
+  Health is green above 60%, yellow above 30% and red below. Shield is blue
+  and overshield is purple. Each bar has its own toggle on the Visuals page
+  and shows in the live preview.
+- Vitals offsets are optional: `player.Health`, `player.MaxHealth`,
+  `player.Shield`, `player.MaxShield`, `player.Overshield` and
+  `player.MaxOvershield` (44.10 SDK values, on the PlayerState). The default
+  `offsets.json` ships them. An old file without them does no extra reads and
+  the bars stay hidden.
+- `--verify` prints `hp`, `sh` and `os` for each player. `--info` adds
+  `health`, `max_health`, `shield`, `max_shield`, `overshield`,
+  `max_overshield` and `has_*` fields.
+- Sound alerts: the beep now plays a short in-memory WAV through PlaySound, so
+  the Beep volume slider really changes loudness. Volume 0 is silent. The
+  volume slider is also in the Advanced view now.
+- Fixed: the Auto-update nightfall toggle was not written by `saveSettings`,
+  so it came back on after a restart. It now saves to `offsets.json`.
+- Fixed: the radar range slider stopped at 400 m while the zoom hotkey and
+  load clamp allow 800 m. The slider now goes to 800 m.
+- Fixed: the auto-save "saved" pill overlapped the FPS sparkline at the top
+  right. It drops below the graph when the sparkline is on.
+- Fixed: the Radar page preview shared its trail map with the overlay radar,
+  so opening the preview cleared the overlay trails every frame.
+- Fixed: "Copy profile" leaked the clipboard buffer when `SetClipboardData`
+  failed. The name filter box now syncs after a profile load or reset.
+- Version 1.71 everywhere; 5916 checks.
+
 ## 1.70 - process fixture test and offsets refresh on patch
 
 - New integration test with a real process fixture. The test starts a child

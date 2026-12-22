@@ -180,6 +180,10 @@ struct Settings {
     std::atomic<float> lootMaxDistance{ 250.f };
     std::atomic<bool> lootDistance{ true };
     std::atomic<bool> dimHidden{ true };
+    // 1.71: health, shield and overshield bars on ESP (optional player.* offsets).
+    std::atomic<bool> healthBar{ true };
+    std::atomic<bool> shieldBar{ true };
+    std::atomic<bool> overshieldBar{ true };
 };
 
 // 1.7: serializes read-modify-write access to offsets.json between the overlay

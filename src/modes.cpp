@@ -67,11 +67,27 @@ void printState(const State& state)
     for (const auto& p : state.players) {
         float hx = 0.f, hy = 0.f;
         const bool onScreen = p.hasHead && nf::worldToScreen(state.camera, p.head, width, height, hx, hy);
-        std::printf("  %-24s team %2d  dist %6.1f m  %s%s%s%s  head %s%s  render %.3f/%.3f %s\n",
+        std::string vitals;
+        if (p.hasHealth) {
+            char buf[48]{};
+            std::snprintf(buf, sizeof(buf), "  hp %.0f/%.0f", p.health, p.maxHealth);
+            vitals += buf;
+        }
+        if (p.hasShield) {
+            char buf[48]{};
+            std::snprintf(buf, sizeof(buf), "  sh %.0f/%.0f", p.shield, p.maxShield);
+            vitals += buf;
+        }
+        if (p.hasOvershield) {
+            char buf[48]{};
+            std::snprintf(buf, sizeof(buf), "  os %.0f/%.0f", p.overshield, p.maxOvershield);
+            vitals += buf;
+        }
+        std::printf("  %-24s team %2d  dist %6.1f m  %s%s%s%s  head %s%s  render %.3f/%.3f %s%s\n",
             p.name.c_str(), p.team, p.distance, p.self ? "SELF " : "", p.bot ? "BOT " : "",
             p.dbno ? "DBNO " : "", p.dying ? "DYING " : "",
             p.hasHead ? "ok" : "none", onScreen ? " (on screen)" : "",
-            p.renderPrimary, p.renderAlt, p.visible ? "visible" : "hidden");
+            p.renderPrimary, p.renderAlt, p.visible ? "visible" : "hidden", vitals.c_str());
     }
 }
 
@@ -274,6 +290,7 @@ int checkOffsets(const std::string& configPath)
     }
     nlohmann::json local;
     {
+        std::lock_guard<std::mutex> lock(app::gConfigFileMtx);
         std::ifstream in(configPath);
         try {
             in >> local;
