@@ -502,7 +502,7 @@ static void testOffsetsFeed()
 static void testSelfUpdate()
 {
     using namespace app;
-            CHECK(std::string(versionString()) == "1.71");
+            CHECK(std::string(versionString()) == "1.72");
     // 1.10: Simple / Advanced view defaults to Simple and round-trips through config.
     CHECK(app::gSet.advancedView.load() == false);
     // 1.16: null bullet fallback helper + null_aim_fallback persistence.
@@ -768,7 +768,7 @@ static void testSelfUpdate()
         bool parsed = true;
         try { profile = nlohmann::json::parse(profileText); } catch (...) { parsed = false; }
         CHECK(parsed);
-        CHECK(profile.contains("version") && profile["version"] == "1.71");
+        CHECK(profile.contains("version") && profile["version"] == "1.72");
         CHECK(profile.contains("preset"));
         CHECK(profile.contains("settings") && profile["settings"].is_object());
         CHECK(profile["settings"].contains("aim_fov"));
@@ -2761,6 +2761,105 @@ static void testRound15_71()
     }
 }
 
+static void testRound16_72()
+{
+    using namespace nf;
+    // 1.72: responsive menu size and centering.
+    {
+        const MenuSize base = menuWindowSize(1920.f, 1080.f, 100);
+        CHECK_NEAR(base.width, 820.f, 1e-4f);
+        CHECK_NEAR(base.height, 700.f, 1e-4f);
+        const MenuSize small = menuWindowSize(1920.f, 1080.f, 80);
+        CHECK_NEAR(small.width, 656.f, 1e-4f);
+        CHECK_NEAR(small.height, 560.f, 1e-4f);
+        const MenuSize big = menuWindowSize(1920.f, 1080.f, 140);
+        CHECK_NEAR(big.width, 1148.f, 1e-4f);
+        CHECK_NEAR(big.height, 980.f, 1e-4f);
+        const MenuSize clamped = menuWindowSize(1366.f, 768.f, 140);
+        CHECK_NEAR(clamped.width, 1148.f, 1e-4f);
+        CHECK_NEAR(clamped.height, 720.f, 1e-4f);
+        const MenuSize laptop = menuWindowSize(800.f, 600.f, 100);
+        CHECK_NEAR(laptop.width, 752.f, 1e-4f);
+        CHECK_NEAR(laptop.height, 552.f, 1e-4f);
+        const MenuSize lowScale = menuWindowSize(1920.f, 1080.f, 10);
+        CHECK_NEAR(lowScale.width, 656.f, 1e-4f);
+        CHECK_NEAR(lowScale.height, 560.f, 1e-4f);
+        const MenuSize highScale = menuWindowSize(1920.f, 1080.f, 999);
+        CHECK_NEAR(highScale.width, 1148.f, 1e-4f);
+        CHECK_NEAR(highScale.height, 980.f, 1e-4f);
+        const MenuSize fallback = menuWindowSize(0.f, 0.f, 100);
+        CHECK_NEAR(fallback.width, 820.f, 1e-4f);
+        CHECK_NEAR(fallback.height, 700.f, 1e-4f);
+        const MenuSize nanSize = menuWindowSize(std::numeric_limits<float>::quiet_NaN(),
+            std::numeric_limits<float>::quiet_NaN(), 100);
+        CHECK_NEAR(nanSize.width, 820.f, 1e-4f);
+        CHECK_NEAR(nanSize.height, 700.f, 1e-4f);
+
+        const MenuRect r1080 = menuWindowRect(1920.f, 1080.f, 100);
+        CHECK_NEAR(r1080.x, 550.f, 1e-4f);
+        CHECK_NEAR(r1080.y, 190.f, 1e-4f);
+        CHECK_NEAR(r1080.width, 820.f, 1e-4f);
+        CHECK_NEAR(r1080.height, 700.f, 1e-4f);
+        const MenuRect r900 = menuWindowRect(1440.f, 900.f, 100);
+        CHECK_NEAR(r900.x, 310.f, 1e-4f);
+        CHECK_NEAR(r900.y, 100.f, 1e-4f);
+        const MenuRect r800 = menuWindowRect(1080.f, 800.f, 100);
+        CHECK_NEAR(r800.x, 130.f, 1e-4f);
+        CHECK_NEAR(r800.y, 50.f, 1e-4f);
+        const MenuRect rSmall = menuWindowRect(800.f, 600.f, 100);
+        CHECK_NEAR(rSmall.x, 24.f, 1e-4f);
+        CHECK_NEAR(rSmall.y, 24.f, 1e-4f);
+        const MenuRect rTiny = menuWindowRect(640.f, 480.f, 100);
+        CHECK_NEAR(rTiny.width, 640.f, 1e-4f);
+        CHECK_NEAR(rTiny.height, 520.f, 1e-4f);
+        CHECK_NEAR(rTiny.x, 8.f, 1e-4f);
+        CHECK_NEAR(rTiny.y, 8.f, 1e-4f);
+    }
+    // 1.72: compact layout thresholds.
+    {
+        CHECK_NEAR(menuSidebarWidth(820.f), 196.f, 1e-4f);
+        CHECK_NEAR(menuSidebarWidth(760.f), 196.f, 1e-4f);
+        CHECK_NEAR(menuSidebarWidth(759.f), 164.f, 1e-4f);
+        CHECK_NEAR(menuSidebarWidth(656.f), 164.f, 1e-4f);
+        CHECK(!menuCompact(820.f));
+        CHECK(!menuCompact(760.f));
+        CHECK(menuCompact(759.f));
+        CHECK(menuCompact(656.f));
+        CHECK_NEAR(menuContentPadding(820.f), 22.f, 1e-4f);
+        CHECK_NEAR(menuContentPadding(760.f), 22.f, 1e-4f);
+        CHECK_NEAR(menuContentPadding(759.f), 16.f, 1e-4f);
+        CHECK_NEAR(menuContentPadding(656.f), 16.f, 1e-4f);
+    }
+    // 1.72: Simple / Advanced view preference saves to offsets.json and loads back.
+    {
+        app::resetSettingsDefaults();
+        CHECK(app::gSet.advancedView.load() == false);
+        app::gSet.advancedView = true;
+        std::error_code ec;
+        const std::filesystem::path savePath = std::filesystem::temp_directory_path(ec)
+            / ("nightfall-view-test-" + std::to_string(GetCurrentProcessId()) + ".json");
+        {
+            std::ofstream out(savePath, std::ios::binary | std::ios::trunc);
+            out << "{\"meta\":{\"build\":\"test\"},\"settings\":{}}\n";
+        }
+        CHECK(app::saveSettings(savePath.string()));
+        nlohmann::json saved;
+        {
+            std::ifstream in(savePath, std::ios::binary);
+            in >> saved;
+        }
+        CHECK(saved.contains("ui") && saved["ui"].contains("advanced") && saved["ui"]["advanced"] == true);
+        app::resetSettingsDefaults();
+        CHECK(app::gSet.advancedView.load() == false);
+        app::loadSettings(saved);
+        CHECK(app::gSet.advancedView.load() == true);
+        app::loadSettings(nlohmann::json::parse(R"({"ui":{"advanced":false}})"));
+        CHECK(app::gSet.advancedView.load() == false);
+        std::filesystem::remove(savePath, ec);
+        app::resetSettingsDefaults();
+    }
+}
+
 static std::string fixtureReadFile(const std::wstring& path)
 {
     std::ifstream in(path, std::ios::binary);
@@ -3108,6 +3207,7 @@ int main(int argc, char** argv)
     testRound12_66();
     testRound14_69();
     testRound15_71();
+    testRound16_72();
     // 1.70: offsets refresh schedule while waiting for the game.
     {
         CHECK(!nf::offsetsRefreshDue(0, false));

@@ -1,6 +1,41 @@
 # nightfall changelog
 
-## 1.71 - health and shield bars, real beep volume, small fixes
+## 1.72 - menu polish, menu scale, search box fix
+
+- Menu look: deeper theme surfaces, new 12 / 18 / 24 px fonts, softer
+  rounding, a window border with a top highlight, an accent gradient in the
+  header and a centered Simple / Advanced switch.
+- Simple / Advanced: the switch is in the header and the choice is saved in
+  offsets.json. Simple shows only the basic options (ESP, aim, triggerbot,
+  radar, crosshair, theme, sound, HUD strip, auto-save). Advanced shows every
+  fine setting, key binds, offsets, profiles, performance and runtime info.
+- Sidebar: "MENU" label, icon tiles for each page, a "PRESETS" divider with
+  quick preset dots and a hint divider at the bottom.
+- Page header: 24 px title and a live status chip in Simple view (ESP, Aimbot,
+  Radar, Auto-save and the version).
+- Section labels on the Visuals, Aimbot, Radar, Config and Info pages.
+- Cards: 32 px icon tile, 18 px title, gradient divider and a top strip.
+- Rows: toggle rows show a hover accent bar and a 42x24 track; sliders show
+  tick marks, a hover pill and a handle shadow; combos use a 32 px button, a
+  chevron circle and a styled popup with a check mark.
+- Buttons: icon, danger and loading states, a spinner and a press offset.
+  Primary buttons get a soft glow.
+- Search box: focus ring, Ctrl F keycap and a clear button. Empty search shows
+  a "no results" card with a Clear search button.
+- Theme page: each swatch is a small window preview with the active check.
+- Setup wizard: progress labels, preset cards, a Skip button and an offsets
+  chip.
+- Info page: status banners with a spinner, check or error icon, and icons on
+  the action buttons.
+- Footer: status toast pill.
+- Menu scale (80-140%) now really changes the window size. The window is
+  centered and clamped to the screen. Narrow windows use a compact layout:
+  164 px sidebar, no subtitle and 16 px content padding.
+- Fixed: the search box was clipped off-screen in Advanced view. The vendored
+  ImGui InputTextEx used the content width and a wrong frame size for the
+  frame and total size. It now uses the item width and the real frame size.
+- Preview tool: new compact 1024x720 render at 80% scale.
+- Version 1.72 everywhere; 5966 checks.
 
 - ESP vitals bars: health, shield and overshield bars draw left of the box.
   Health is green above 60%, yellow above 30% and red below. Shield is blue
