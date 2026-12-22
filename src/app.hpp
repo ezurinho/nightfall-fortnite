@@ -71,6 +71,9 @@ struct Settings {
     // 1.7: check the public offsets dump in the background at startup and pull
     // it automatically when Fortnite patched (never writes when already current).
     std::atomic<bool> autoUpdateOffsets{ true };
+    // 1.68: check GitHub for a new nightfall release, download, verify and
+    // restart on its own. On by default.
+    std::atomic<bool> autoUpdate{ true };
     // 1.11: spectators list, world loot ESP, distance/name filters, team color.
     std::atomic<bool> spectators{ true };
     std::atomic<bool> lootEsp{ false };
@@ -254,10 +257,12 @@ bool importProfileJsonText(const std::string& text, std::string& error);
 struct UpdateCheckView {
     bool checked = false;    // lookup finished
     bool available = false;  // newer release with a nightfall.exe asset
+    bool restarting = false; // 1.68: update installed, waiting for the restart
     std::string latest;
     std::string current;
     std::string changelog;   // first non-empty line of the release body, trimmed
     std::string error;
+    std::string message;     // 1.68: last update result or failure text
 };
 void startUpdateCheck();
 bool forceUpdateCheck(); // 1.67: manual check from the Info page

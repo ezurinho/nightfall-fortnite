@@ -260,6 +260,7 @@ void loadSettings(const nlohmann::json& j)
     gSet.espToggleKey = clampInt(jsonInt(s, "esp_toggle_key", gSet.espToggleKey.load()), 1, 255);
     gSet.aimBotToggleKey = clampInt(jsonInt(s, "aim_toggle_key", gSet.aimBotToggleKey.load()), 1, 255);
     gSet.autoUpdateOffsets = jsonBool(s, "auto_update_offsets", gSet.autoUpdateOffsets.load());
+    gSet.autoUpdate = jsonBool(s, "auto_update", gSet.autoUpdate.load());
     gSet.spectators = jsonBool(s, "spectators", gSet.spectators.load());
     gSet.lootEsp = jsonBool(s, "loot_esp", gSet.lootEsp.load());
     gSet.minDistance = clampFloat(jsonFloat(s, "min_distance", gSet.minDistance.load()), 0.f, 1000.f);
@@ -346,7 +347,8 @@ void resetSettingsDefaults()
     gSet.hudStrip = true;
     gSet.triggerRequireAim = false; gSet.headDot = false; gSet.espToggleKey = VK_INSERT;
     gSet.aimBotToggleKey = VK_DELETE;
-    gSet.autoUpdateOffsets = true; gSet.spectators = true; gSet.lootEsp = false; gSet.minDistance = 0.f;
+    gSet.autoUpdateOffsets = true; gSet.autoUpdate = true;
+    gSet.spectators = true; gSet.lootEsp = false; gSet.minDistance = 0.f;
     gSet.teamColors = true; gSet.rgbAccent = true; gSet.autoPlay = true; gSet.targetHud = true; gSet.zeroDecrypt = false;
     gSet.themeId = 0; gSet.nullAimFallback = true; gSet.radarPulse = true; gSet.advancedView = false;
     gSet.reduceMotion = false;
@@ -588,6 +590,7 @@ std::string exportProfileJson()
         { "aim_toggle", gSet.aimToggle.load() }, { "trigger_require_aim", gSet.triggerRequireAim.load() },
         { "head_dot", gSet.headDot.load() }, { "esp_toggle_key", gSet.espToggleKey.load() },
         { "aim_toggle_key", gSet.aimBotToggleKey.load() }, { "auto_update_offsets", gSet.autoUpdateOffsets.load() },
+        { "auto_update", gSet.autoUpdate.load() },
         { "spectators", gSet.spectators.load() }, { "loot_esp", gSet.lootEsp.load() },
         { "min_distance", gSet.minDistance.load() }, { "team_colors", gSet.teamColors.load() },
         { "rgb_accent", gSet.rgbAccent.load() }, { "auto_play", gSet.autoPlay.load() }, { "target_hud", gSet.targetHud.load() },

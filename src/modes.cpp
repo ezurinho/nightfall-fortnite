@@ -317,11 +317,16 @@ bool runUpdateCheck()
     }
     std::printf("[update] current %s, latest release %s\n", info.current.c_str(),
         info.latest.empty() ? "?" : info.latest.c_str());
+    if (!info.error.empty()) {
+        std::printf("[update] %s\n", info.error.c_str());
+        return false;
+    }
     if (!info.available) {
         std::printf("[update] already up to date\n");
         return true;
     }
-    std::printf("[update] %s is available: %s\n", info.latest.c_str(),
+    std::printf("[update] %s is available%s: %s\n", info.latest.c_str(),
+        info.fallback ? " (fallback feed)" : "",
         info.exeUrl.empty() ? "(no nightfall.exe asset)" : info.exeUrl.c_str());
     if (!info.notes.empty()) std::printf("[update] notes: %s\n", info.notes.c_str());
     return true;
@@ -336,6 +341,10 @@ bool runUpdate()
     }
     std::printf("[update] current %s, latest release %s\n", info.current.c_str(),
         info.latest.empty() ? "?" : info.latest.c_str());
+    if (!info.error.empty()) {
+        std::printf("[update] %s\n", info.error.c_str());
+        return false;
+    }
     if (!info.available) {
         std::printf("[update] already up to date\n");
         return true;

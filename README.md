@@ -5,7 +5,7 @@ Read-only external overlay for **Fortnite** (Unreal Engine 5,
 rights, follows a public pointer chain, and draws in its own layered window.
 No DLL injection, no hooks, no writes to the game process.
 
-[![Download nightfall.exe](https://img.shields.io/badge/Download-v1.67-2f855a?style=for-the-badge&logo=github)](https://github.com/ezurinho/nightfall-fortnite/releases/latest)
+[![Download nightfall.exe](https://img.shields.io/badge/Download-v1.68-2f855a?style=for-the-badge&logo=github)](https://github.com/ezurinho/nightfall-fortnite/releases/latest)
 
 ## What it does
 
@@ -27,9 +27,11 @@ No DLL injection, no hooks, no writes to the game process.
 - **Current settings**: hit chain window slider (300-2000 ms), three profile
   quick slots, aim toggle, head dot, trigger-requires-aim, custom binds and two
   panic keys (`END` hide, `F12` disable aim/trigger/ESP).
-- **Updates**: `--update-check` and `--update` read GitHub releases, check the
-  SHA-256 and replace the exe. A staged update is re-hashed and MZ-checked before
-  the swap, and an interrupted swap is repaired on the next start.
+- **Auto-update**: at launch and every 10 minutes the app checks GitHub for a
+  new release, downloads it, checks the signature, checksum, GitHub digest and
+  size, swaps the exe and restarts itself. Missing or bad checks fail closed.
+  Rollback protection keeps the highest verified version. `--update-check`,
+  `--update` and the Info page buttons are still there as manual fallback.
 - **Offsets**: `offsets.json` is hot-reloaded; `--update-offsets` merges a public
   dump and keeps a `.bak`.
 
@@ -42,7 +44,7 @@ The release exe is unsigned.
 
 ```bat
 build.bat        :: build nightfall.exe
-tests.bat        :: headless checks (5355 checks, 0 failures at 1.67)
+tests.bat        :: headless checks (5538 checks, 0 failures at 1.68)
 ```
 
 Start Fortnite, get in a match, then run `run.bat` (`--no-console`).
@@ -89,9 +91,11 @@ docs/                offsets notes, render previews, research notes
 
 ## Tested and not tested
 
-- Tested headless: `tests.bat` prints **5355 checks, 0 failures** at 1.67.
+- Tested headless: `tests.bat` prints **5538 checks, 0 failures** at 1.68.
   The checks cover projection, name decrypt, JSON, offsets loading, humanize
-  helpers, HUD/layout helpers, config round-trips, presets and update recovery.
+  helpers, HUD/layout helpers, config round-trips, presets and the full
+  auto-update path with a fake HTTP layer (signature, digest, checksum, API
+  fallback, swap, rollback protection and recovery).
 - Tested against public data: `--update-offsets` was validated against a public
   44.10 offset dump; offsets are documented in `docs/OFFSETS-CURRENT.md`.
 - **Not verified against a live Fortnite client.** The game was not run in this
