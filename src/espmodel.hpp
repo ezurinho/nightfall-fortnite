@@ -651,6 +651,14 @@ inline float savedFlashAlpha(long long nowMs, long long atMs)
     return 1.f - static_cast<float>(age - 1000) / 500.f;
 }
 
+// 1.61: hit chain window clamp - 300..2000 ms, sliders can drift. Pure.
+inline int hitChainMsClamp(int ms)
+{
+    if (ms < 300) return 300;
+    if (ms > 2000) return 2000;
+    return ms;
+}
+
 // 1.49: snapline width clamp - 1..4 px, sliders can drift. Pure.
 inline int snaplineWidthClamp(int widthPx)
 {
