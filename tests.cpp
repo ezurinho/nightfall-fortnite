@@ -490,7 +490,7 @@ static void testOffsetsFeed()
 static void testSelfUpdate()
 {
     using namespace app;
-            CHECK(std::string(versionString()) == "1.56");
+            CHECK(std::string(versionString()) == "1.57");
     // 1.10: Simple / Advanced view defaults to Simple and round-trips through config.
     CHECK(app::gSet.advancedView.load() == false);
     // 1.16: null bullet fallback helper + null_aim_fallback persistence.
@@ -751,7 +751,7 @@ static void testSelfUpdate()
         bool parsed = true;
         try { profile = nlohmann::json::parse(profileText); } catch (...) { parsed = false; }
         CHECK(parsed);
-        CHECK(profile.contains("version") && profile["version"] == "1.56");
+        CHECK(profile.contains("version") && profile["version"] == "1.57");
         CHECK(profile.contains("preset"));
         CHECK(profile.contains("settings") && profile["settings"].is_object());
         CHECK(profile["settings"].contains("aim_fov"));
@@ -1441,6 +1441,12 @@ static void testRound11_25()
         CHECK(hudUptimeText(0ULL).empty());
         CHECK(hudUptimeText(59999ULL).empty());                     // under a minute: silent
         CHECK(hudUptimeText(60000ULL) == " | up 1m");                // first minute shown
+        CHECK(hudClockText(-1, 0).empty());                          // failed local time: silent
+        CHECK(hudClockText(24, 0).empty());                          // out-of-range hour
+        CHECK(hudClockText(7, 60).empty());                          // out-of-range minute
+        CHECK(hudClockText(0, 0) == " | 00:00");                     // midnight, padded
+        CHECK(hudClockText(14, 5) == " | 14:05");
+        CHECK(hudClockText(23, 59) == " | 23:59");
         CHECK(hudUptimeText(12ULL * 60000ULL + 30000ULL) == " | up 12m");
         CHECK(hudUptimeText(59ULL * 60000ULL + 59000ULL) == " | up 59m");
         CHECK(hudUptimeText(60ULL * 60000ULL) == " | up 1h00m");

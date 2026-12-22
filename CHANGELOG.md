@@ -1,5 +1,12 @@
 # nightfall changelog
 
+## 1.57 — local clock in the HUD stats strip
+
+- The top-centre HUD stats strip closes with the local time, ` | 14:05` in
+  24-hour form (`hudClockText` in `src/hudlayout.hpp`); a failed local time
+  read or an out-of-range hour/minute renders nothing instead of a fake clock.
+- Version 1.57 everywhere; 5127 checks (6 new clock rows), renders regenerated.
+
 ## 1.56 — session uptime in the HUD stats strip
 
 - The top-centre HUD stats strip appends ` | up 12m` once the overlay has been

@@ -352,6 +352,12 @@ void drawHudStripImpl(const State& state)
     // 1.56: how long this overlay has been up, named after the first minute.
     static const ULONGLONG sStripStartMs = GetTickCount64();
     text += nf::hudUptimeText(static_cast<unsigned long long>(GetTickCount64() - sStripStartMs));
+    // 1.57: local time closes the strip - the one watermark every player reads.
+    {
+        SYSTEMTIME local{};
+        GetLocalTime(&local);
+        text += nf::hudClockText(static_cast<int>(local.wHour), static_cast<int>(local.wMinute));
+    }
     ImDrawList* draw = ImGui::GetBackgroundDrawList();
     const ImVec2 display = ImGui::GetIO().DisplaySize;
     ImFont* font = theme::smallFont;
