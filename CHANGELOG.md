@@ -1,5 +1,14 @@
 # nightfall changelog
 
+## 1.58 — frame time in the HUD stats strip
+
+- The HUD stats strip names the average frame time right after the avg/low
+  fps pair: ` | 5.6ms` (one decimal, 1000/avg rounded down — the frame time
+  is a floor of what the game actually spent). A non-finite or non-positive
+  average stays silent, and a 100 ms+ slideshow is not worth naming
+  (`frameMsText` in `src/hudlayout.hpp`).
+- Version 1.58 everywhere; 5133 checks (6 new rows), renders regenerated.
+
 ## 1.57 — local clock in the HUD stats strip
 
 - The top-centre HUD stats strip closes with the local time, ` | 14:05` in

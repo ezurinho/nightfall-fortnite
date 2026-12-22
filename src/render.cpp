@@ -349,6 +349,8 @@ void drawHudStripImpl(const State& state)
     std::string text = nf::hudStripText(state.world != 0, alive, nearest,
         state.camera.valid, stripFps, app::versionString(), sStripPeak);
     text += nf::fpsLowText(sStripFpsWin.count, sStripFpsWin.avg(), sStripFpsWin.low1());
+    // 1.58: the average frame time, named whenever the average itself is.
+    text += nf::frameMsText(sStripFpsWin.avg());
     // 1.56: how long this overlay has been up, named after the first minute.
     static const ULONGLONG sStripStartMs = GetTickCount64();
     text += nf::hudUptimeText(static_cast<unsigned long long>(GetTickCount64() - sStripStartMs));

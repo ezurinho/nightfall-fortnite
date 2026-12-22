@@ -490,7 +490,7 @@ static void testOffsetsFeed()
 static void testSelfUpdate()
 {
     using namespace app;
-            CHECK(std::string(versionString()) == "1.57");
+            CHECK(std::string(versionString()) == "1.58");
     // 1.10: Simple / Advanced view defaults to Simple and round-trips through config.
     CHECK(app::gSet.advancedView.load() == false);
     // 1.16: null bullet fallback helper + null_aim_fallback persistence.
@@ -751,7 +751,7 @@ static void testSelfUpdate()
         bool parsed = true;
         try { profile = nlohmann::json::parse(profileText); } catch (...) { parsed = false; }
         CHECK(parsed);
-        CHECK(profile.contains("version") && profile["version"] == "1.57");
+        CHECK(profile.contains("version") && profile["version"] == "1.58");
         CHECK(profile.contains("preset"));
         CHECK(profile.contains("settings") && profile["settings"].is_object());
         CHECK(profile["settings"].contains("aim_fov"));
@@ -1447,6 +1447,12 @@ static void testRound11_25()
         CHECK(hudClockText(0, 0) == " | 00:00");                     // midnight, padded
         CHECK(hudClockText(14, 5) == " | 14:05");
         CHECK(hudClockText(23, 59) == " | 23:59");
+        CHECK(frameMsText(0.f).empty());                                // no average yet
+        CHECK(frameMsText(-5.f).empty());                               // nonsense average
+        CHECK(frameMsText(200.f) == " | 5.0ms");                        // exactly 5.0 rounds to one decimal
+        CHECK(frameMsText(178.f) == " | 5.6ms");                        // 1000/178 = 5.617...
+        CHECK(frameMsText(60.f) == " | 16.7ms");                        // 1000/60 = 16.66..., one decimal
+        CHECK(frameMsText(9.9f).empty());                               // 101ms slideshow: silent
         CHECK(hudUptimeText(12ULL * 60000ULL + 30000ULL) == " | up 12m");
         CHECK(hudUptimeText(59ULL * 60000ULL + 59000ULL) == " | up 59m");
         CHECK(hudUptimeText(60ULL * 60000ULL) == " | up 1h00m");

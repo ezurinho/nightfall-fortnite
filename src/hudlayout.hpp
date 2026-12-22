@@ -174,6 +174,19 @@ inline std::string fpsLowText(size_t samples, float avg, float low)
     return std::string(text);
 }
 
+// 1.58: frame time beside the fps average, " | 5.6ms" for a 178 fps average.
+// The average must be positive and finite; the text rounds half down (the
+// frame time is a floor of what the game actually spent) via the 0.05f nudge.
+inline std::string frameMsText(float avgFps)
+{
+    if (!std::isfinite(avgFps) || !(avgFps > 0.f)) return "";
+    const double ms = 1000.0 / static_cast<double>(avgFps);
+    if (ms >= 100.0) return ""; // a slideshow is not worth naming
+    char text[24]{};
+    std::snprintf(text, sizeof(text), " | %.1fms", ms);
+    return std::string(text);
+}
+
 // 1.56: session uptime for the HUD strip. The strip stays silent during the
 // first minute so a freshly started overlay adds nothing, then names how long
 // the overlay has been up: " | up 12m" under an hour and " | up 2h05m" after
