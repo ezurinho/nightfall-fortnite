@@ -482,6 +482,8 @@ public:
     uintptr_t localPawn() const { return localPawn_; }
     uintptr_t gameState() const { return gameState_; }
     const Offsets& offsets() const { return off_; }
+    // 1.70: swap in freshly loaded offsets after an auto-refresh.
+    void setOffsets(const Offsets& offsets) { off_ = offsets; }
 
     Camera readCamera() const
     {
@@ -733,6 +735,8 @@ private:
     }
 
     // 1.11: reads a TArray<FString>-like item name (data ptr + count at +0x08).
+    // 1.70: the string object keeps the text pointer at +0x8 and the length at
+    // +0x10 (same layout as the player name); read the chars from the pointer.
     std::string readFStringName(uintptr_t holder) const
     {
         uintptr_t data = 0;
@@ -743,8 +747,10 @@ private:
         if (!wraith::Process::plausible(first)) return {};
         const int32_t length = pm_.readOr<int32_t>(first + 0x10, 0);
         if (length <= 0 || length > 128) return {};
+        const uintptr_t textPtr = pm_.readOr<uintptr_t>(first + 0x8, 0);
+        if (!wraith::Process::plausible(textPtr)) return {};
         std::vector<uint16_t> chars(static_cast<size_t>(length));
-        if (!pm_.read(first, chars.data(), chars.size() * sizeof(uint16_t))) return {};
+        if (!pm_.read(textPtr, chars.data(), chars.size() * sizeof(uint16_t))) return {};
         std::string out;
         out.reserve(chars.size());
         for (uint16_t c : chars) {
