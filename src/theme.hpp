@@ -34,18 +34,21 @@ inline ImVec4 accentBrightBase = rgba(205, 188, 255, 1.f);
 inline ImVec4 mainColor = rgba(167, 139, 250, 1.f);
 inline ImVec4 textColor = rgba(240, 241, 247, 1.f);
 inline ImVec4 backgroundColor = rgba(20, 20, 20, 0.5f);
-inline ImVec4 windowBackground = rgba(12, 13, 17, 0.97f);
-inline ImVec4 sidebarBackground = rgba(15, 16, 21, 0.98f);
-inline ImVec4 headerBackground = rgba(17, 18, 24, 0.94f);
-inline ImVec4 cardBackground = rgba(255, 255, 255, 0.045f);
+inline ImVec4 windowBackground = rgba(10, 11, 15, 0.985f);
+inline ImVec4 sidebarBackground = rgba(13, 14, 19, 0.99f);
+inline ImVec4 headerBackground = rgba(15, 16, 22, 0.97f);
+inline ImVec4 cardBackground = rgba(255, 255, 255, 0.042f);
 inline ImVec4 cardHover = rgba(255, 255, 255, 0.075f);
 inline ImVec4 rowHover = rgba(255, 255, 255, 0.055f);
-inline ImVec4 strokeColor = rgba(255, 255, 255, 0.085f);
+inline ImVec4 strokeColor = rgba(255, 255, 255, 0.09f);
 inline ImVec4 controlBackground = rgba(255, 255, 255, 0.065f);
-inline ImVec4 mutedText = rgba(164, 169, 190, 1.f);
+inline ImVec4 mutedText = rgba(160, 166, 188, 1.f);
 // 1.67: reduced motion: animations snap instead of easing and the radar sweep
 // sits still. The widgets read this global, set once per frame from the setting.
 inline bool reduceMotion = false;
+// 1.72: set once per frame when the menu window is narrow. Widgets and cards
+// use it to tighten padding so the same layout works at 80% scale.
+inline bool compact = false;
 
 inline void syncAccentStyle();
 
@@ -57,50 +60,50 @@ inline void applyTheme(int id)
         accentBrightBase = rgba(158, 184, 255, 1.f);
         mainColor = accentBase;
         textColor = rgba(232, 237, 250, 1.f);
-        windowBackground = rgba(8, 10, 19, 0.97f);
-        sidebarBackground = rgba(11, 14, 25, 0.98f);
-        headerBackground = rgba(12, 15, 27, 0.94f);
-        cardBackground = rgba(255, 255, 255, 0.050f);
+        windowBackground = rgba(7, 9, 17, 0.985f);
+        sidebarBackground = rgba(10, 13, 23, 0.99f);
+        headerBackground = rgba(11, 14, 25, 0.97f);
+        cardBackground = rgba(255, 255, 255, 0.048f);
         controlBackground = rgba(255, 255, 255, 0.070f);
     } else if (id == 2) { // Neon: magenta/pink neon
         accentBase = rgba(255, 79, 190, 1.f);
         accentBrightBase = rgba(255, 150, 223, 1.f);
         mainColor = accentBase;
         textColor = rgba(248, 240, 252, 1.f);
-        windowBackground = rgba(11, 6, 17, 0.97f);
-        sidebarBackground = rgba(15, 8, 23, 0.98f);
-        headerBackground = rgba(19, 10, 29, 0.94f);
-        cardBackground = rgba(255, 255, 255, 0.050f);
+        windowBackground = rgba(10, 5, 16, 0.985f);
+        sidebarBackground = rgba(14, 7, 22, 0.99f);
+        headerBackground = rgba(18, 9, 27, 0.97f);
+        cardBackground = rgba(255, 255, 255, 0.048f);
         controlBackground = rgba(255, 255, 255, 0.070f);
     } else if (id == 3) { // Glass: cool cyan glass
         accentBase = rgba(115, 217, 230, 1.f);
         accentBrightBase = rgba(185, 242, 246, 1.f);
         mainColor = accentBase;
         textColor = rgba(238, 244, 252, 1.f);
-        windowBackground = rgba(18, 21, 27, 0.95f);
-        sidebarBackground = rgba(23, 26, 33, 0.97f);
-        headerBackground = rgba(25, 28, 36, 0.94f);
-        cardBackground = rgba(255, 255, 255, 0.055f);
-        controlBackground = rgba(255, 255, 255, 0.085f);
+        windowBackground = rgba(16, 19, 25, 0.975f);
+        sidebarBackground = rgba(21, 24, 31, 0.985f);
+        headerBackground = rgba(23, 26, 34, 0.97f);
+        cardBackground = rgba(255, 255, 255, 0.052f);
+        controlBackground = rgba(255, 255, 255, 0.080f);
     } else if (id == 4) { // Ember: warm amber on warm charcoal
         accentBase = rgba(255, 143, 92, 1.f);
         accentBrightBase = rgba(255, 191, 151, 1.f);
         mainColor = accentBase;
         textColor = rgba(248, 238, 231, 1.f);
-        windowBackground = rgba(18, 12, 10, 0.97f);
-        sidebarBackground = rgba(23, 15, 12, 0.98f);
-        headerBackground = rgba(26, 17, 13, 0.94f);
-        cardBackground = rgba(255, 255, 255, 0.050f);
-        controlBackground = rgba(255, 255, 255, 0.075f);
+        windowBackground = rgba(16, 11, 9, 0.985f);
+        sidebarBackground = rgba(21, 14, 11, 0.99f);
+        headerBackground = rgba(24, 16, 12, 0.97f);
+        cardBackground = rgba(255, 255, 255, 0.048f);
+        controlBackground = rgba(255, 255, 255, 0.072f);
     } else { // Aurora: violet on cool graphite
         accentBase = rgba(167, 139, 250, 1.f);
         accentBrightBase = rgba(205, 188, 255, 1.f);
         mainColor = accentBase;
         textColor = rgba(240, 241, 247, 1.f);
-        windowBackground = rgba(12, 13, 17, 0.97f);
-        sidebarBackground = rgba(15, 16, 21, 0.98f);
-        headerBackground = rgba(17, 18, 24, 0.94f);
-        cardBackground = rgba(255, 255, 255, 0.045f);
+        windowBackground = rgba(10, 11, 15, 0.985f);
+        sidebarBackground = rgba(13, 14, 19, 0.99f);
+        headerBackground = rgba(15, 16, 22, 0.97f);
+        cardBackground = rgba(255, 255, 255, 0.042f);
         controlBackground = rgba(255, 255, 255, 0.065f);
     }
     syncAccentStyle();
@@ -148,9 +151,12 @@ inline const ImVec4 gold = rgba(255, 205, 70, 1.f);
 inline const ImVec4 onAccent = rgba(14, 13, 20, 1.f);
 
 inline ImFont* tinyFont = nullptr;
+inline ImFont* labelFont = nullptr;
 inline ImFont* smallFont = nullptr;
 inline ImFont* regularFont = nullptr;
+inline ImFont* cardTitleFont = nullptr;
 inline ImFont* mediumFont = nullptr;
+inline ImFont* titleFont = nullptr;
 
 inline ImU32 col(const ImVec4& c, float alphaMul = 1.f)
 {
@@ -164,12 +170,12 @@ inline void applyStyle()
     s.ItemSpacing = ImVec2(8, 6);
     s.ItemInnerSpacing = ImVec2(8, 6);
     s.FrameRounding = 8.f;
-    s.WindowRounding = 16.f;
+    s.WindowRounding = 18.f;
     s.WindowBorderSize = 1.f;
     s.WindowPadding = ImVec2(0, 0);
-    s.PopupRounding = 10.f;
+    s.PopupRounding = 12.f;
     s.PopupBorderSize = 1.f;
-    s.ChildRounding = 12.f;
+    s.ChildRounding = 14.f;
     s.ChildBorderSize = 1.f;
     s.FrameBorderSize = 1.f;
     s.GrabRounding = 6.f;
@@ -242,12 +248,18 @@ inline void loadFonts()
     const ImWchar* ranges = io.Fonts->GetGlyphRangesDefault();
     tinyFont = io.Fonts->AddFontFromMemoryTTF(const_cast<unsigned char*>(kPoppinsRegular),
         static_cast<int>(kPoppinsRegularSize), 12.f, &cfg, ranges);
+    labelFont = io.Fonts->AddFontFromMemoryTTF(const_cast<unsigned char*>(kPoppinsMedium),
+        static_cast<int>(kPoppinsMediumSize), 12.f, &cfg, ranges);
     smallFont = io.Fonts->AddFontFromMemoryTTF(const_cast<unsigned char*>(kPoppinsRegular),
         static_cast<int>(kPoppinsRegularSize), 14.f, &cfg, ranges);
     regularFont = io.Fonts->AddFontFromMemoryTTF(const_cast<unsigned char*>(kPoppinsRegular),
         static_cast<int>(kPoppinsRegularSize), 17.f, &cfg, ranges);
+    cardTitleFont = io.Fonts->AddFontFromMemoryTTF(const_cast<unsigned char*>(kPoppinsMedium),
+        static_cast<int>(kPoppinsMediumSize), 18.f, &cfg, ranges);
     mediumFont = io.Fonts->AddFontFromMemoryTTF(const_cast<unsigned char*>(kPoppinsMedium),
         static_cast<int>(kPoppinsMediumSize), 21.f, &cfg, ranges);
+    titleFont = io.Fonts->AddFontFromMemoryTTF(const_cast<unsigned char*>(kPoppinsMedium),
+        static_cast<int>(kPoppinsMediumSize), 24.f, &cfg, ranges);
 
     if (regularFont) io.FontDefault = regularFont;
 }

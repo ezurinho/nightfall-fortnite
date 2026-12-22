@@ -72,6 +72,60 @@ What changed:
 - **Preview tool**: 1080x800 canvas, 5 themes, new `NF_PREVIEW_ESP=1` scene
   (1920x1080 fake match frame with HUD, ESP, loot, radar, crosshair, strip).
 
+## 1.72 UI pass (December 2026)
+
+Short UI round on the menu. No logic changed. All new text is in simple English.
+
+Sources checked for this pass:
+
+- [Linear - how we redesigned the Linear UI](https://linear.app/now/how-we-redesigned-the-linear-ui)
+  and the [Linear design system tokens](https://open-design.ai/plugins/design-system-linear-app/):
+  darker layered surfaces, fewer borders, stronger type hierarchy, accent
+  only on selection and primary actions, tighter density.
+- [Mobbin - settings and preferences screens](https://mobbin.com/explore/mobile/screens/settings-preferences)
+  and [SaaSUI - settings page UI design](https://www.saasui.design/settings-page-ui-design):
+  grouped settings with section labels, status banners, clear empty states
+  and a visible save state.
+- [imgui.fun - Amethyst](https://imgui.fun/menus/amethyst) and
+  [imgui.fun - Avocet](https://imgui.fun/menus/avocet): sidebar icon tiles,
+  active pill, hover accent bar, toggle / slider / combo styling and theme
+  preview swatches.
+
+What changed:
+
+- **Theme**: deeper window, sidebar, header and card surfaces for all five
+  themes. New fonts: 12 px label, 18 px card title, 24 px page title. Window
+  rounding 18, popup 12, child 14. New `theme::compact` flag.
+- **Menu geometry**: `menuWindowSize`, `menuWindowRect`, `menuSidebarWidth`,
+  `menuCompact` and `menuContentPadding` in `src/espmodel.hpp`. The Menu scale
+  setting (80-140%) now sets the window size. The window is centered and
+  clamped to the screen. Narrow windows use a 164 px sidebar, no subtitle and
+  16 px content padding.
+- **Shell**: window border and top highlight, header accent gradient, centered
+  Simple / Advanced switch, sidebar "MENU" label, icon tiles, "PRESETS"
+  divider with quick preset dots, hint divider, 24 px page title and a live
+  status chip in Simple view.
+- **Pages**: section labels on Visuals, Aimbot, Radar, Config and Info. Theme
+  swatches are mini window previews with an active check. Wizard has progress
+  labels, preset cards, a Skip button and an offsets chip. Info has status
+  banners with spinner / check / error icons and icon buttons. Empty search
+  shows a card with a Clear search button. Footer has a status toast pill.
+- **Widgets**: redesigned `Card`, `toggleRow`, `sliderRow`, `comboRow`,
+  `actionButton`, `searchBox` and `segmented`. New `sectionLabel`,
+  `drawSpinner`, `statusBanner`, `presetCard` and 12-18 px icons.
+- **Simple / Advanced**: the switch is in the header and the choice is saved
+  in offsets.json. Simple shows only the basic options; Advanced shows every
+  fine setting, key binds, offsets, profiles, performance and runtime info.
+- **Search box fix**: the vendored ImGui `InputTextEx` built its frame and
+  total size from the content width and a wrong frame height, so the search
+  box was clipped off-screen in Advanced view. It now uses `CalcItemWidth()`
+  and the real frame size. It also uses the pushed ImGui style colors and
+  `style.FramePadding` now, so the frame, border, icon and text line up.
+- **Preview tool**: new compact 1024x720 render at 80% scale.
+- **Tests**: `testRound16_72` covers menu size, rect, clamp, centering,
+  sidebar width, compact flag, content padding and the saved Simple / Advanced
+  preference. 5966 checks.
+
 ---
 
 ## 1. Source survey (concrete parameters from source)

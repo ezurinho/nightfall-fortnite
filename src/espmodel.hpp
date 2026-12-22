@@ -1318,4 +1318,63 @@ inline int radarTrailAlpha(int index, int size)
 inline constexpr float kRadarRangeMin = 20.f;
 inline constexpr float kRadarRangeMax = 800.f;
 
+// 1.72: responsive menu geometry. The menu scales with the Menu scale setting
+// (80..140%) and never grows past the screen minus a small margin. The same
+// numbers drive the preview renders, so tests cover the clamp and centering.
+struct MenuSize {
+    float width = 820.f;
+    float height = 700.f;
+};
+
+struct MenuRect {
+    float x = 0.f;
+    float y = 0.f;
+    float width = 820.f;
+    float height = 700.f;
+};
+
+inline MenuSize menuWindowSize(float screenW, float screenH, int scalePct)
+{
+    if (!(screenW > 0.f) || !std::isfinite(screenW)) screenW = 1920.f;
+    if (!(screenH > 0.f) || !std::isfinite(screenH)) screenH = 1080.f;
+    if (scalePct < 80) scalePct = 80;
+    if (scalePct > 140) scalePct = 140;
+    const float k = static_cast<float>(scalePct) / 100.f;
+    float w = 820.f * k;
+    float h = 700.f * k;
+    const float maxW = screenW - 48.f > 640.f ? screenW - 48.f : 640.f;
+    const float maxH = screenH - 48.f > 520.f ? screenH - 48.f : 520.f;
+    if (w > maxW) w = maxW;
+    if (h > maxH) h = maxH;
+    return { w, h };
+}
+
+inline MenuRect menuWindowRect(float screenW, float screenH, int scalePct)
+{
+    if (!(screenW > 0.f) || !std::isfinite(screenW)) screenW = 1920.f;
+    if (!(screenH > 0.f) || !std::isfinite(screenH)) screenH = 1080.f;
+    const MenuSize s = menuWindowSize(screenW, screenH, scalePct);
+    float x = (screenW - s.width) * 0.5f;
+    float y = (screenH - s.height) * 0.5f;
+    if (x < 8.f) x = 8.f;
+    if (y < 8.f) y = 8.f;
+    return { x, y, s.width, s.height };
+}
+
+// Sidebar width and compact flag for narrow windows (80% scale or small screens).
+inline float menuSidebarWidth(float windowWidth)
+{
+    return windowWidth < 760.f ? 164.f : 196.f;
+}
+
+inline bool menuCompact(float windowWidth)
+{
+    return windowWidth < 760.f;
+}
+
+inline float menuContentPadding(float windowWidth)
+{
+    return windowWidth < 760.f ? 16.f : 22.f;
+}
+
 } // namespace nf
