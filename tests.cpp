@@ -11,9 +11,11 @@
 #include "session_clock.hpp"
 #include "hudlayout.hpp" // 1.50: narrow HUD layout
 #include "menulayout.hpp" // 1.51: sidebar preset block layout
+#include "tests_fixture.hpp" // 1.70: process fixture integration test
 
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
@@ -493,7 +495,7 @@ static void testOffsetsFeed()
 static void testSelfUpdate()
 {
     using namespace app;
-            CHECK(std::string(versionString()) == "1.69");
+            CHECK(std::string(versionString()) == "1.70");
     // 1.10: Simple / Advanced view defaults to Simple and round-trips through config.
     CHECK(app::gSet.advancedView.load() == false);
     // 1.16: null bullet fallback helper + null_aim_fallback persistence.
@@ -759,7 +761,7 @@ static void testSelfUpdate()
         bool parsed = true;
         try { profile = nlohmann::json::parse(profileText); } catch (...) { parsed = false; }
         CHECK(parsed);
-        CHECK(profile.contains("version") && profile["version"] == "1.69");
+        CHECK(profile.contains("version") && profile["version"] == "1.70");
         CHECK(profile.contains("preset"));
         CHECK(profile.contains("settings") && profile["settings"].is_object());
         CHECK(profile["settings"].contains("aim_fov"));
@@ -2570,8 +2572,286 @@ static void testRound14_69()
     }
 }
 
+static std::string fixtureReadFile(const std::wstring& path)
+{
+    std::ifstream in(path, std::ios::binary);
+    if (!in) return {};
+    std::string out;
+    char buf[4096];
+    while (in.read(buf, sizeof(buf)) || in.gcount() > 0)
+        out.append(buf, static_cast<size_t>(in.gcount()));
+    return out;
+}
+
+static bool fixtureWriteFile(const std::wstring& path, const std::string& text)
+{
+    std::ofstream out(path, std::ios::binary | std::ios::trunc);
+    if (!out) return false;
+    out << text;
+    return out.good();
+}
+
+static void testProcessFixture()
+{
+    using namespace fixture;
+    // 1.70: real process fixture. Copy the test exe under a unique module name,
+    // start it with --fixture, attach and read the fake UE5 graph.
+    wchar_t selfPath[MAX_PATH]{};
+    CHECK(GetModuleFileNameW(nullptr, selfPath, MAX_PATH) > 0);
+    std::error_code ec;
+    const std::filesystem::path tempDir = std::filesystem::temp_directory_path(ec)
+        / ("nightfall-fixture-" + std::to_string(GetCurrentProcessId()));
+    std::filesystem::remove_all(tempDir, ec);
+    std::filesystem::create_directories(tempDir, ec);
+    CHECK(!ec);
+    const std::wstring fixtureExe = (tempDir / "nightfall-fixture.exe").wstring();
+    std::filesystem::copy_file(selfPath, fixtureExe, std::filesystem::copy_options::overwrite_existing, ec);
+    CHECK(!ec);
+    const std::wstring infoPath = (tempDir / "info.txt").wstring();
+    const std::wstring stopPath = (tempDir / "stop.txt").wstring();
+    const std::wstring resultPath = infoPath + L".result";
+
+    std::wstring cmd = L"\"" + fixtureExe + L"\" --fixture \"" + infoPath + L"\" \"" + stopPath + L"\"";
+    STARTUPINFOW si{};
+    si.cb = sizeof(si);
+    PROCESS_INFORMATION pi{};
+    const BOOL started = CreateProcessW(fixtureExe.c_str(), cmd.data(), nullptr, nullptr, FALSE,
+        CREATE_NO_WINDOW, nullptr, nullptr, &si, &pi);
+    CHECK(started);
+    if (!started) {
+        std::filesystem::remove_all(tempDir, ec);
+        return;
+    }
+
+    std::string info;
+    for (int i = 0; i < 400; ++i) {
+        info = fixtureReadFile(infoPath);
+        if (info.find("region=") != std::string::npos) break;
+        info.clear();
+        Sleep(25);
+    }
+    CHECK(!info.empty());
+    auto field = [&info](const char* key) -> uintptr_t {
+        const std::string k = std::string(key) + "=";
+        const size_t pos = info.find(k);
+        if (pos == std::string::npos) return 0;
+        return static_cast<uintptr_t>(std::strtoull(info.c_str() + pos + k.size(), nullptr, 0));
+    };
+    const DWORD fixturePid = static_cast<DWORD>(field("pid"));
+    const uintptr_t fixtureBase = field("base");
+    const uintptr_t region = field("region");
+    const uintptr_t engineRva = field("engine_rva");
+    const uintptr_t patternRva = field("pattern_rva");
+    CHECK(fixturePid != 0 && fixturePid != GetCurrentProcessId());
+    CHECK(fixtureBase != 0 && region != 0 && engineRva != 0 && patternRva != 0);
+
+    // attach() finds the fixture by module name; attachPid() by pid.
+    wraith::Process proc;
+    CHECK(proc.attach(L"nightfall-fixture.exe"));
+    CHECK(proc.pid() == fixturePid);
+    CHECK(proc.base() == fixtureBase);
+    CHECK(proc.moduleName() == L"nightfall-fixture.exe");
+    CHECK(proc.size() > 0);
+    CHECK(proc.alive());
+    proc.detach();
+    CHECK(proc.pid() == 0 && proc.base() == 0);
+    wraith::Process none;
+    CHECK(!none.attach(L"nightfall-no-such-module-1.70.exe"));
+
+    CHECK(proc.attachPid(fixturePid));
+    CHECK(proc.base() == fixtureBase);
+    DWORD before = 0, after = 0;
+    CHECK(GetProcessHandleCount(GetCurrentProcess(), &before));
+    for (int i = 0; i < 5; ++i) CHECK(proc.attachPid(fixturePid));
+    CHECK(GetProcessHandleCount(GetCurrentProcess(), &after));
+    CHECK(after <= before + 1);
+
+    // Raw reads: good address, zero address, zero size, too large.
+    uint64_t magic = 0;
+    CHECK(proc.readT<uint64_t>(region + kMagic, magic));
+    CHECK(magic == kMagicValue);
+    CHECK(!proc.readT<uint64_t>(0, magic));
+    CHECK(!proc.read(region + kMagic, &magic, 0));
+    CHECK(!proc.read(region + kMagic, &magic, 0x1000001));
+    CHECK(!proc.readT<uint64_t>(0x10, magic));
+
+    // Image read and pattern scan find the pattern in the fixture image.
+    const std::vector<uint8_t> image = proc.readImage();
+    CHECK(image.size() == proc.size());
+    CHECK(image.size() > 2 && image[0] == 'M' && image[1] == 'Z');
+    const std::vector<size_t> hits = wraith::findPattern(image, kPatternText);
+    bool patternFound = false;
+    for (size_t h : hits) if (h == patternRva) patternFound = true;
+    CHECK(patternFound);
+
+    // Full reader against the fake UE5 graph.
+    nf::Offsets off;
+    off.module = "nightfall-fixture.exe";
+    off.gEngine = engineRva;
+    off.gameViewport = oGameViewport;
+    off.viewportWorld = oViewportWorld;
+    off.gameInstance = oGameInstance;
+    off.gameState = oGameState;
+    off.localPlayers = oLocalPlayers;
+    off.playerController = oPlayerController;
+    off.localPawn = oLocalPawn;
+    off.playerState = oPlayerState;
+    off.pawnPrivate = oPawnPrivate;
+    off.mesh = oMesh;
+    off.teamIndex = oTeamIndex;
+    off.playerName = oPlayerName;
+    off.bIsDying = oIsDying;
+    off.bIsDBNO = oIsDBNO;
+    off.bIsABot = oIsABot;
+    off.botMask = 0x08;
+    off.rootComponent = oRootComponent;
+    off.componentToWorld = oComponentToWorld;
+    off.boneArray = oBoneArray;
+    off.boneArrayCache = 0;
+    off.locationPointer = oLocationPointer;
+    off.rotationPointer = oRotationPointer;
+    off.rotationLayout = "spread";
+    off.rotationB = oRotationB;
+    off.rotationC = oRotationC;
+    off.fov = oFov;
+    off.seconds = oSeconds;
+    off.lastRenderTime = oLastRenderTime;
+    off.lastRenderTimeAlt = oLastRenderTimeAlt;
+    off.playerArray = oPlayerArray;
+    off.persistentLevel = oPersistentLevel;
+    off.actors = oActors;
+    off.actorLocation = oActorLocation;
+    off.lootPickupDef = oLootPickupDef;
+    off.rarityIndex = oRarityIndex;
+    off.spectators = oSpectators;
+    off.spectatorArray = oSpectatorArray;
+    off.boneStride = kBoneStride;
+    off.boneCount = kBoneCount;
+    off.boneTranslation = kBoneTranslation;
+
+    nf::Game game(proc, off);
+    CHECK(game.bootstrap());
+    CHECK(game.gengine() == region + kEngine);
+    CHECK(game.viewport() == region + kViewport);
+    CHECK(game.world() == region + kWorld);
+    CHECK(game.gameInstance() == region + kGameInstance);
+    CHECK(game.localPlayer() == region + kLocalPlayer);
+    CHECK(game.controller() == region + kController);
+    CHECK(game.localPawn() == region + kLocalPawn);
+    CHECK(game.gameState() == region + kGameState);
+
+    const nf::Camera cam = game.readCamera();
+    CHECK(cam.valid);
+    CHECK_NEAR(cam.location.x, 1000.0, 1e-6);
+    CHECK_NEAR(cam.location.y, 2000.0, 1e-6);
+    CHECK_NEAR(cam.location.z, 400.0, 1e-6);
+    CHECK_NEAR(cam.angles.x, 10.0, 1e-4);
+    CHECK_NEAR(cam.angles.y, 30.0, 1e-4);
+    CHECK_NEAR(cam.angles.z, 0.0, 1e-6);
+    CHECK_NEAR(cam.fov, 90.f, 1e-4f);
+
+    std::vector<nf::Player> players;
+    CHECK(game.readPlayers(players, cam));
+    CHECK(players.size() == 3);
+    const nf::Player* self = nullptr;
+    const nf::Player* enemy = nullptr;
+    const nf::Player* alt = nullptr;
+    for (const auto& p : players) {
+        if (p.self) self = &p;
+        else if (p.name == "Enemy 42") enemy = &p;
+        else if (p.name == "Alt") alt = &p;
+    }
+    CHECK(self != nullptr && enemy != nullptr && alt != nullptr);
+    if (self) {
+        CHECK(self->name == "Me");
+        CHECK(self->team == 1);
+        CHECK(!self->bot && !self->dbno && !self->dying);
+        CHECK(self->hasHead && self->hasRoot);
+        CHECK_NEAR(self->head.x, 1000.0, 1e-6);
+        CHECK_NEAR(self->head.y, 2000.0, 1e-6);
+        CHECK_NEAR(self->head.z, 480.0, 1e-6);
+        CHECK_NEAR(self->root.z, 300.0, 1e-6);
+        CHECK(self->hasBone[nf::kBoneHead] && self->hasBone[nf::kBoneNeck] && self->hasBone[nf::kBoneSpine] && self->hasBone[nf::kBonePelvis]);
+        CHECK(self->hasBone[nf::kBoneHandL]);
+        CHECK_NEAR(self->bones[nf::kBoneHandL].x, 1045.0, 1e-6);
+        CHECK(self->visible);
+        CHECK(self->spectators == 2);
+        CHECK_NEAR(self->distance, 1.0, 1e-6);
+        CHECK_NEAR(self->renderPrimary, 9.98f, 1e-5f);
+    }
+    if (enemy) {
+        CHECK(enemy->team == 2);
+        CHECK(enemy->bot && enemy->dbno && !enemy->dying);
+        CHECK(!enemy->visible);
+        CHECK(enemy->hasHead);
+        CHECK_NEAR(enemy->head.x, 1500.0, 1e-6);
+        CHECK_NEAR(enemy->head.z, 480.0, 1e-6);
+        CHECK_NEAR(enemy->root.x, 1500.0, 1e-6);
+        CHECK_NEAR(enemy->distance, std::sqrt(500.0 * 500.0 + 100.0 * 100.0) / 100.0, 1e-6);
+        CHECK(enemy->spectators == 2);
+    }
+    if (alt) {
+        CHECK(alt->dying && !alt->bot && !alt->dbno);
+        CHECK(!alt->hasHead);
+        CHECK(alt->hasRoot);
+        CHECK_NEAR(alt->root.x, 1000.0, 1e-6);
+        CHECK_NEAR(alt->root.y, 2400.0, 1e-6);
+        CHECK_NEAR(alt->root.z, 300.0, 1e-6);
+        CHECK(alt->visible);
+        CHECK_NEAR(alt->renderAlt, 9.99f, 1e-5f);
+        CHECK_NEAR(alt->distance, std::sqrt(400.0 * 400.0 + 100.0 * 100.0) / 100.0, 1e-6);
+    }
+
+    std::vector<nf::LootItem> loot;
+    CHECK(game.readLoot(loot, cam));
+    CHECK(loot.size() == 1);
+    if (!loot.empty()) {
+        CHECK(loot[0].name == "Rifle");
+        CHECK(loot[0].rarity == 4);
+        CHECK_NEAR(loot[0].location.x, 1200.0, 1e-6);
+        CHECK_NEAR(loot[0].location.y, 2100.0, 1e-6);
+        CHECK_NEAR(loot[0].location.z, 320.0, 1e-6);
+        CHECK_NEAR(loot[0].distance, std::sqrt(200.0 * 200.0 + 100.0 * 100.0 + 80.0 * 80.0) / 100.0, 1e-6);
+    }
+
+    // Swapping offsets on a live Game works, and a bad gEngine fails bootstrap.
+    nf::Offsets swapped = off;
+    swapped.gEngine = 0x10;
+    game.setOffsets(swapped);
+    CHECK(game.offsets().gEngine == 0x10);
+    CHECK(!game.bootstrap());
+    game.setOffsets(off);
+    CHECK(game.bootstrap());
+
+    // Write path: read-only handle refuses, enableWrite() allows a write.
+    CHECK(!proc.writable());
+    CHECK(!proc.writeT<uint64_t>(region + kScratch, 1ull));
+    CHECK(proc.enableWrite());
+    CHECK(proc.writable());
+    CHECK(proc.writeT<uint64_t>(region + kScratch, 0x1122334455667788ull));
+    uint64_t scratch = 0;
+    CHECK(proc.readT<uint64_t>(region + kScratch, scratch));
+    CHECK(scratch == 0x1122334455667788ull);
+
+    // Stop the fixture and check the write landed in its memory.
+    CHECK(fixtureWriteFile(stopPath, "stop\n"));
+    const DWORD wait = WaitForSingleObject(pi.hProcess, 10000);
+    CHECK(wait == WAIT_OBJECT_0);
+    const std::string result = fixtureReadFile(resultPath);
+    CHECK(result.find("scratch=1122334455667788") != std::string::npos);
+    CHECK(!proc.alive());
+    CHECK(!proc.attachPid(fixturePid));
+    proc.detach();
+    CloseHandle(pi.hThread);
+    CloseHandle(pi.hProcess);
+    std::filesystem::remove_all(tempDir, ec);
+}
+
 int main(int argc, char** argv)
 {
+    // 1.70: fixture mode for the process integration test.
+    if (argc >= 4 && std::strcmp(argv[1], "--fixture") == 0)
+        return fixture::runFixture(argv[2], argv[3]);
     // 1.66: resolve offsets.json next to the exe when the cwd has none, so the
     // suite does not depend on being launched from the repo root.
     std::string offsetsPath = argc > 1 ? argv[1] : "offsets.json";
@@ -2597,6 +2877,26 @@ int main(int argc, char** argv)
     testRound11_25();
     testRound12_66();
     testRound14_69();
+    // 1.70: offsets refresh schedule while waiting for the game.
+    {
+        CHECK(!nf::offsetsRefreshDue(0, false));
+        CHECK(!nf::offsetsRefreshDue(15, false));
+        CHECK(nf::offsetsRefreshDue(0, true));
+        CHECK(!nf::offsetsRefreshDue(1, true));
+        CHECK(!nf::offsetsRefreshDue(14, true));
+        CHECK(nf::offsetsRefreshDue(15, true));
+        CHECK(nf::offsetsRefreshDue(30, true));
+        CHECK(!nf::offsetsRefreshDue(-1, true));
+    }
+    // 1.70: fixture name encryption is the inverse of decryptName.
+    {
+        const std::string name = "Enemy 42";
+        const std::vector<uint16_t> enc = fixture::encryptName(name);
+        CHECK(nf::decryptName(enc, static_cast<int>(name.size())) == name);
+        CHECK(nf::decryptName(fixture::encryptName("Me"), 2) == "Me");
+        CHECK(nf::decryptName(fixture::encryptName("A"), 1) == "A");
+    }
+    testProcessFixture();
     // 1.26: distance fade + crosshair style cycle.
     {
         using namespace nf;

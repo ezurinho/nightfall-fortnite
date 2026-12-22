@@ -319,7 +319,7 @@ void printState(const State& state);
 std::string stateJson(const State& state, const std::string& offsetsBuild);
 bool updateOffsets(const std::string& configPath);
 int checkOffsets(const std::string& configPath); // 0 current, 2 update available, 1 failed
-void autoRefreshOffsets(std::string configPath); // background startup check, safe to run in a thread
+bool autoRefreshOffsets(std::string configPath); // 1.70: returns true when offsets.json changed
 void printUsage();
 
 // ---- self update (1.3) -----------------------------------------------------

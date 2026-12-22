@@ -1,5 +1,23 @@
 # nightfall changelog
 
+## 1.70 - process fixture test and offsets refresh on patch
+
+- New integration test with a real process fixture. The test starts a child
+  process with a fake UE5 object graph and reads it with the normal reader.
+  It covers attach by module name and pid, the world chain, camera, players,
+  bones, names, visibility, loot, image scan, write path and handle cleanup.
+- Loot names: fixed the string read in `readFStringName`. It read the text
+  from the string object instead of the text pointer at +0x8, so loot names
+  came out as garbage. The fixture test covers the real layout.
+- Offsets auto-refresh now works when the game patched. If bootstrap fails,
+  the app refreshes the public offsets once and retries. In full auto it
+  keeps retrying and refreshes every 30 s.
+- Full auto reloads offsets.json after the game closes, so a refresh from the
+  last session or a new patch is applied on the next attach without a restart.
+- New daily `offsets-check` workflow: builds the app, runs `--check-offsets`
+  and fails when the public dump has a newer build.
+- Version 1.70 everywhere; 5798 checks.
+
 ## 1.69 - radar compass, north-up mode, loot filters and hidden player tint
 
 - Radar: fixed the blip rotation. Blips and the off-screen FOV arrows now match
