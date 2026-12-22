@@ -2,7 +2,7 @@
 
 ## Supported versions
 
-Only the latest release, `v1.61` and newer, gets fixes. Older releases are
+Only the latest release, `v1.68` and newer, gets fixes. Older releases are
 snapshots with no support.
 
 ## Reporting a vulnerability
@@ -33,11 +33,19 @@ result. Remove player names, match traces and account names.
 - Reads and writes `offsets.json` beside the exe, writes `offsets.json.bak`
   during an offsets refresh, and reads or writes `nightfall-profile.txt` for
   profile share. "Copy profile" uses the clipboard; "Paste profile" reads it.
-- Network: `api.github.com` for the release lookup, the release asset URL it
-  returns for `--update` and `--verify-update`, and
+- Network: `api.github.com` for the release lookup, `github.com` for the
+  releases/latest fallback redirect and release asset URLs (asset downloads may
+  redirect to `*.githubusercontent.com`), all over HTTPS only, and
   `raw.githubusercontent.com` with a `cdn.jsdelivr.net` fallback for the public
   `itsunderscores/Fortnite-Offsets` dump (`--update-offsets`, `--check-offsets`,
   startup refresh). No telemetry, no analytics, no account data sent anywhere.
+- Updates: the release feed is checked over HTTPS. The app checks the ECDSA
+  P-256 signature of `SHA256SUMS.txt` with a public key built into the exe,
+  then the SHA-256 line, the GitHub asset digest, the asset size, the MZ header
+  and the staged file on disk before the swap. A missing or bad piece stops the
+  update. The highest verified version is stored in `nightfall.exe.state` next
+  to the exe and older releases are refused. Stale `nightfall.exe.new`,
+  `.old`, `.new.tmp` and `.state.tmp` files are removed at startup.
 
 A report that shows the build reaching any other host, writing outside its own
 files, loading a module into the game or touching a process it was not pointed

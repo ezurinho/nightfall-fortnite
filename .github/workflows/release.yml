@@ -1,0 +1,83 @@
+name: release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Tag to release (for example v1.68)'
+        required: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.inputs.tag || github.ref }}
+
+      - name: Tests
+        shell: cmd
+        run: tests.bat
+
+      - name: Build
+        shell: cmd
+        run: build.bat
+
+      - name: Check version matches tag
+        shell: pwsh
+        run: |
+          $tag = "${{ github.event.inputs.tag || github.ref_name }}"
+          $version = $tag.TrimStart('v')
+          Start-Process -FilePath .\build\nightfall.exe -ArgumentList '--version' -Wait -NoNewWindow -RedirectStandardOutput version.txt
+          $line = (Get-Content version.txt -Raw).Trim()
+          Write-Host "exe says: $line"
+          if ($line -ne "nightfall $version") { throw "version mismatch: tag $tag, exe says '$line'" }
+
+      - name: Checksums and signature
+        shell: pwsh
+        env:
+          NIGHTFALL_SIGNING_KEY: ${{ secrets.NIGHTFALL_SIGNING_KEY }}
+        run: |
+          if (-not $env:NIGHTFALL_SIGNING_KEY) { throw "NIGHTFALL_SIGNING_KEY secret is missing" }
+          $exeHash = (Get-FileHash build\nightfall.exe -Algorithm SHA256).Hash.ToLower()
+          $offHash = (Get-FileHash offsets.json -Algorithm SHA256).Hash.ToLower()
+          $sums = Join-Path $PWD "SHA256SUMS.txt"
+          [System.IO.File]::WriteAllText($sums, "$exeHash *nightfall.exe`n$offHash *offsets.json`n", [System.Text.Encoding]::ASCII)
+          node tools/sign-update.mjs SHA256SUMS.txt SHA256SUMS.txt.sig
+          Get-Content SHA256SUMS.txt
+          Get-Content SHA256SUMS.txt.sig
+
+      - name: Release notes
+        shell: pwsh
+        run: |
+          $tag = "${{ github.event.inputs.tag || github.ref_name }}"
+          $version = $tag.TrimStart('v')
+          $title = (node tools/release-notes.mjs $version --title | Out-String).Trim()
+          if (-not $title) { $title = "nightfall $version" }
+          node tools/release-notes.mjs $version | Out-File -Encoding utf8 RELEASE_NOTES.md
+          if (-not (Test-Path RELEASE_NOTES.md) -or (Get-Item RELEASE_NOTES.md).Length -eq 0) { throw "release notes are empty" }
+          "RELEASE_TITLE=$title" >> $env:GITHUB_ENV
+
+      - name: Publish release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = "${{ github.event.inputs.tag || github.ref_name }}"
+          gh release view $tag --json tagName 2>$null | Out-Null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload $tag build\nightfall.exe offsets.json README.md SHA256SUMS.txt SHA256SUMS.txt.sig --clobber
+          } else {
+            gh release create $tag build\nightfall.exe offsets.json README.md SHA256SUMS.txt SHA256SUMS.txt.sig --title $env:RELEASE_TITLE --notes-file RELEASE_NOTES.md
+          }
