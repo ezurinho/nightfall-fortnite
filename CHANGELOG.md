@@ -20,15 +20,17 @@
   restores `snaplineWidth`/`hitChainMs` (they were snapshotted but not applied).
 - Trigger stats (hits, best chain, peak hits/min) count every fire even with the
   hit-marker visual off; the worker releases a held click and clears the aim
-  state when the game loses focus or panic toggles.
+  state when the game loses focus or panic toggles. The toggle-aim latch also
+  resets while the game is unfocused, so a click in another app cannot arm it.
+- Config load clamps the slider-backed ranges (radar range keeps the 800 m
+  hotkey preset); `Offsets::load` tolerates a null `meta`; quick-slot buttons
+  sit 3 per row; tests resolve `offsets.json` next to the exe and count the
+  undo-stack checks.
 - Update feed parsing: `\uXXXX` escapes no longer eat the next character and a
   `null` body no longer reads the next key as the changelog; WinHTTP treats a
   failed `WinHttpQueryDataAvailable` as a dropped connection (Range resume runs)
   and honours the URL scheme.
-- Config load clamps the slider-backed ranges; `Offsets::load` tolerates a null
-  `meta`; quick-slot buttons sit 3 per row; tests resolve `offsets.json` next
-  to the exe and count the undo-stack checks.
-- Version 1.66 everywhere; 5238 checks, renders regenerated.
+- Version 1.66 everywhere; 5239 checks, renders regenerated.
 
 ## 1.65 — session peak hits/min in the HUD strip
 

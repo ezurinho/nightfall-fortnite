@@ -218,8 +218,10 @@ void aimStep(nf::Game& game, const nf::Camera& cam, uintptr_t mePawn,
     static AimState state;
 
     // Aim key: hold by default, or latch on/off when aim_toggle is on.
+    // 1.66: foreground is part of usability so a toggle click in another app
+    // can neither arm nor keep the latch while the game is unfocused.
     AimLatch& latch = aimLatch();
-    const bool usable = gSet.aimbot.load() && !gMenuOpen.load() && !gPanic.load();
+    const bool usable = gSet.aimbot.load() && !gMenuOpen.load() && !gPanic.load() && gameForeground();
     const bool down = keyDown(gSet.aimKey.load());
     if (gSet.aimToggle.load()) {
         if (!usable) latch.latched = false;
@@ -231,7 +233,7 @@ void aimStep(nf::Game& game, const nf::Camera& cam, uintptr_t mePawn,
     }
     const bool keyActive = gSet.aimToggle.load() ? latch.latched : down;
 
-    const bool active = usable && keyActive && cam.valid && gameForeground()
+    const bool active = usable && keyActive && cam.valid
         && gScreenWidth.load() >= 2 && gScreenHeight.load() >= 2;
     gAimActiveFlag = active;
     if (!active) {
