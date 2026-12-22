@@ -27,7 +27,7 @@ add_executable(nightfall
     src/fonts_poppins.cpp
 )
 target_include_directories(nightfall PRIVATE src third_party/json)
-target_link_libraries(nightfall PRIVATE imgui_lib d3d11 dxgi dwmapi user32 gdi32 shell32 urlmon ole32 winhttp bcrypt advapi32)
+target_link_libraries(nightfall PRIVATE imgui_lib d3d11 dxgi dwmapi user32 gdi32 shell32 urlmon ole32 winhttp bcrypt advapi32 winmm)
 
 add_executable(nightfall-tests tests.cpp src/config.cpp src/selfupdate.cpp)
 target_include_directories(nightfall-tests PRIVATE src third_party/json)

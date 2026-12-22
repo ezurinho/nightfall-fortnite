@@ -17,6 +17,7 @@
 #include <ctime>
 #include <fstream>
 #include <cstdio>
+#include <cstring>
 
 namespace app {
 
@@ -467,6 +468,8 @@ std::string snapshotState()
     j["radarCompass"] = gSet.radarCompass.load(); j["radarNorthUp"] = gSet.radarNorthUp.load(); // 1.69
     j["lootMinRarity"] = gSet.lootMinRarity.load(); j["lootMaxDistance"] = gSet.lootMaxDistance.load();
     j["lootDistance"] = gSet.lootDistance.load(); j["dimHidden"] = gSet.dimHidden.load();
+    j["healthBar"] = gSet.healthBar.load(); j["shieldBar"] = gSet.shieldBar.load();
+    j["overshieldBar"] = gSet.overshieldBar.load(); // 1.71
     return j.dump();
 }
 
@@ -545,6 +548,8 @@ void applySnapshotState(const std::string& state)
     flag("radarCompass", gSet.radarCompass); flag("radarNorthUp", gSet.radarNorthUp); // 1.69
     num("lootMinRarity", gSet.lootMinRarity); flt("lootMaxDistance", gSet.lootMaxDistance);
     flag("lootDistance", gSet.lootDistance); flag("dimHidden", gSet.dimHidden);
+    flag("healthBar", gSet.healthBar); flag("shieldBar", gSet.shieldBar);
+    flag("overshieldBar", gSet.overshieldBar); // 1.71
 }
 
 // Undo stack (pure logic in undostack.hpp so it is unit tested).
@@ -588,7 +593,7 @@ void drawHud(const State& state)
             const char* label = "saved";
             const ImVec2 tsz = widgets::textSize(theme::smallFont, 14.f, label);
             const float w = tsz.x + 40.f, h = 26.f;
-            const float x1 = hudDsp.x - 12.f, y0 = 10.f, x0 = x1 - w;
+            const float x1 = hudDsp.x - 12.f, y0 = nf::savedPillTop(gSet.fpsGraph.load(), narrow), x0 = x1 - w;
             draw->AddRectFilled(ImVec2(x0, y0), ImVec2(x1, y0 + h),
                 theme::col(theme::success, 0.14f * savedA), h * 0.5f);
             draw->AddRect(ImVec2(x0, y0), ImVec2(x1, y0 + h),
@@ -994,6 +999,40 @@ void drawEspSkeleton(ImDrawList* draw, const ImVec2* points, const bool* ok, ImU
     }
 }
 
+// 1.71: vertical health / shield / overshield bars left of the box. Health is
+// closest to the box, then shield, then overshield. Missing offsets or a
+// disabled toggle skip that bar.
+void drawVitalsBars(ImDrawList* draw, float left, float top, float bottom,
+    const nf::Player& p, float alpha)
+{
+    if (bottom - top < 10.f) return;
+    const bool showHealth = gSet.healthBar.load() && p.hasHealth;
+    const bool showShield = gSet.shieldBar.load() && p.hasShield;
+    const bool showOver = gSet.overshieldBar.load() && p.hasOvershield;
+    if (nf::vitalsBarCount(showHealth, showShield, showOver) <= 0) return;
+    const float barW = 4.f, gap = 2.f, pad = 5.f;
+    const float h = bottom - top;
+    float x = left - pad - barW;
+    const auto bar = [&](float fraction, int r, int g, int b) {
+        draw->AddRectFilled(ImVec2(x - 1.f, top - 1.f), ImVec2(x + barW + 1.f, bottom + 1.f),
+            IM_COL32(0, 0, 0, 150), 1.f);
+        const float fill = nf::barFillHeight(h, fraction);
+        if (fill > 0.f) {
+            const ImU32 col = scaleColorAlpha(IM_COL32(r, g, b, 240), alpha);
+            draw->AddRectFilled(ImVec2(x, bottom - fill), ImVec2(x + barW, bottom), col, 1.f);
+        }
+        x -= barW + gap;
+    };
+    if (showHealth) {
+        const float f = nf::normalizeBar(p.health, p.maxHealth);
+        int r = 0, g = 0, b = 0;
+        nf::healthBarColor(f, r, g, b);
+        bar(f, r, g, b);
+    }
+    if (showShield) bar(nf::normalizeBar(p.shield, p.maxShield), 90, 170, 255);
+    if (showOver) bar(nf::normalizeBar(p.overshield, p.maxOvershield), 180, 120, 255);
+}
+
 } // namespace
 
 void drawEsp()
@@ -1176,6 +1215,8 @@ void drawEsp()
             drawEspBox(draw, ImVec2(left, top), ImVec2(left + boxWidth, bottom), style, color,
                 static_cast<float>(fillA), cornerR, locked ? 2.4f : 1.6f, locked, pulse);
         }
+        // 1.71: health, shield and overshield bars left of the box.
+        drawVitalsBars(draw, left, top, bottom, p, distFade * visA);
 
         if (gSet.badges.load() && (p.bot || p.dbno)) {
             const char* badge = p.dbno ? "KNOCKED" : "BOT";
@@ -1415,7 +1456,11 @@ void drawRadarAt(ImDrawList* draw, const ImVec2& center, float radius, float ran
     }
     // 1.35: motion trails — one ring per tracked enemy, fed every radar frame.
     // Render-thread only (radar is drawn from the render loop), no locks.
-    static std::unordered_map<uintptr_t, nf::RadarTrail> gTrails;
+    // 1.71: keep the overlay and the Radar page preview in separate maps so
+    // the preview no longer clears the overlay trails every frame.
+    static std::unordered_map<uintptr_t, nf::RadarTrail> gTrailsOverlay;
+    static std::unordered_map<uintptr_t, nf::RadarTrail> gTrailsPreview;
+    auto& gTrails = preview ? gTrailsPreview : gTrailsOverlay;
     if (gSet.radarTrails.load()) {
         const unsigned long long nowMs = GetTickCount64();
         for (size_t i = 0; i < st.players.size(); ++i) {
@@ -1461,7 +1506,7 @@ void drawRadarAt(ImDrawList* draw, const ImVec2& center, float radius, float ran
                     const nf::Vec3 tDelta = tp - origin;
                     const nf::RadarBlip tb = nf::radarBlipWorld(
                         static_cast<float>(tDelta.x), static_cast<float>(tDelta.y), yawDeg, range, northUp);
-                    const int alpha = 20 + (70 * ti) / (trail.size > 1 ? trail.size - 1 : 1);
+                    const int alpha = nf::radarTrailAlpha(ti, trail.size);
                     draw->AddCircleFilled(ImVec2(center.x + tb.x * radius, center.y - tb.y * radius),
                         1.6f, IM_COL32(235, 235, 235, alpha), 8);
                 }
@@ -1579,7 +1624,7 @@ void drawEspPreviewPanel(ImDrawList* draw, const ImVec2& pos, float width)
     for (float gy = pos.y + 24.f; gy < max.y; gy += 24.f)
         draw->AddLine(ImVec2(pos.x + 1.f, gy), ImVec2(max.x - 1.f, gy), IM_COL32(255, 255, 255, 7), 1.f);
     widgets::text(draw, theme::tinyFont, 12.f, ImVec2(pos.x + 12.f, pos.y + 8.f), theme::mutedText, "LIVE PREVIEW");
-    const char* caption = "box \u00b7 skeleton \u00b7 name \u00b7 distance";
+    const char* caption = "box \u00b7 skeleton \u00b7 name \u00b7 distance \u00b7 vitals";
     const ImVec2 cw = widgets::textSize(theme::tinyFont, 12.f, caption);
     widgets::text(draw, theme::tinyFont, 12.f, ImVec2(max.x - cw.x - 12.f, pos.y + 8.f), theme::mutedText, caption);
 
@@ -1612,6 +1657,14 @@ void drawEspPreviewPanel(ImDrawList* draw, const ImVec2& pos, float width)
             drawEspBox(draw, bmin, bmax, style, color,
                 static_cast<float>(nf::boxFillAlpha(gSet.boxFillPct.load())), cornerR, 1.8f, false, 0.5f);
         }
+    }
+    {
+        // 1.71: sample vitals bars in the preview (75% health, 50% shield, 50% overshield).
+        nf::Player sample;
+        sample.hasHealth = true; sample.health = 75.f; sample.maxHealth = 100.f;
+        sample.hasShield = true; sample.shield = 50.f; sample.maxShield = 100.f;
+        sample.hasOvershield = true; sample.overshield = 25.f; sample.maxOvershield = 50.f;
+        drawVitalsBars(draw, bmin.x, top, bottom, sample, 1.f);
     }
     if (gSet.skeleton.load()) {
         ImVec2 pts[nf::kBoneSlots];
@@ -2145,6 +2198,12 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
                 }
                 toggle("headdot", "Head dot", gSet.headDot, "Small dot on each visible player's head");
                 toggle("badges", "Badges (BOT / KNOCKED)", gSet.badges, "Small label above the box for bots and knocked players");
+                toggle("healthbar", "Health bar", gSet.healthBar,
+                    "Vertical health bar left of the box (needs player.Health offsets)"); // 1.71
+                toggle("shieldbar", "Shield bar", gSet.shieldBar,
+                    "Blue shield bar next to the health bar (needs player.Shield offsets)"); // 1.71
+                toggle("overbar", "Overshield bar", gSet.overshieldBar,
+                    "Purple overshield bar next to the shield bar"); // 1.71
                 toggle("teamcolors", "Team colors", gSet.teamColors, "Same team cyan, enemies red instead of a per-team palette");
                 toggle("loot", "Loot ESP", gSet.lootEsp, "Names and rarity colors for world loot actors");
                 if (gSet.lootEsp.load()) {
@@ -2203,11 +2262,10 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
                     gSet.minDistance = minDistance;
                 if (advOnly()) {
                     static char nameBuf[32]{};
-                    static bool nameInit = false;
-                    if (!nameInit) {
-                        for (int i = 0; i < 31; ++i) { const char c = gSet.nameFilter[i].load(); if (!c) break; nameBuf[i] = c; }
-                        nameInit = true;
-                    }
+                    // 1.71: keep the box in sync after a profile load or reset.
+                    const char* currentFilter = nameFilterPtr();
+                    if (std::strcmp(nameBuf, currentFilter) != 0)
+                        std::snprintf(nameBuf, sizeof(nameBuf), "%s", currentFilter);
                     const ImVec2 rowPos = ImGui::GetCursorScreenPos();
                     ImDrawList* rdraw = ImGui::GetWindowDrawList();
                     widgets::text(rdraw, theme::regularFont, 17.f, ImVec2(rowPos.x + 10.f, rowPos.y + 5.f),
@@ -2399,7 +2457,8 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
                 float size = gSet.radarSize.load();
                 if (widgets::sliderRow("rsize", "Size", &size, 80.f, 360.f, "%.0f px")) gSet.radarSize = size;
                 float range = gSet.radarRange.load();
-                if (widgets::sliderRow("rrange", "Range", &range, 20.f, 400.f, "%.0f m")) gSet.radarRange = range;
+                if (widgets::sliderRow("rrange", "Range", &range, nf::kRadarRangeMin, nf::kRadarRangeMax, "%.0f m"))
+                    gSet.radarRange = range;
                 noteLine("Blips beyond range sit on the rim (circular clamp). Smart radar dims off-camera blips.");
             }
             {
@@ -2485,8 +2544,8 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
                 const long long now = static_cast<long long>(std::time(nullptr));
                 noteLine(app::offsetsAgeText(mtime, now, cachedBuild).c_str(), theme::textColor);
                 noteLine(app::offsetsStatusText().c_str(), offsetStatusColor());
-                toggle("autoupd", "Auto-update at startup", gSet.autoUpdateOffsets,
-                    "Check the public dump once at launch and pull it only when the build changed");
+                toggle("autoupd", "Auto-update offsets", gSet.autoUpdateOffsets,
+                    "Check the public dump at launch and after a patch; pull it only when the build changed");
                 toggle("autoupdapp", "Auto-update nightfall", gSet.autoUpdate,
                     "Check GitHub at launch and every 10 min, download, verify and restart on a new release");
                 if (widgets::actionButton("Update offsets now", false, 190.f, 32.f))
@@ -2580,6 +2639,11 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
                 toggle("reducemotionA", "Reduce motion", gSet.reduceMotion, "Snap animations and keep the radar sweep still");
                 // 1.25: sound alerts + HUD strip toggles (Advanced view).
                 toggle("sndalertsA", "Sound alerts", gSet.soundAlerts, "Short beep when the trigger fires");
+                {
+                    int vol = gSet.soundVolume.load();
+                    if (gSet.soundAlerts.load() && widgets::sliderIntRow("sndvolA", "Beep volume", &vol, 0, 100, "%d %%"))
+                        gSet.soundVolume = vol; // 1.71: volume slider in Advanced too
+                }
                 toggle("hudstripA", "HUD stats strip", gSet.hudStrip, "Small top-centre strip: profile, players, nearest, fps");
                 toggle("fpsgraphA", "FPS sparkline", gSet.fpsGraph, "Tiny frame-rate graph at the top-left");
                 toggle("hitmarkerA", "Hit marker", gSet.hitMarker, "Small X at the crosshair when the trigger fires");

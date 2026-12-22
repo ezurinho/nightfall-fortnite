@@ -560,18 +560,21 @@ int main(int argc, char** argv)
             self.root = { 0.0, 0.0, -90.0 }; self.head = { 0.0, 0.0, 80.0 };
             self.name = "you"; self.spectators = 1;
             st.players.push_back(self);
-            struct Fake { double depth, lateral; const char* name; int team; double dist; bool locked; };
+            struct Fake { double depth, lateral; const char* name; int team; double dist; bool locked; float hp, sh, os; };
             const Fake fakes[] = {
-                { 620.0, -130.0, "Ttv_SweatyBuilder", 1, 6.4, true },
-                { 980.0, 210.0, "xX_Sniper_Xx", 1, 10.2, false },
-                { 1500.0, -520.0, "Bot_42", 1, 15.6, false },
-                { 760.0, 60.0, "RampKing99", 1, 7.8, false },
+                { 620.0, -130.0, "Ttv_SweatyBuilder", 1, 6.4, true, 100.f, 50.f, 25.f },
+                { 980.0, 210.0, "xX_Sniper_Xx", 1, 10.2, false, 35.f, 0.f, 0.f },
+                { 1500.0, -520.0, "Bot_42", 1, 15.6, false, 75.f, 25.f, 0.f },
+                { 760.0, 60.0, "RampKing99", 1, 7.8, false, 20.f, 100.f, 0.f },
             };
             uintptr_t pawnId = 0x1000;
             for (const auto& f : fakes) {
                 nf::Player p;
                 p.pawn = pawnId; p.team = f.team; p.name = f.name; p.distance = f.dist;
                 p.hasHead = true; p.hasRoot = true;
+                p.hasHealth = true; p.health = f.hp; p.maxHealth = 100.f;
+                p.hasShield = true; p.shield = f.sh; p.maxShield = 100.f;
+                p.hasOvershield = true; p.overshield = f.os; p.maxOvershield = 50.f;
                 p.root = { f.depth, f.lateral, -90.0 };
                 p.head = { f.depth, f.lateral, 80.0 };
                 auto bone = [&](int slot, double dz, double dl) {

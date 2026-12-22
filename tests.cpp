@@ -188,6 +188,13 @@ static void testOffsets(const std::string& path)
         CHECK(off.playerArray == 0x290u);
         CHECK(off.targetedFortPawn == 0x17C8u);
         CHECK(off.locationUnderReticle == 0x21A0u);
+        // 1.71: optional vitals on the PlayerState (AFortPlayerStateZone).
+        CHECK(off.health == 0xD9Cu);
+        CHECK(off.maxHealth == 0xDA0u);
+        CHECK(off.shield == 0xDA4u);
+        CHECK(off.maxShield == 0xDA8u);
+        CHECK(off.overshield == 0xDACu);
+        CHECK(off.maxOvershield == 0xDB0u);
     }
 
     // A file without the world chain keys is rejected with a clear message.
@@ -495,7 +502,7 @@ static void testOffsetsFeed()
 static void testSelfUpdate()
 {
     using namespace app;
-            CHECK(std::string(versionString()) == "1.70");
+            CHECK(std::string(versionString()) == "1.71");
     // 1.10: Simple / Advanced view defaults to Simple and round-trips through config.
     CHECK(app::gSet.advancedView.load() == false);
     // 1.16: null bullet fallback helper + null_aim_fallback persistence.
@@ -761,7 +768,7 @@ static void testSelfUpdate()
         bool parsed = true;
         try { profile = nlohmann::json::parse(profileText); } catch (...) { parsed = false; }
         CHECK(parsed);
-        CHECK(profile.contains("version") && profile["version"] == "1.70");
+        CHECK(profile.contains("version") && profile["version"] == "1.71");
         CHECK(profile.contains("preset"));
         CHECK(profile.contains("settings") && profile["settings"].is_object());
         CHECK(profile["settings"].contains("aim_fov"));
@@ -2572,6 +2579,188 @@ static void testRound14_69()
     }
 }
 
+static void testRound15_71()
+{
+    using namespace nf;
+    using namespace app;
+    // 1.71: vitals bar helpers.
+    {
+        CHECK_NEAR(normalizeBar(0.f, 100.f), 0.f, 1e-6f);
+        CHECK_NEAR(normalizeBar(50.f, 100.f), 0.5f, 1e-6f);
+        CHECK_NEAR(normalizeBar(100.f, 100.f), 1.f, 1e-6f);
+        CHECK_NEAR(normalizeBar(150.f, 100.f), 1.f, 1e-6f);
+        CHECK_NEAR(normalizeBar(-5.f, 100.f), 0.f, 1e-6f);
+        CHECK_NEAR(normalizeBar(50.f, 0.f), 0.f, 1e-6f);
+        CHECK_NEAR(normalizeBar(50.f, -10.f), 0.f, 1e-6f);
+        CHECK_NEAR(normalizeBar(std::numeric_limits<float>::quiet_NaN(), 100.f), 0.f, 1e-6f);
+        CHECK_NEAR(normalizeBar(std::numeric_limits<float>::infinity(), 100.f), 0.f, 1e-6f);
+        CHECK_NEAR(barFillHeight(100.f, 0.5f), 50.f, 1e-5f);
+        CHECK_NEAR(barFillHeight(100.f, 0.f), 0.f, 1e-6f);
+        CHECK_NEAR(barFillHeight(100.f, 1.f), 100.f, 1e-6f);
+        CHECK_NEAR(barFillHeight(100.f, 1.5f), 100.f, 1e-6f);
+        CHECK_NEAR(barFillHeight(100.f, -0.2f), 0.f, 1e-6f);
+        CHECK_NEAR(barFillHeight(0.f, 0.5f), 0.f, 1e-6f);
+        CHECK_NEAR(barFillHeight(100.f, std::numeric_limits<float>::quiet_NaN()), 0.f, 1e-6f);
+        int r = 0, g = 0, b = 0;
+        healthBarColor(0.8f, r, g, b);
+        CHECK(r == 90 && g == 220 && b == 120); // green
+        healthBarColor(0.61f, r, g, b);
+        CHECK(r == 90 && g == 220 && b == 120); // still green
+        healthBarColor(0.6f, r, g, b);
+        CHECK(r == 255 && g == 200 && b == 70); // yellow at the boundary
+        healthBarColor(0.31f, r, g, b);
+        CHECK(r == 255 && g == 200 && b == 70);
+        healthBarColor(0.3f, r, g, b);
+        CHECK(r == 245 && g == 90 && b == 90); // red at the boundary
+        healthBarColor(std::numeric_limits<float>::quiet_NaN(), r, g, b);
+        CHECK(r == 245 && g == 90 && b == 90);
+        CHECK(vitalsBarCount(false, false, false) == 0);
+        CHECK(vitalsBarCount(true, false, false) == 1);
+        CHECK(vitalsBarCount(true, true, false) == 2);
+        CHECK(vitalsBarCount(true, true, true) == 3);
+        CHECK(vitalsBarCount(false, true, true) == 2);
+    }
+    // 1.71: radar trail alpha, range bounds and saved pill offset.
+    {
+        CHECK(radarTrailAlpha(0, 1) == 90);
+        CHECK(radarTrailAlpha(0, 0) == 90);
+        CHECK(radarTrailAlpha(0, 2) == 20);
+        CHECK(radarTrailAlpha(1, 2) == 90);
+        CHECK(radarTrailAlpha(0, 12) == 20);
+        CHECK(radarTrailAlpha(11, 12) == 90);
+        CHECK(radarTrailAlpha(5, 12) == 20 + (70 * 5) / 11);
+        CHECK(radarTrailAlpha(-3, 12) == 20);
+        CHECK(radarTrailAlpha(99, 12) == 90);
+        CHECK(kRadarRangeMin == 20.f);
+        CHECK(kRadarRangeMax == 800.f);
+        CHECK(radarRangeNext(400.f) == kRadarRangeMax);
+        CHECK(radarRangeNext(kRadarRangeMax) == 100.f);
+        CHECK_NEAR(savedPillTop(true, false), 48.f, 1e-6f);
+        CHECK_NEAR(savedPillTop(true, true), 10.f, 1e-6f);
+        CHECK_NEAR(savedPillTop(false, false), 10.f, 1e-6f);
+        CHECK_NEAR(savedPillTop(false, true), 10.f, 1e-6f);
+    }
+    // 1.71: in-memory beep WAV header, size and volume amplitude.
+    {
+        const auto u16 = [](const std::vector<uint8_t>& v, size_t at) -> unsigned {
+            return static_cast<unsigned>(v[at]) | (static_cast<unsigned>(v[at + 1]) << 8);
+        };
+        const auto u32 = [](const std::vector<uint8_t>& v, size_t at) -> unsigned long long {
+            return static_cast<unsigned long long>(v[at])
+                | (static_cast<unsigned long long>(v[at + 1]) << 8)
+                | (static_cast<unsigned long long>(v[at + 2]) << 16)
+                | (static_cast<unsigned long long>(v[at + 3]) << 24);
+        };
+        const auto maxAbs = [&u16](const std::vector<uint8_t>& v) -> int {
+            int best = 0;
+            for (size_t i = 44; i + 1 < v.size(); i += 2) {
+                const int16_t s = static_cast<int16_t>(u16(v, i));
+                const int a = s < 0 ? -static_cast<int>(s) : static_cast<int>(s);
+                if (a > best) best = a;
+            }
+            return best;
+        };
+        const std::vector<uint8_t> wav = buildBeepWav();
+        CHECK(wav.size() == 44u + 1764u * 2u); // 40 ms at 44100 Hz, 16-bit mono
+        CHECK(std::memcmp(wav.data(), "RIFF", 4) == 0);
+        CHECK(std::memcmp(wav.data() + 8, "WAVE", 4) == 0);
+        CHECK(std::memcmp(wav.data() + 12, "fmt ", 4) == 0);
+        CHECK(std::memcmp(wav.data() + 36, "data", 4) == 0);
+        CHECK(u32(wav, 4) == 36u + 1764u * 2u);
+        CHECK(u16(wav, 20) == 1u);   // PCM
+        CHECK(u16(wav, 22) == 1u);   // mono
+        CHECK(u32(wav, 24) == 44100u);
+        CHECK(u32(wav, 28) == 88200u);
+        CHECK(u16(wav, 32) == 2u);
+        CHECK(u16(wav, 34) == 16u);
+        CHECK(u32(wav, 40) == 1764u * 2u);
+        const int loud = maxAbs(buildBeepWav(880, 40, 100));
+        const int half = maxAbs(buildBeepWav(880, 40, 50));
+        const int quiet = maxAbs(buildBeepWav(880, 40, 10));
+        const int silent = maxAbs(buildBeepWav(880, 40, 0));
+        CHECK(loud > half && half > quiet && quiet > 0);
+        CHECK(silent == 0);
+        CHECK(maxAbs(buildBeepWav(880, 40, -20)) == 0);
+        CHECK(loud <= 32767);
+        const std::vector<uint8_t> low = buildBeepWav(0, 0, 50, 0);
+        CHECK(low.size() == 44u + 80u * 2u); // clamped to 200 Hz, 10 ms, 8000 Hz
+        const std::vector<uint8_t> high = buildBeepWav(99999, 99999, 50, 99999);
+        CHECK(high.size() == 44u + 24000u * 2u); // clamped to 4000 Hz, 500 ms, 48000 Hz
+        CHECK(u32(high, 24) == 48000u);
+    }
+    // 1.71: new settings round-trip, clamp and save to offsets.json.
+    {
+        resetSettingsDefaults();
+        CHECK(gSet.healthBar.load() && gSet.shieldBar.load() && gSet.overshieldBar.load());
+        gSet.healthBar = false;
+        gSet.shieldBar = false;
+        gSet.overshieldBar = false;
+        const std::string bundle = exportProfileJson();
+        const nlohmann::json parsed = nlohmann::json::parse(bundle);
+        CHECK(parsed["settings"].contains("health_bar") && parsed["settings"]["health_bar"] == false);
+        CHECK(parsed["settings"].contains("shield_bar") && parsed["settings"]["shield_bar"] == false);
+        CHECK(parsed["settings"].contains("overshield_bar") && parsed["settings"]["overshield_bar"] == false);
+        resetSettingsDefaults();
+        CHECK(gSet.healthBar.load() && gSet.shieldBar.load() && gSet.overshieldBar.load());
+        std::string error;
+        CHECK(importProfileJsonText(bundle, error));
+        CHECK(!gSet.healthBar.load() && !gSet.shieldBar.load() && !gSet.overshieldBar.load());
+        loadSettings(nlohmann::json::parse(R"({"settings":{"health_bar":true,"shield_bar":true,"overshield_bar":true}})"));
+        CHECK(gSet.healthBar.load() && gSet.shieldBar.load() && gSet.overshieldBar.load());
+
+        // saveSettings must keep auto_update and the new toggles.
+        std::error_code ec;
+        const std::filesystem::path savePath = std::filesystem::temp_directory_path(ec)
+            / ("nightfall-save-test-" + std::to_string(GetCurrentProcessId()) + ".json");
+        {
+            std::ofstream out(savePath, std::ios::binary | std::ios::trunc);
+            out << "{\"meta\":{\"build\":\"test\"},\"settings\":{}}\n";
+        }
+        gSet.autoUpdate = false;
+        gSet.healthBar = false;
+        gSet.shieldBar = false;
+        gSet.overshieldBar = false;
+        CHECK(saveSettings(savePath.string()));
+        nlohmann::json saved;
+        {
+            std::ifstream in(savePath, std::ios::binary);
+            in >> saved;
+        }
+        CHECK(saved["settings"].contains("auto_update") && saved["settings"]["auto_update"] == false);
+        CHECK(saved["settings"].contains("health_bar") && saved["settings"]["health_bar"] == false);
+        CHECK(saved["settings"].contains("shield_bar") && saved["settings"]["shield_bar"] == false);
+        CHECK(saved["settings"].contains("overshield_bar") && saved["settings"]["overshield_bar"] == false);
+        CHECK(saved["meta"]["build"] == "test");
+        resetSettingsDefaults();
+        CHECK(gSet.autoUpdate.load() && gSet.healthBar.load());
+        loadSettings(saved);
+        CHECK(!gSet.autoUpdate.load() && !gSet.healthBar.load() && !gSet.shieldBar.load() && !gSet.overshieldBar.load());
+        std::filesystem::remove(savePath, ec);
+        resetSettingsDefaults();
+    }
+    // 1.71: --info JSON carries the vitals fields.
+    {
+        State st;
+        Player p;
+        p.name = "A";
+        p.health = 80.f; p.maxHealth = 100.f;
+        p.shield = 25.f; p.maxShield = 50.f;
+        p.overshield = 10.f; p.maxOvershield = 25.f;
+        p.hasHealth = true; p.hasShield = true; p.hasOvershield = true;
+        st.players.push_back(p);
+        const nlohmann::json j = nlohmann::json::parse(stateJson(st, "test"));
+        CHECK(j["players"][0]["health"] == 80.f);
+        CHECK(j["players"][0]["max_health"] == 100.f);
+        CHECK(j["players"][0]["shield"] == 25.f);
+        CHECK(j["players"][0]["max_shield"] == 50.f);
+        CHECK(j["players"][0]["overshield"] == 10.f);
+        CHECK(j["players"][0]["max_overshield"] == 25.f);
+        CHECK(j["players"][0]["has_health"] == true);
+        CHECK(j["players"][0]["has_shield"] == true);
+        CHECK(j["players"][0]["has_overshield"] == true);
+    }
+}
+
 static std::string fixtureReadFile(const std::wstring& path)
 {
     std::ifstream in(path, std::ios::binary);
@@ -2725,6 +2914,12 @@ static void testProcessFixture()
     off.rarityIndex = oRarityIndex;
     off.spectators = oSpectators;
     off.spectatorArray = oSpectatorArray;
+    off.health = oHealth;
+    off.maxHealth = oMaxHealth;
+    off.shield = oShield;
+    off.maxShield = oMaxShield;
+    off.overshield = oOvershield;
+    off.maxOvershield = oMaxOvershield;
     off.boneStride = kBoneStride;
     off.boneCount = kBoneCount;
     off.boneTranslation = kBoneTranslation;
@@ -2778,6 +2973,14 @@ static void testProcessFixture()
         CHECK(self->spectators == 2);
         CHECK_NEAR(self->distance, 1.0, 1e-6);
         CHECK_NEAR(self->renderPrimary, 9.98f, 1e-5f);
+        // 1.71: vitals read from the PlayerState.
+        CHECK(self->hasHealth && self->hasShield && self->hasOvershield);
+        CHECK_NEAR(self->health, 100.f, 1e-5f);
+        CHECK_NEAR(self->maxHealth, 100.f, 1e-5f);
+        CHECK_NEAR(self->shield, 50.f, 1e-5f);
+        CHECK_NEAR(self->maxShield, 100.f, 1e-5f);
+        CHECK_NEAR(self->overshield, 25.f, 1e-5f);
+        CHECK_NEAR(self->maxOvershield, 50.f, 1e-5f);
     }
     if (enemy) {
         CHECK(enemy->team == 2);
@@ -2789,6 +2992,13 @@ static void testProcessFixture()
         CHECK_NEAR(enemy->root.x, 1500.0, 1e-6);
         CHECK_NEAR(enemy->distance, std::sqrt(500.0 * 500.0 + 100.0 * 100.0) / 100.0, 1e-6);
         CHECK(enemy->spectators == 2);
+        CHECK(enemy->hasHealth && enemy->hasShield && enemy->hasOvershield);
+        CHECK_NEAR(enemy->health, 35.f, 1e-5f);
+        CHECK_NEAR(enemy->maxHealth, 100.f, 1e-5f);
+        CHECK_NEAR(enemy->shield, 0.f, 1e-5f);
+        CHECK_NEAR(enemy->maxShield, 100.f, 1e-5f);
+        CHECK_NEAR(enemy->overshield, 0.f, 1e-5f);
+        CHECK_NEAR(enemy->maxOvershield, 50.f, 1e-5f);
     }
     if (alt) {
         CHECK(alt->dying && !alt->bot && !alt->dbno);
@@ -2800,6 +3010,26 @@ static void testProcessFixture()
         CHECK(alt->visible);
         CHECK_NEAR(alt->renderAlt, 9.99f, 1e-5f);
         CHECK_NEAR(alt->distance, std::sqrt(400.0 * 400.0 + 100.0 * 100.0) / 100.0, 1e-6);
+        CHECK(alt->hasHealth && alt->hasShield && !alt->hasOvershield);
+        CHECK_NEAR(alt->health, 75.f, 1e-5f);
+        CHECK_NEAR(alt->shield, 25.f, 1e-5f);
+        CHECK_NEAR(alt->maxShield, 50.f, 1e-5f);
+    }
+
+    // 1.71: without the optional vitals offsets no extra reads happen and the
+    // bars stay hidden (old offsets.json files keep working).
+    {
+        nf::Offsets noVitals = off;
+        noVitals.health = 0; noVitals.maxHealth = 0;
+        noVitals.shield = 0; noVitals.maxShield = 0;
+        noVitals.overshield = 0; noVitals.maxOvershield = 0;
+        game.setOffsets(noVitals);
+        std::vector<nf::Player> plain;
+        CHECK(game.readPlayers(plain, cam));
+        CHECK(plain.size() == 3);
+        for (const auto& p : plain)
+            CHECK(!p.hasHealth && !p.hasShield && !p.hasOvershield);
+        game.setOffsets(off);
     }
 
     std::vector<nf::LootItem> loot;
@@ -2877,6 +3107,7 @@ int main(int argc, char** argv)
     testRound11_25();
     testRound12_66();
     testRound14_69();
+    testRound15_71();
     // 1.70: offsets refresh schedule while waiting for the game.
     {
         CHECK(!nf::offsetsRefreshDue(0, false));

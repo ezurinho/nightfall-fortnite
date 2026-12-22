@@ -1269,4 +1269,53 @@ inline float visibilityAlpha(bool visible, bool dimHidden, float hiddenAlpha = 0
     return hiddenAlpha;
 }
 
+// ===== 1.71: vitals bars, radar trail alpha, radar range bounds =====
+
+// Normalizes a bar value to 0..1. Bad input (NaN, max <= 0) returns 0.
+inline float normalizeBar(float value, float max)
+{
+    if (!std::isfinite(value) || !std::isfinite(max) || max <= 0.f) return 0.f;
+    if (value <= 0.f) return 0.f;
+    if (value >= max) return 1.f;
+    return value / max;
+}
+
+// Filled height in px for a vertical bar of height px at fraction 0..1.
+inline float barFillHeight(float height, float fraction)
+{
+    if (!std::isfinite(height) || height <= 0.f) return 0.f;
+    if (!std::isfinite(fraction)) return 0.f;
+    if (fraction <= 0.f) return 0.f;
+    if (fraction >= 1.f) return height;
+    return height * fraction;
+}
+
+// Health bar color by fraction: green above 60%, yellow above 30%, red below.
+inline void healthBarColor(float fraction, int& r, int& g, int& b)
+{
+    if (!std::isfinite(fraction)) fraction = 0.f;
+    if (fraction > 0.6f) { r = 90; g = 220; b = 120; return; }
+    if (fraction > 0.3f) { r = 255; g = 200; b = 70; return; }
+    r = 245; g = 90; b = 90;
+}
+
+// Number of vertical bars drawn left of the box: health, shield, overshield.
+inline int vitalsBarCount(bool health, bool shield, bool overshield)
+{
+    return (health ? 1 : 0) + (shield ? 1 : 0) + (overshield ? 1 : 0);
+}
+
+// Radar trail dot alpha, oldest (20) to newest (90).
+inline int radarTrailAlpha(int index, int size)
+{
+    if (size <= 1) return 90;
+    if (index < 0) index = 0;
+    if (index > size - 1) index = size - 1;
+    return 20 + (70 * index) / (size - 1);
+}
+
+// Radar range bounds shared by the slider, load clamp and zoom hotkey.
+inline constexpr float kRadarRangeMin = 20.f;
+inline constexpr float kRadarRangeMax = 800.f;
+
 } // namespace nf

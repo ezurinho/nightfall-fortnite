@@ -100,6 +100,13 @@ inline bool hudLineFits(size_t chars, float pxPerChar, float availPx)
     return static_cast<float>(chars) * pxPerChar <= availPx;
 }
 
+// 1.71: top offset for the auto-save "saved" pill. The FPS sparkline sits at
+// the top-right (10..42 px), so the pill drops below it when the graph is on.
+inline float savedPillTop(bool fpsGraph, bool narrow)
+{
+    return (fpsGraph && !narrow) ? 48.f : 10.f;
+}
+
 // 1.51: low-FPS HUD warning. Empty until the overlay has run under minFps for
 // at least holdMs in a row; then "low fps <n>  (<s>s)" with the held time.
 // lowSinceMs == 0 means the frame rate is not low. Pure so the timing is tested.

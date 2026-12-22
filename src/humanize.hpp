@@ -5,6 +5,7 @@
 
 #include <cmath>
 #include <cstdint>
+#include <vector>
 
 namespace nf {
 
@@ -221,6 +222,58 @@ inline unsigned soundVolumeLevel(int percent)
     if (p < 0) p = 0;
     if (p > 100) p = 100;
     return static_cast<unsigned>(p) * 0xFFFFu / 100u;
+}
+
+// 1.71: short 16-bit mono PCM WAV beep in memory. The amplitude follows the
+// volume percent (0 = silent). Pure so tests can check the header, sample
+// count and amplitude without playing audio.
+inline std::vector<uint8_t> buildBeepWav(int freqHz = 880, int durationMs = 40,
+    int volumePercent = 70, int sampleRate = 44100)
+{
+    if (freqHz < 200) freqHz = 200;
+    if (freqHz > 4000) freqHz = 4000;
+    if (durationMs < 10) durationMs = 10;
+    if (durationMs > 500) durationMs = 500;
+    if (sampleRate < 8000) sampleRate = 8000;
+    if (sampleRate > 48000) sampleRate = 48000;
+    const int samples = sampleRate * durationMs / 1000;
+    const double amp = (static_cast<double>(soundVolumeLevel(volumePercent)) / 65535.0) * 0.6 * 32767.0;
+    const uint32_t dataBytes = static_cast<uint32_t>(samples) * 2u;
+    std::vector<uint8_t> out;
+    out.reserve(44u + dataBytes);
+    const auto u32 = [&out](uint32_t v) {
+        out.push_back(static_cast<uint8_t>(v & 0xFFu));
+        out.push_back(static_cast<uint8_t>((v >> 8) & 0xFFu));
+        out.push_back(static_cast<uint8_t>((v >> 16) & 0xFFu));
+        out.push_back(static_cast<uint8_t>((v >> 24) & 0xFFu));
+    };
+    const auto u16 = [&out](uint16_t v) {
+        out.push_back(static_cast<uint8_t>(v & 0xFFu));
+        out.push_back(static_cast<uint8_t>((v >> 8) & 0xFFu));
+    };
+    const auto tag = [&out](const char* t) {
+        for (int i = 0; i < 4; ++i) out.push_back(static_cast<uint8_t>(t[i]));
+    };
+    tag("RIFF"); u32(36u + dataBytes); tag("WAVE");
+    tag("fmt "); u32(16u); u16(1u); u16(1u); u32(static_cast<uint32_t>(sampleRate));
+    u32(static_cast<uint32_t>(sampleRate) * 2u); u16(2u); u16(16u);
+    tag("data"); u32(dataBytes);
+    const double twoPi = 6.283185307179586;
+    const int fade = sampleRate / 500; // 2 ms fade in/out
+    for (int i = 0; i < samples; ++i) {
+        const double t = static_cast<double>(i) / static_cast<double>(sampleRate);
+        double env = 1.0;
+        if (fade > 0) {
+            if (i < fade) env = static_cast<double>(i) / fade;
+            else if (i >= samples - fade) env = static_cast<double>(samples - 1 - i) / fade;
+        }
+        const double s = std::sin(twoPi * freqHz * t) * amp * env;
+        int v = static_cast<int>(s);
+        if (v > 32767) v = 32767;
+        if (v < -32768) v = -32768;
+        u16(static_cast<uint16_t>(static_cast<int16_t>(v)));
+    }
+    return out;
 }
 
 // baseMs <= 0 -> 0. Otherwise uniform in [base*0.65, base*1.35], rounded, min 0.
