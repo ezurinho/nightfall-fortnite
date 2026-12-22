@@ -1,5 +1,23 @@
 # nightfall changelog
 
+## 1.69 - radar compass, north-up mode, loot filters and hidden player tint
+
+- Radar: fixed the blip rotation. Blips and the off-screen FOV arrows now match
+  the camera: forward is up and right is right. Before, the map was turned 90
+  degrees and mirrored against the ESP.
+- Radar compass ring: N / E / S / W labels and 45-degree ticks around the map.
+  N is world +X. The ring turns with the camera; toggle it on the Radar page.
+- Radar north-up mode: keep the map fixed north-up. The player arrow and the
+  view cone turn with the camera yaw and the compass stays still.
+- Loot ESP filters: minimum rarity (All to Mythic), loot distance (20-500 m)
+  and a distance label toggle. Loot now uses its own range instead of the
+  player max distance.
+- Dim hidden players: players the visibility check marks as hidden (not
+  rendered recently) draw at 45% alpha. The locked target stays at full alpha.
+  Toggle on the Visuals page.
+- New settings save, load, clamp and travel in profiles and undo/redo.
+- Version 1.69 everywhere; 5677 checks, renders regenerated.
+
 ## 1.68 - auto-update: signed checksums, digest, fallback and auto-install
 
 - The app updates itself now. It checks GitHub at launch and every 10 minutes,
