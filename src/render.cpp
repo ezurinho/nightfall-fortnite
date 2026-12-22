@@ -356,6 +356,9 @@ void drawHudStripImpl(const State& state)
     // 1.56: how long this overlay has been up, named after the first minute.
     static const ULONGLONG sStripStartMs = GetTickCount64();
     text += nf::hudUptimeText(static_cast<unsigned long long>(GetTickCount64() - sStripStartMs));
+    // 1.65: session peak hits/min, named after two minutes of play.
+    text += nf::hudPeakHitsText(static_cast<unsigned long long>(GetTickCount64() - sStripStartMs),
+                                gHitHits.load());
     // 1.57: local time closes the strip - the one watermark every player reads.
     {
         SYSTEMTIME local{};

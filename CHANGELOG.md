@@ -1,5 +1,13 @@
 # nightfall changelog
 
+## 1.65 — session peak hits/min in the HUD strip
+
+- The stats strip gains ` | peak N`: hits per minute over the whole
+  session, named after two minutes of play and at least one hit
+  (`hudPeakHitsText` pure, tested). No new setting — it is a stat, not a
+  preference.
+- Version 1.65 everywhere; 5163 checks (5 new rows), renders regenerated.
+
 ## 1.64 — profile quick slots
 
 - Three one-click save/load slots in the profile card (`Save S1..S3` /
