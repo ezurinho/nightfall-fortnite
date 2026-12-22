@@ -5,7 +5,7 @@ Read-only external overlay for **Fortnite** (Unreal Engine 5,
 rights, follows a public pointer chain, and draws in its own layered window.
 No DLL injection, no hooks, no writes to the game process.
 
-[![Download nightfall.exe](https://img.shields.io/badge/Download-v1.65-2f855a?style=for-the-badge&logo=github)](https://github.com/ezurinho/nightfall-fortnite/releases/latest)
+[![Download nightfall.exe](https://img.shields.io/badge/Download-v1.66-2f855a?style=for-the-badge&logo=github)](https://github.com/ezurinho/nightfall-fortnite/releases/latest)
 
 ## What it does
 
@@ -40,7 +40,7 @@ The release exe is unsigned.
 
 ```bat
 build.bat        :: build nightfall.exe
-tests.bat        :: headless checks (5163 checks, 0 failures at 1.65)
+tests.bat        :: headless checks (5238 checks, 0 failures at 1.66)
 ```
 
 Start Fortnite, get in a match, then run `run.bat` (`--no-console`).
@@ -61,7 +61,7 @@ build\nightfall.exe --verify
 | `--version` | print the version and exit |
 | `--verify` / `--dump` | print the chain, camera and players once |
 | `--preset NAME` | apply `legit`, `legit+`, `semi-rage` or `rage` and exit |
-| `--export-profile FILE` / `--import-profile FILE` | save or load a profile bundle |
+| `--export-profile FILE` / `--import-profile FILE` | save or load a profile bundle (JSON or `NF1:` blob) |
 | `--update-offsets` / `--check-offsets` | merge or check public offsets |
 | `--update-check` / `--update` / `--verify-update` | check, download and SHA-256 verify releases |
 | `--info` | print the live state as JSON |
@@ -87,7 +87,7 @@ docs/                offsets notes, render previews, research notes
 
 ## Tested and not tested
 
-- Tested headless: `tests.bat` prints **5163 checks, 0 failures** at 1.65.
+- Tested headless: `tests.bat` prints **5238 checks, 0 failures** at 1.66.
   The checks cover projection, name decrypt, JSON, offsets loading, humanize
   helpers, HUD/layout helpers, config round-trips, presets and update recovery.
 - Tested against public data: `--update-offsets` was validated against a public

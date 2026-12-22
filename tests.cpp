@@ -490,7 +490,7 @@ static void testOffsetsFeed()
 static void testSelfUpdate()
 {
     using namespace app;
-            CHECK(std::string(versionString()) == "1.65");
+            CHECK(std::string(versionString()) == "1.66");
     // 1.10: Simple / Advanced view defaults to Simple and round-trips through config.
     CHECK(app::gSet.advancedView.load() == false);
     // 1.16: null bullet fallback helper + null_aim_fallback persistence.
@@ -751,7 +751,7 @@ static void testSelfUpdate()
         bool parsed = true;
         try { profile = nlohmann::json::parse(profileText); } catch (...) { parsed = false; }
         CHECK(parsed);
-        CHECK(profile.contains("version") && profile["version"] == "1.65");
+        CHECK(profile.contains("version") && profile["version"] == "1.66");
         CHECK(profile.contains("preset"));
         CHECK(profile.contains("settings") && profile["settings"].is_object());
         CHECK(profile["settings"].contains("aim_fov"));
@@ -1531,13 +1531,160 @@ void testUndoStack()
     CHECK(fresh.undoStates.empty() && fresh.committed == "x");
 }
 
-int main()
+static void testRound12_66()
 {
+    using namespace app;
+    // 1.66: re-attaching closes the previous handle (no leak in the auto loop).
+    {
+        wraith::Process proc;
+        DWORD before = 0, after = 0;
+        CHECK(GetProcessHandleCount(GetCurrentProcess(), &before));
+        for (int i = 0; i < 5; ++i) CHECK(proc.attachPid(GetCurrentProcessId()));
+        CHECK(GetProcessHandleCount(GetCurrentProcess(), &after));
+        CHECK(after <= before + 1); // one live handle, not one per re-attach
+        proc.detach();
+        DWORD closed = 0;
+        CHECK(GetProcessHandleCount(GetCurrentProcess(), &closed));
+        CHECK(closed <= before);
+    }
+    // 1.66: aim velocity tracking falls back to the aimed bone without head data.
+    {
+        const nf::Vec3 head{ 0.0, 0.0, 0.0 };
+        const nf::Vec3 aimed{ 10.0, 20.0, 30.0 };
+        const nf::Vec3 withHead = nf::aimTrackPoint(true, { 1.0, 2.0, 3.0 }, aimed);
+        CHECK(withHead.x == 1.0 && withHead.y == 2.0 && withHead.z == 3.0);
+        const nf::Vec3 noHead = nf::aimTrackPoint(false, head, aimed);
+        CHECK(noHead.x == 10.0 && noHead.y == 20.0 && noHead.z == 30.0);
+    }
+    // 1.66: every preset round-trips through detectPreset, even with fovArrows off.
+    {
+        for (int preset = 0; preset < 4; ++preset) {
+            gSet.fovArrows = false;
+            applyPreset(preset);
+            CHECK(detectPreset() == preset);
+            CHECK(gSet.fovArrows.load() == true);
+        }
+        resetSettingsDefaults();
+    }
+    // 1.66: profile export carries every setting (the 7 keys that were missing).
+    {
+        gSet.textPill = false;
+        gSet.crosshairHideMenu = false;
+        gSet.hitStreak = false;
+        gSet.knockedTintOn = false;
+        gSet.radarThreatOn = false;
+        gSet.snaplineWidth = 4;
+        gSet.hitChainMs = 1500;
+        const std::string bundle = exportProfileJson();
+        const nlohmann::json parsed = nlohmann::json::parse(bundle);
+        CHECK(parsed["settings"].contains("text_pill") && parsed["settings"]["text_pill"] == false);
+        CHECK(parsed["settings"].contains("crosshair_hide_menu") && parsed["settings"]["crosshair_hide_menu"] == false);
+        CHECK(parsed["settings"].contains("hit_streak") && parsed["settings"]["hit_streak"] == false);
+        CHECK(parsed["settings"].contains("knocked_tint") && parsed["settings"]["knocked_tint"] == false);
+        CHECK(parsed["settings"].contains("radar_threat") && parsed["settings"]["radar_threat"] == false);
+        CHECK(parsed["settings"].contains("snapline_width") && parsed["settings"]["snapline_width"] == 4);
+        CHECK(parsed["settings"].contains("hit_chain_ms") && parsed["settings"]["hit_chain_ms"] == 1500);
+        resetSettingsDefaults();
+        std::string error;
+        CHECK(importProfileJsonText(bundle, error));
+        CHECK(gSet.textPill.load() == false);
+        CHECK(gSet.crosshairHideMenu.load() == false);
+        CHECK(gSet.hitStreak.load() == false);
+        CHECK(gSet.knockedTintOn.load() == false);
+        CHECK(gSet.radarThreatOn.load() == false);
+        CHECK(gSet.snaplineWidth.load() == 4);
+        CHECK(gSet.hitChainMs.load() == 1500);
+        resetSettingsDefaults();
+    }
+    // 1.66: importProfileFile accepts JSON and NF1: blobs (the CLI path).
+    {
+        const std::string jsonPath = exeDir() + "nightfall-test-profile-json.tmp";
+        const std::string blobPath = exeDir() + "nightfall-test-profile-blob.tmp";
+        const std::string badPath = exeDir() + "nightfall-test-profile-bad.tmp";
+        const std::string trickyPath = exeDir() + "nightfall-test-profile-tricky.tmp";
+        gSet.fpsCap = 144;
+        const std::string blob = exportProfileBlob();
+        const std::string json = exportProfileJson();
+        { std::ofstream out(jsonPath, std::ios::binary); out << json; }
+        { std::ofstream out(blobPath, std::ios::binary); out << blob; }
+        { std::ofstream out(badPath, std::ios::binary); out << "not a profile"; }
+        { std::ofstream out(trickyPath, std::ios::binary);
+          out << "{\"settings\":{\"name_filter\":\"NF1:abc\",\"fps_cap\":90}}"; }
+        gSet.fpsCap = 60;
+        std::string error;
+        CHECK(importProfileFile(jsonPath, error));
+        CHECK(gSet.fpsCap.load() == 144);
+        gSet.fpsCap = 60;
+        CHECK(importProfileFile(blobPath, error));
+        CHECK(gSet.fpsCap.load() == 144);
+        CHECK(!importProfileFile(badPath, error));
+        CHECK(!error.empty());
+        CHECK(importProfileFile(trickyPath, error));
+        CHECK(gSet.fpsCap.load() == 90);
+        std::remove(jsonPath.c_str());
+        std::remove(blobPath.c_str());
+        std::remove(badPath.c_str());
+        std::remove(trickyPath.c_str());
+        resetSettingsDefaults();
+    }
+    // 1.66: \uXXXX escapes consume exactly 6 chars; a null body is not the next key.
+    {
+        UpdateInfo info;
+        const std::string feed = "{\"tag_name\":\"v9.9\",\"body\":\"A \\u2014 B\",\"assets\":[]}";
+        CHECK(parseLatestRelease(feed, info));
+        CHECK(info.notes == "A ? B");
+        UpdateInfo nullBody;
+        CHECK(parseLatestRelease("{\"tag_name\":\"v1.5\",\"body\":null,\"assets\":[]}", nullBody));
+        CHECK(nullBody.notes.empty());
+    }
+    // 1.66: hand-edited config values clamp on load.
+    {
+        const nlohmann::json raw = nlohmann::json::parse(
+            R"({"settings":{"aim_fov":9999,"aim_smooth":0,"max_distance":-5,"trigger_radius":999,"trigger_delay_ms":99999,"radar_size":5,"radar_range":9999,"theme_id":99,"menu_scale":999}})");
+        loadSettings(raw);
+        CHECK(gSet.aimFov.load() == 600.f);
+        CHECK(gSet.aimSmooth.load() == 1.f);
+        CHECK(gSet.maxDistance.load() == 0.f);
+        CHECK(gSet.triggerRadius.load() == 40.f);
+        CHECK(gSet.triggerDelay.load() == 1000);
+        CHECK(gSet.radarSize.load() == 80.f);
+        CHECK(gSet.radarRange.load() == 400.f);
+        CHECK(gSet.themeId.load() == 3);
+        CHECK(gMenuScale.load() == 140);
+        resetSettingsDefaults();
+    }
+    // 1.66: offsets.json with a null meta object loads with defaults instead of throwing.
+    {
+        const std::string path = exeDir() + "nightfall-test-offsets-meta.tmp";
+        std::ifstream in("offsets.json");
+        if (!in) in.open(exeDir() + "offsets.json");
+        nlohmann::json doc;
+        in >> doc;
+        doc["meta"] = nullptr;
+        { std::ofstream out(path); out << doc.dump(); }
+        nf::Offsets off;
+        std::string error;
+        CHECK(off.load(path, error));
+        CHECK(off.module == "FortniteClient-Win64-Shipping.exe");
+        CHECK(off.build.empty());
+        std::remove(path.c_str());
+    }
+}
+
+int main(int argc, char** argv)
+{
+    // 1.66: resolve offsets.json next to the exe when the cwd has none, so the
+    // suite does not depend on being launched from the repo root.
+    std::string offsetsPath = argc > 1 ? argv[1] : "offsets.json";
+    if (argc <= 1) {
+        std::ifstream probe(offsetsPath);
+        if (!probe) offsetsPath = app::exeDir() + "offsets.json";
+    }
     testRotation();
     testProjection();
     testNameDecrypt();
     testJsonHex();
-    testOffsets("offsets.json");
+    testOffsets(offsetsPath);
     testOffsetsFeed();
     testHumanize();
     testPresets();
@@ -1549,6 +1696,7 @@ int main()
     testMenuUxPolish20();
     testRound10_24();
     testRound11_25();
+    testRound12_66();
     // 1.26: distance fade + crosshair style cycle.
     {
         using namespace nf;
@@ -1965,7 +2113,7 @@ int main()
         CHECK(nf::hudLineFits(nf::hudNarrowText(true, 3, -1.0, true, 60.f, 144.f).size(), 8.5f, 370.f));
     }
 
-    std::printf("\n%d checks, %d failures\n", gChecks, gFailures);
     testUndoStack();
+    std::printf("\n%d checks, %d failures\n", gChecks, gFailures);
     return gFailures == 0 ? 0 : 1;
 }
