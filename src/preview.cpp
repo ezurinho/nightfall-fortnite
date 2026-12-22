@@ -54,7 +54,7 @@ int main(int argc, char** argv)
 {
     SetProcessDPIAware();
     const std::string prefix = argc > 1 ? argv[1] : "menu";
-    const int canvasW = 1080, canvasH = 760;
+    const int canvasW = 1080, canvasH = 800;
 
     wraith::Process process;
     nf::Offsets offsets;
@@ -69,6 +69,7 @@ int main(int argc, char** argv)
         try { in >> cfg; } catch (const std::exception&) {}
     }
     app::loadSettings(cfg);
+    app::gSet.rgbAccent = false; // 1.67: keep the theme accent steady in screenshots
     app::gSet.onboardingDone = true; // 1.20: wizard is opt-in for previews (NF_PREVIEW_WIZARD)
     app::setOffsetsStatus("offsets up to date (" + offsets.build + ")");
     app::gMenuPageOverride = -1;
@@ -143,8 +144,8 @@ int main(int argc, char** argv)
             io.MousePos = ImVec2(-FLT_MAX, -FLT_MAX);
             ImGui::NewFrame();
             // Place the window inside the canvas.
-            ImGui::SetNextWindowPos(ImVec2(150.f, 40.f), ImGuiCond_Always);
-            ImGui::SetNextWindowSize(ImVec2(780.f, 680.f), ImGuiCond_Always);
+            ImGui::SetNextWindowPos(ImVec2(130.f, 50.f), ImGuiCond_Always);
+            ImGui::SetNextWindowSize(ImVec2(820.f, 700.f), ImGuiCond_Always);
             bool quit = false;
             app::drawMenu(game, "offsets.json", true, quit);
             ImGui::Render();
@@ -185,8 +186,8 @@ int main(int argc, char** argv)
             io.DeltaTime = 1.f / 60.f;
             io.MousePos = ImVec2(-FLT_MAX, -FLT_MAX);
             ImGui::NewFrame();
-            ImGui::SetNextWindowPos(ImVec2(150.f, 40.f), ImGuiCond_Always);
-            ImGui::SetNextWindowSize(ImVec2(780.f, 680.f), ImGuiCond_Always);
+            ImGui::SetNextWindowPos(ImVec2(130.f, 50.f), ImGuiCond_Always);
+            ImGui::SetNextWindowSize(ImVec2(820.f, 700.f), ImGuiCond_Always);
             bool quit = false;
             app::drawMenu(game, "offsets.json", true, quit);
             ImGui::Render();
@@ -230,8 +231,8 @@ int main(int argc, char** argv)
                 io.DeltaTime = 1.f / 60.f;
                 io.MousePos = ImVec2(-FLT_MAX, -FLT_MAX);
                 ImGui::NewFrame();
-                ImGui::SetNextWindowPos(ImVec2(150.f, 40.f), ImGuiCond_Always);
-                ImGui::SetNextWindowSize(ImVec2(780.f, 680.f), ImGuiCond_Always);
+                ImGui::SetNextWindowPos(ImVec2(130.f, 50.f), ImGuiCond_Always);
+                ImGui::SetNextWindowSize(ImVec2(820.f, 700.f), ImGuiCond_Always);
                 bool quit = false;
                 app::drawMenu(game, "offsets.json", true, quit);
                 ImGui::Render();
@@ -307,6 +308,9 @@ int main(int argc, char** argv)
         }
         const std::string path = prefix + "-hud.bmp";
         std::printf("[preview] %s %s\n", path.c_str(), writeBmp(path, pixels, canvasW, canvasH) ? "ok" : "failed");
+        // 1.67: clear the fake spectator count so the menu shots stay clean.
+        std::lock_guard<std::mutex> lock(app::gSnapshot.mtx);
+        for (auto& p : app::gSnapshot.state.players) p.spectators = -1;
     }
 
     // 1.18: optional theme preview (NF_PREVIEW_THEME=1): Config page in each theme.
@@ -314,7 +318,7 @@ int main(int argc, char** argv)
         app::gSet.advancedView = false;
         app::gMenuPageOverride = 3;
         const int savedTheme = app::gSet.themeId.load();
-        for (int themeId = 0; themeId < 4; ++themeId) {
+        for (int themeId = 0; themeId < 5; ++themeId) {
             app::gSet.themeId = themeId;
             for (int frame = 0; frame < 3; ++frame) {
                 ImGui_ImplDX11_NewFrame();
@@ -323,8 +327,8 @@ int main(int argc, char** argv)
                 io.DeltaTime = 1.f / 60.f;
                 io.MousePos = ImVec2(-FLT_MAX, -FLT_MAX);
                 ImGui::NewFrame();
-                ImGui::SetNextWindowPos(ImVec2(150.f, 40.f), ImGuiCond_Always);
-                ImGui::SetNextWindowSize(ImVec2(780.f, 680.f), ImGuiCond_Always);
+                ImGui::SetNextWindowPos(ImVec2(130.f, 50.f), ImGuiCond_Always);
+                ImGui::SetNextWindowSize(ImVec2(820.f, 700.f), ImGuiCond_Always);
                 bool quit = false;
                 app::drawMenu(game, "offsets.json", true, quit);
                 ImGui::Render();
@@ -367,8 +371,8 @@ int main(int argc, char** argv)
             io.DeltaTime = 1.f / 60.f;
             io.MousePos = ImVec2(-FLT_MAX, -FLT_MAX);
             ImGui::NewFrame();
-            ImGui::SetNextWindowPos(ImVec2(150.f, 40.f), ImGuiCond_Always);
-            ImGui::SetNextWindowSize(ImVec2(780.f, 680.f), ImGuiCond_Always);
+            ImGui::SetNextWindowPos(ImVec2(130.f, 50.f), ImGuiCond_Always);
+            ImGui::SetNextWindowSize(ImVec2(820.f, 700.f), ImGuiCond_Always);
             bool quit = false;
             app::drawMenu(game, "offsets.json", true, quit);
             ImGui::Render();
@@ -445,8 +449,9 @@ int main(int argc, char** argv)
                 io.DeltaTime = 1.f / 60.f;
                 io.MousePos = ImVec2(-FLT_MAX, -FLT_MAX);
                 ImGui::NewFrame();
+                ImGui::SetWindowPos("##nightfall", ImVec2(wx, wy), ImGuiCond_Always);
                 ImGui::SetNextWindowPos(ImVec2(wx, wy), ImGuiCond_Always);
-                ImGui::SetNextWindowSize(ImVec2(780.f, 680.f), ImGuiCond_Always);
+                ImGui::SetNextWindowSize(ImVec2(820.f, 700.f), ImGuiCond_Always);
                 bool quit = false;
                 app::drawMenu(game, "offsets.json", true, quit);
                 ImGui::Render();
@@ -476,9 +481,9 @@ int main(int argc, char** argv)
             s2->Release(); r2->Release(); t2->Release();
             app::gMenuPageOverride = -1;
         };
-        renderMenu("1920x1080", 1920, 1080, 3, 570.f, 180.f);
-        renderMenu("1440x900", 1440, 900, 3, 330.f, 100.f);
-        renderMenu("visuals-1920x1080", 1920, 1080, 0, 570.f, 180.f);
+        renderMenu("1920x1080", 1920, 1080, 3, 550.f, 190.f);
+        renderMenu("1440x900", 1440, 900, 3, 310.f, 100.f);
+        renderMenu("visuals-1920x1080", 1920, 1080, 0, 550.f, 190.f);
 
         // 390x844 portrait: the HUD overlay (menu is desktop-sized).
         {
@@ -526,6 +531,132 @@ int main(int argc, char** argv)
                 if (r2) r2->Release();
                 if (t2) t2->Release();
             }
+        }
+    }
+
+
+    // 1.67: optional ESP scene (NF_PREVIEW_ESP=1): a 1920x1080 fake match
+    // frame with the overlay (HUD, ESP, loot, radar, crosshair, strip) on top.
+    if (std::getenv("NF_PREVIEW_ESP")) {
+        app::gSet.esp = true; app::gSet.box = true; app::gSet.names = true; app::gSet.distance = true;
+        app::gSet.skeleton = true; app::gSet.headDot = true; app::gSet.snaplines = true;
+        app::gSet.radar = true; app::gSet.radarCone = true; app::gSet.radarTrails = true;
+        app::gSet.radarThreatOn = true; app::gSet.lootEsp = true; app::gSet.hud = true;
+        app::gSet.hudStrip = true; app::gSet.fpsGraph = true; app::gSet.crosshairOn = true;
+        app::gSet.aimbot = true; app::gSet.fovCircle = true; app::gSet.fovArrows = true;
+        app::gSet.teamCheck = true; app::gSet.showBots = true; app::gSet.showDbno = true;
+        app::gSet.advancedView = false; app::gSet.onboardingDone = true;
+        app::gSet.zenHud = false;
+        {
+            std::lock_guard<std::mutex> lock(app::gSnapshot.mtx);
+            auto& st = app::gSnapshot.state;
+            st.camera.valid = true;
+            st.camera.location = { 0.0, 0.0, 0.0 };
+            st.camera.angles = { 0.0, 0.0, 0.0 };
+            st.camera.fov = 90.f;
+            st.players.clear();
+            nf::Player self;
+            self.self = true; self.pawn = 1; self.team = 0; self.hasRoot = true; self.hasHead = true;
+            self.root = { 0.0, 0.0, -90.0 }; self.head = { 0.0, 0.0, 80.0 };
+            self.name = "you"; self.spectators = 1;
+            st.players.push_back(self);
+            struct Fake { double depth, lateral; const char* name; int team; double dist; bool locked; };
+            const Fake fakes[] = {
+                { 620.0, -130.0, "Ttv_SweatyBuilder", 1, 6.4, true },
+                { 980.0, 210.0, "xX_Sniper_Xx", 1, 10.2, false },
+                { 1500.0, -520.0, "Bot_42", 1, 15.6, false },
+                { 760.0, 60.0, "RampKing99", 1, 7.8, false },
+            };
+            uintptr_t pawnId = 0x1000;
+            for (const auto& f : fakes) {
+                nf::Player p;
+                p.pawn = pawnId; p.team = f.team; p.name = f.name; p.distance = f.dist;
+                p.hasHead = true; p.hasRoot = true;
+                p.root = { f.depth, f.lateral, -90.0 };
+                p.head = { f.depth, f.lateral, 80.0 };
+                auto bone = [&](int slot, double dz, double dl) {
+                    p.bones[slot] = { f.depth, f.lateral + dl, dz };
+                    p.hasBone[slot] = true;
+                };
+                bone(nf::kBoneHead, 80.0, 0.0);
+                bone(nf::kBoneNeck, 62.0, 0.0);
+                bone(nf::kBoneSpine, 30.0, 0.0);
+                bone(nf::kBonePelvis, 0.0, 0.0);
+                bone(nf::kBoneUpperArmL, 58.0, -22.0);
+                bone(nf::kBoneLowerArmL, 34.0, -30.0);
+                bone(nf::kBoneHandL, 12.0, -32.0);
+                bone(nf::kBoneUpperArmR, 58.0, 22.0);
+                bone(nf::kBoneLowerArmR, 34.0, 30.0);
+                bone(nf::kBoneHandR, 12.0, 32.0);
+                bone(nf::kBoneThighL, -4.0, -12.0);
+                bone(nf::kBoneCalfL, -48.0, -14.0);
+                bone(nf::kBoneFootL, -90.0, -14.0);
+                bone(nf::kBoneThighR, -4.0, 12.0);
+                bone(nf::kBoneCalfR, -48.0, 14.0);
+                bone(nf::kBoneFootR, -90.0, 14.0);
+                if (f.locked) app::gAimTarget = p.pawn;
+                st.players.push_back(p);
+                pawnId += 0x100;
+            }
+            st.loot.clear();
+            const nf::LootItem items[] = {
+                { 0x2001, "Assault Rifle", { 520.0, 140.0, -80.0 }, 5.4, 3 },
+                { 0x2002, "Shield Potion", { 700.0, -220.0, -80.0 }, 7.4, 2 },
+                { 0x2003, "Gold Scar", { 1150.0, 60.0, -80.0 }, 11.5, 4 },
+            };
+            for (const auto& it : items) st.loot.push_back(it);
+        }
+        const int cw = 1920, ch = 1080;
+        D3D11_TEXTURE2D_DESC d = desc;
+        d.Width = cw; d.Height = ch; d.Usage = D3D11_USAGE_DEFAULT; d.BindFlags = D3D11_BIND_RENDER_TARGET; d.CPUAccessFlags = 0;
+        ID3D11Texture2D* t2 = nullptr; ID3D11RenderTargetView* r2 = nullptr;
+        if (SUCCEEDED(device->CreateTexture2D(&d, nullptr, &t2)) && SUCCEEDED(device->CreateRenderTargetView(t2, nullptr, &r2))) {
+            d.Usage = D3D11_USAGE_STAGING; d.BindFlags = 0; d.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+            ID3D11Texture2D* s2 = nullptr;
+            if (SUCCEEDED(device->CreateTexture2D(&d, nullptr, &s2))) {
+                for (int frame = 0; frame < 4; ++frame) {
+                    ImGui_ImplDX11_NewFrame();
+                    ImGuiIO& io = ImGui::GetIO();
+                    io.DisplaySize = ImVec2(static_cast<float>(cw), static_cast<float>(ch));
+                    io.DeltaTime = 1.f / 60.f;
+                    io.MousePos = ImVec2(-FLT_MAX, -FLT_MAX);
+                    ImGui::NewFrame();
+                    ImDrawList* bg = ImGui::GetBackgroundDrawList();
+                    bg->AddRectFilledMultiColor(ImVec2(0, 0), ImVec2(cw, ch * 0.55f),
+                        IM_COL32(38, 58, 92, 255), IM_COL32(52, 78, 118, 255), IM_COL32(24, 34, 52, 255), IM_COL32(20, 28, 44, 255));
+                    bg->AddRectFilledMultiColor(ImVec2(0, ch * 0.55f), ImVec2(cw, ch),
+                        IM_COL32(28, 40, 34, 255), IM_COL32(24, 34, 30, 255), IM_COL32(12, 16, 16, 255), IM_COL32(10, 14, 14, 255));
+                    bg->AddLine(ImVec2(0, ch * 0.55f), ImVec2(cw, ch * 0.55f), IM_COL32(120, 150, 170, 60), 2.f);
+                    app::drawHud(app::gSnapshot.state);
+                    app::drawEsp();
+                    app::drawLoot();
+                    app::drawRadar();
+                    app::drawCrosshairOverlay();
+                    app::drawHudStrip(app::gSnapshot.state);
+                    ImGui::Render();
+                    context->OMSetRenderTargets(1, &r2, nullptr);
+                    const float clear[4] = { 0.062f, 0.068f, 0.078f, 1.f };
+                    context->ClearRenderTargetView(r2, clear);
+                    D3D11_VIEWPORT vp{}; vp.Width = static_cast<float>(cw); vp.Height = static_cast<float>(ch); vp.MaxDepth = 1.f;
+                    context->RSSetViewports(1, &vp);
+                    ImGui_ImplDX11_RenderDrawData(ImGui::GetDrawData());
+                }
+                context->CopyResource(s2, t2);
+                D3D11_MAPPED_SUBRESOURCE mapped{};
+                std::vector<uint8_t> px(static_cast<size_t>(cw) * ch * 4u);
+                if (SUCCEEDED(context->Map(s2, 0, D3D11_MAP_READ, 0, &mapped))) {
+                    const size_t rowBytes = static_cast<size_t>(cw) * 4u;
+                    for (int y = 0; y < ch; ++y)
+                        std::memcpy(px.data() + static_cast<size_t>(y) * rowBytes,
+                            static_cast<const uint8_t*>(mapped.pData) + static_cast<size_t>(y) * mapped.RowPitch, rowBytes);
+                    context->Unmap(s2, 0);
+                }
+                const std::string path = prefix + "-esp.bmp";
+                std::printf("[preview] %s %s\n", path.c_str(), writeBmp(path, px, cw, ch) ? "ok" : "failed");
+                s2->Release();
+            }
+            if (r2) r2->Release();
+            if (t2) t2->Release();
         }
     }
 

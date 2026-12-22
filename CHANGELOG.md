@@ -1,5 +1,30 @@
 # nightfall changelog
 
+## 1.67 — UI/UX pass: themes, previews, HUD, ESP and radar
+
+- New Ember theme (warm amber) next to Aurora, Midnight, Neon and Glass. The
+  Config page shows five clickable theme swatches with color dots.
+- New Reduce motion setting: animations snap, the menu blobs stop, the radar
+  sweep sits still and the FOV pulse stops. Saved in offsets.json and in
+  profiles.
+- Fixed team colors: the local team was never cached, so every player drew in
+  the neutral color. Team colors now work in the overlay, radar and preview.
+- ESP: dark underlay behind boxes, skeletons and text so they read on bright
+  sky. Locked target gets gold corner brackets and a pulse. Names 14 px,
+  distance 12 px with a pill, head dot and snapline underlay.
+- Radar: rings, ticks, sweep wedge, range label, blip outlines, gold diamond
+  for the locked target, threat ring and fading trails. New Radar page preview
+  card. Threat ring and trails toggles moved to the Radar page.
+- HUD: top-left status card with a status dot, brand and label/value pairs;
+  top-centre strip with a status dot; hint pill; keycap hotkey strip moved
+  clear of the radar; panic banner; saved pill; low-fps pill.
+- Menu: 820x700 window, open fade, page header with icon tile and divider,
+  card icons, scroll chevron, footer with accent dot and status dot, live ESP
+  preview on the Visuals page, restyled crosshair preview, keybind conflict
+  dot, Info page status chips and a Check for updates button.
+- Key labels: unbound keys read "Unbound" instead of "VK 0x00".
+- Version 1.67 everywhere; 5355 checks, renders regenerated.
+
 ## 1.66 — audit fixes: handle leak, UTF-8 offsets refresh, aim lead, profile/undo gaps
 
 - Re-attaching closes the previous process handle (`memory.hpp open()`), so the
