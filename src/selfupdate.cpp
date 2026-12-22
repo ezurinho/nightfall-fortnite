@@ -10,6 +10,8 @@
 #include <bcrypt.h>
 
 #include <cstdio>
+#include <fstream>
+#include <iterator>
 #include <cstring>
 #include <mutex>
 #include <thread>
@@ -19,7 +21,7 @@ namespace app {
 
 const char* versionString()
 {
-    return "1.62";
+    return "1.63";
 }
 
 namespace {
@@ -586,6 +588,26 @@ bool applyUpdate(const UpdateInfo& info, std::string& message)
         message = error;
         return false;
     }
+    // 1.63: re-hash the staged file from disk right before the swap; the
+    // bytes in memory were verified, but a bad write already proved it can
+    // lie (written == size is not corruption-free).
+    std::string staged;
+    {
+        std::ifstream in(newPath, std::ios::binary);
+        staged.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+    }
+    if (staged.size() < 2 || staged[0] != 'M' || staged[1] != 'Z') {
+        DeleteFileW(newPath.c_str());
+        message = "the staged update is not a Windows executable (MZ header missing)";
+        return false;
+    }
+    const std::string stagedDigest = sha256Hex(staged);
+    if (stagedDigest.empty() || lower(stagedDigest) != lower(expected)) {
+        DeleteFileW(newPath.c_str());
+        message = "the staged update no longer matches its checksum; re-run the update";
+        return false;
+    }
+
     DeleteFileW(oldPath.c_str());
     if (!MoveFileExW(exePath.c_str(), oldPath.c_str(), MOVEFILE_REPLACE_EXISTING)) {
         DeleteFileW(newPath.c_str());
@@ -742,6 +764,31 @@ std::string applyAvailableUpdate()
     if (relaunchSelf(error)) message += " - restarted nightfall " + info.latest;
     else message += " - restart nightfall (" + error + ")";
     return message;
+}
+
+// 1.63: interrupted-swap recovery, called once at startup.
+void recoverInterruptedUpdate() {
+    wchar_t module[MAX_PATH]{};
+    if (!GetModuleFileNameW(nullptr, module, MAX_PATH)) return;
+    const std::wstring exePath(module);
+    const std::wstring newPath = exePath + L".new";
+    const std::wstring oldPath = exePath + L".old";
+    const auto exists = [](const std::wstring& path) {
+        DWORD attrs = GetFileAttributesW(path.c_str());
+        return attrs != INVALID_FILE_ATTRIBUTES;
+    };
+    switch (recoveryPlan(exists(exePath), exists(newPath), exists(oldPath))) {
+        case RecoveryPlan::RestoreNew:
+            MoveFileExW(newPath.c_str(), exePath.c_str(), MOVEFILE_REPLACE_EXISTING);
+            DeleteFileW(oldPath.c_str());
+            break;
+        case RecoveryPlan::RestoreOld:
+            MoveFileExW(oldPath.c_str(), exePath.c_str(), MOVEFILE_REPLACE_EXISTING);
+            DeleteFileW(newPath.c_str());
+            break;
+        case RecoveryPlan::Nothing:
+            break;
+    }
 }
 
 } // namespace app

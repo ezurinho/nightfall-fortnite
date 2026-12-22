@@ -490,7 +490,7 @@ static void testOffsetsFeed()
 static void testSelfUpdate()
 {
     using namespace app;
-            CHECK(std::string(versionString()) == "1.62");
+            CHECK(std::string(versionString()) == "1.63");
     // 1.10: Simple / Advanced view defaults to Simple and round-trips through config.
     CHECK(app::gSet.advancedView.load() == false);
     // 1.16: null bullet fallback helper + null_aim_fallback persistence.
@@ -751,7 +751,7 @@ static void testSelfUpdate()
         bool parsed = true;
         try { profile = nlohmann::json::parse(profileText); } catch (...) { parsed = false; }
         CHECK(parsed);
-        CHECK(profile.contains("version") && profile["version"] == "1.62");
+        CHECK(profile.contains("version") && profile["version"] == "1.63");
         CHECK(profile.contains("preset"));
         CHECK(profile.contains("settings") && profile["settings"].is_object());
         CHECK(profile["settings"].contains("aim_fov"));
@@ -1463,6 +1463,10 @@ static void testRound11_25()
         CHECK(hudLowFpsText(120, 60.f).empty()); // healthy
         CHECK(hudLowFpsText(120, 20.f) == " | LOW");
         CHECK(hudLowFpsText(120, 0.5f).empty()); // slideshow stays unnamed
+        CHECK(app::recoveryPlan(true, true, true) == app::RecoveryPlan::Nothing);
+        CHECK(app::recoveryPlan(false, true, true) == app::RecoveryPlan::RestoreNew);
+        CHECK(app::recoveryPlan(false, false, true) == app::RecoveryPlan::RestoreOld);
+        CHECK(app::recoveryPlan(false, false, false) == app::RecoveryPlan::Nothing);
         CHECK(frameMsText(0.f).empty());                                // no average yet
         CHECK(frameMsText(-5.f).empty());                               // nonsense average
         CHECK(frameMsText(200.f) == " | 5.0ms");                        // exactly 5.0 rounds to one decimal

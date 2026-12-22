@@ -263,6 +263,7 @@ int runOverlay(wraith::Process& process, nf::Game& game, const std::string& conf
 
 int main(int argc, char** argv)
 {
+    app::recoverInterruptedUpdate(); // 1.63: heal an interrupted update swap
     SetProcessDPIAware();
     std::setvbuf(stdout, nullptr, _IONBF, 0);
 
