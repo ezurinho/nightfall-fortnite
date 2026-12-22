@@ -5,7 +5,7 @@ Read-only external overlay for **Fortnite** (Unreal Engine 5,
 rights, follows a public pointer chain, and draws in its own layered window.
 No DLL injection, no hooks, no writes to the game process.
 
-[![Download nightfall.exe](https://img.shields.io/badge/Download-v1.69-2f855a?style=for-the-badge&logo=github)](https://github.com/ezurinho/nightfall-fortnite/releases/latest)
+[![Download nightfall.exe](https://img.shields.io/badge/Download-v1.70-2f855a?style=for-the-badge&logo=github)](https://github.com/ezurinho/nightfall-fortnite/releases/latest)
 
 ## What it does
 
@@ -37,7 +37,10 @@ No DLL injection, no hooks, no writes to the game process.
   Rollback protection keeps the highest verified version. `--update-check`,
   `--update` and the Info page buttons are still there as manual fallback.
 - **Offsets**: `offsets.json` is hot-reloaded; `--update-offsets` merges a public
-  dump and keeps a `.bak`.
+  dump and keeps a `.bak`. With auto-refresh on, the app pulls new offsets when
+  bootstrap fails after a game patch and again when the game relaunches in full
+  auto, so a patch does not need a manual restart. A daily GitHub Action runs
+  `--check-offsets` and fails when the public dump has a newer build.
 
 ## Requirements
 
@@ -48,7 +51,7 @@ The release exe is unsigned.
 
 ```bat
 build.bat        :: build nightfall.exe
-tests.bat        :: headless checks (5677 checks, 0 failures at 1.69)
+tests.bat        :: headless checks (5798 checks, 0 failures at 1.70)
 ```
 
 Start Fortnite, get in a match, then run `run.bat` (`--no-console`).
@@ -95,12 +98,16 @@ docs/                offsets notes, render previews, research notes
 
 ## Tested and not tested
 
-- Tested headless: `tests.bat` prints **5677 checks, 0 failures** at 1.69.
+- Tested headless: `tests.bat` prints **5798 checks, 0 failures** at 1.70.
   The checks cover projection, name decrypt, JSON, offsets loading, humanize
   helpers, radar basis and compass angles, loot filters, hidden tint,
   HUD/layout helpers, config round-trips, presets and the full auto-update path
   with a fake HTTP layer (signature, digest, checksum, API fallback, swap,
   rollback protection and recovery).
+- Tested with a real process fixture: the test starts a child process with a
+  fake UE5 object graph and reads it with the normal reader. It covers attach
+  by module name and pid, the world chain, camera, players, bones, names,
+  visibility, loot, image scan, write path and handle cleanup.
 - Tested against public data: `--update-offsets` was validated against a public
   44.10 offset dump; offsets are documented in `docs/OFFSETS-CURRENT.md`.
 - **Not verified against a live Fortnite client.** The game was not run in this
