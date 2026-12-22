@@ -20,7 +20,7 @@ namespace app {
 
 const char* versionString()
 {
-    return "1.68";
+    return "1.69";
 }
 
 namespace {
@@ -312,7 +312,7 @@ bool winHttpGetImpl(const std::wstring& url, HttpReply& reply, std::string& erro
         if (!allowed) { error = "blocked URL"; return false; }
         std::wstring host, path;
         if (!findFilePath(current, host, path)) { error = "unsupported URL"; return false; }
-        HINTERNET session = WinHttpOpen(L"nightfall-updater/1.68", WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,
+        HINTERNET session = WinHttpOpen(L"nightfall-updater/1.69", WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,
             WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
         if (!session) { error = "WinHttpOpen failed"; return false; }
         WinHttpSetTimeouts(session, 6000, 6000, 6000, 8000);
@@ -397,7 +397,7 @@ bool winHttpDownload(const std::wstring& url, std::string& body, std::string& er
             if (!isAllowedUpdateUrl(current)) { error = "blocked URL"; return false; }
             std::wstring host, path;
             if (!findFilePath(current, host, path)) { error = "unsupported URL"; return false; }
-            HINTERNET session = WinHttpOpen(L"nightfall-updater/1.68", WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,
+            HINTERNET session = WinHttpOpen(L"nightfall-updater/1.69", WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,
                 WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
             if (!session) { error = "WinHttpOpen failed"; return false; }
             WinHttpSetTimeouts(session, 6000, 6000, 6000, 8000);

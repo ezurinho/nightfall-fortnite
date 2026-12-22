@@ -173,6 +173,13 @@ struct Settings {
     // 1.67: reduced motion: snap UI animations, still radar sweep, no drifting
     // background blobs. Persisted as "reduce_motion".
     std::atomic<bool> reduceMotion{ false };
+    // 1.69: radar compass ring, north-up radar, loot filters and hidden tint.
+    std::atomic<bool> radarCompass{ true };
+    std::atomic<bool> radarNorthUp{ false };
+    std::atomic<int> lootMinRarity{ 0 };
+    std::atomic<float> lootMaxDistance{ 250.f };
+    std::atomic<bool> lootDistance{ true };
+    std::atomic<bool> dimHidden{ true };
 };
 
 // 1.7: serializes read-modify-write access to offsets.json between the overlay

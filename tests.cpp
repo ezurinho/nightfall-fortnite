@@ -493,7 +493,7 @@ static void testOffsetsFeed()
 static void testSelfUpdate()
 {
     using namespace app;
-            CHECK(std::string(versionString()) == "1.68");
+            CHECK(std::string(versionString()) == "1.69");
     // 1.10: Simple / Advanced view defaults to Simple and round-trips through config.
     CHECK(app::gSet.advancedView.load() == false);
     // 1.16: null bullet fallback helper + null_aim_fallback persistence.
@@ -759,7 +759,7 @@ static void testSelfUpdate()
         bool parsed = true;
         try { profile = nlohmann::json::parse(profileText); } catch (...) { parsed = false; }
         CHECK(parsed);
-        CHECK(profile.contains("version") && profile["version"] == "1.68");
+        CHECK(profile.contains("version") && profile["version"] == "1.69");
         CHECK(profile.contains("preset"));
         CHECK(profile.contains("settings") && profile["settings"].is_object());
         CHECK(profile["settings"].contains("aim_fov"));
@@ -2432,6 +2432,144 @@ static void testAutoUpdate168()
     std::filesystem::remove_all(dir, ec);
 }
 
+static void testRound14_69()
+{
+    using namespace nf;
+    using namespace app;
+    // 1.69: radar basis matches worldToScreen. Forward is up, right is right.
+    {
+        Camera cam;
+        cam.valid = true;
+        cam.fov = 90.f;
+        cam.location = { 0.0, 0.0, 0.0 };
+        const float yaws[] = { 0.f, 30.f, 90.f, 180.f, -45.f, 360.f };
+        for (float yaw : yaws) {
+            cam.angles = { 0.0, yaw, 0.0 };
+            const float rad = yaw * 3.14159265f / 180.f;
+            const Vec3 ahead{ std::cos(rad) * 1000.0, std::sin(rad) * 1000.0, 0.0 };
+            const Vec3 right{ -std::sin(rad) * 1000.0, std::cos(rad) * 1000.0, 0.0 };
+            float sx = 0.f, sy = 0.f;
+            CHECK(worldToScreen(cam, ahead, 1920, 1080, sx, sy));
+            CHECK_NEAR(sx, 960.f, 0.5f);
+            CHECK_NEAR(sy, 540.f, 0.5f);
+            float lat = 0.f, fwd = 0.f;
+            groundLocal(static_cast<float>(ahead.x), static_cast<float>(ahead.y), yaw, lat, fwd);
+            CHECK_NEAR(lat, 0.f, 0.01f);
+            CHECK_NEAR(fwd, 1000.f, 0.01f);
+            groundLocal(static_cast<float>(right.x), static_cast<float>(right.y), yaw, lat, fwd);
+            CHECK_NEAR(lat, 1000.f, 0.01f);
+            CHECK_NEAR(fwd, 0.f, 0.01f);
+            const RadarBlip bAhead = radarBlipWorld(
+                static_cast<float>(ahead.x), static_cast<float>(ahead.y), yaw, 100.f, false);
+            CHECK_NEAR(bAhead.x, 0.f, 1e-4f);
+            CHECK_NEAR(bAhead.y, 0.1f, 1e-4f);
+            CHECK(!bAhead.onEdge);
+            const RadarBlip bRight = radarBlipWorld(
+                static_cast<float>(right.x), static_cast<float>(right.y), yaw, 100.f, false);
+            CHECK_NEAR(bRight.x, 0.1f, 1e-4f);
+            CHECK_NEAR(bRight.y, 0.f, 1e-4f);
+        }
+        // North-up: +X (north) is up, +Y (east) is right, whatever the yaw.
+        const RadarBlip north = radarBlipWorld(1000.f, 0.f, 123.f, 100.f, true);
+        CHECK_NEAR(north.x, 0.f, 1e-4f);
+        CHECK_NEAR(north.y, 0.1f, 1e-4f);
+        const RadarBlip east = radarBlipWorld(0.f, 1000.f, 123.f, 100.f, true);
+        CHECK_NEAR(east.x, 0.1f, 1e-4f);
+        CHECK_NEAR(east.y, 0.f, 1e-4f);
+        const RadarBlip farBlip = radarBlipWorld(30000.f, 40000.f, 0.f, 100.f, false);
+        CHECK(farBlip.onEdge);
+        CHECK_NEAR(std::sqrt(farBlip.x * farBlip.x + farBlip.y * farBlip.y), 1.f, 1e-4f);
+        const RadarBlip bad = radarBlipWorld(std::nanf(""), 1.f, 0.f, 100.f, false);
+        CHECK(bad.x == 0.f && bad.y == 0.f && !bad.onEdge);
+        CHECK(radarBlipWorld(1.f, 1.f, 0.f, 0.f, false).x == 0.f);
+    }
+    // 1.69: compass ring angles and player arrow.
+    {
+        CHECK_NEAR(radarCompassAngle(0, 0.f, false), 0.f, 1e-5f);
+        CHECK_NEAR(radarCompassAngle(1, 0.f, false), 1.5707963f, 1e-4f);
+        CHECK_NEAR(radarCompassAngle(0, 90.f, false), 4.712389f, 1e-4f);
+        CHECK_NEAR(radarCompassAngle(0, 450.f, false), 4.712389f, 1e-4f);
+        CHECK_NEAR(radarCompassAngle(0, -90.f, false), 1.5707963f, 1e-4f);
+        CHECK_NEAR(radarCompassAngle(0, 90.f, true), 0.f, 1e-5f);
+        CHECK_NEAR(radarCompassAngle(1, 90.f, true), 1.5707963f, 1e-4f);
+        CHECK_NEAR(radarCompassAngle(2, 0.f, true), 3.1415926f, 1e-4f);
+        CHECK_NEAR(radarCompassAngle(3, 0.f, true), 4.712389f, 1e-4f);
+        CHECK_NEAR(radarArrowAngle(45.f, false), 0.f, 1e-6f);
+        CHECK_NEAR(radarArrowAngle(45.f, true), 0.7853982f, 1e-4f);
+        CHECK_NEAR(radarArrowAngle(-90.f, true), 4.712389f, 1e-4f);
+        CHECK_NEAR(radarArrowAngle(std::nanf(""), true), 0.f, 1e-6f);
+    }
+    // 1.69: loot filter and label.
+    {
+        CHECK(lootVisible(0, 10.0, 0, 250.f));
+        CHECK(!lootVisible(0, 10.0, 1, 250.f));
+        CHECK(lootVisible(3, 10.0, 3, 250.f));
+        CHECK(!lootVisible(2, 10.0, 3, 250.f));
+        CHECK(lootVisible(5, 250.0, 5, 250.f));
+        CHECK(!lootVisible(5, 250.1, 5, 250.f));
+        CHECK(lootVisible(5, 999.0, 5, 0.f));
+        CHECK(lootVisible(5, 10.0, -2, 250.f));
+        CHECK(!lootVisible(0, 10.0, 9, 250.f));
+        CHECK(lootLabel("BP_AssaultRifle", 22, 42.4, true) == "AssaultRifle  42 m");
+        CHECK(lootLabel("Shield Potion", 22, 7.4, true) == "Shield Potion  7 m");
+        CHECK(lootLabel("Shield Potion", 22, 7.4, false) == "Shield Potion");
+        CHECK(lootLabel("Shield Potion", 22, -1.0, true) == "Shield Potion");
+        CHECK(lootLabel("Shield Potion", 22, std::nan(""), true) == "Shield Potion");
+    }
+    // 1.69: hidden player tint.
+    {
+        CHECK(visibilityAlpha(true, true) == 1.f);
+        CHECK(visibilityAlpha(false, false) == 1.f);
+        CHECK_NEAR(visibilityAlpha(false, true), 0.45f, 1e-6f);
+        CHECK_NEAR(visibilityAlpha(false, true, 0.6f), 0.6f, 1e-6f);
+        CHECK_NEAR(visibilityAlpha(false, true, 0.01f), 0.15f, 1e-6f);
+        CHECK_NEAR(visibilityAlpha(false, true, 5.f), 1.f, 1e-6f);
+        CHECK_NEAR(visibilityAlpha(false, true, std::nanf("")), 0.45f, 1e-6f);
+    }
+    // 1.69: new settings round-trip through the profile and clamp on load.
+    {
+        resetSettingsDefaults();
+        gSet.radarCompass = false;
+        gSet.radarNorthUp = true;
+        gSet.lootMinRarity = 4;
+        gSet.lootMaxDistance = 180.f;
+        gSet.lootDistance = false;
+        gSet.dimHidden = false;
+        const std::string bundle = exportProfileJson();
+        const nlohmann::json parsed = nlohmann::json::parse(bundle);
+        CHECK(parsed["settings"].contains("radar_compass") && parsed["settings"]["radar_compass"] == false);
+        CHECK(parsed["settings"].contains("radar_north_up") && parsed["settings"]["radar_north_up"] == true);
+        CHECK(parsed["settings"].contains("loot_min_rarity") && parsed["settings"]["loot_min_rarity"] == 4);
+        CHECK(parsed["settings"].contains("loot_max_distance") && parsed["settings"]["loot_max_distance"] == 180.f);
+        CHECK(parsed["settings"].contains("loot_distance") && parsed["settings"]["loot_distance"] == false);
+        CHECK(parsed["settings"].contains("dim_hidden") && parsed["settings"]["dim_hidden"] == false);
+        resetSettingsDefaults();
+        CHECK(gSet.radarCompass.load() == true);
+        CHECK(gSet.radarNorthUp.load() == false);
+        CHECK(gSet.lootMinRarity.load() == 0);
+        CHECK(gSet.lootMaxDistance.load() == 250.f);
+        CHECK(gSet.lootDistance.load() == true);
+        CHECK(gSet.dimHidden.load() == true);
+        std::string error;
+        CHECK(importProfileJsonText(bundle, error));
+        CHECK(gSet.radarCompass.load() == false);
+        CHECK(gSet.radarNorthUp.load() == true);
+        CHECK(gSet.lootMinRarity.load() == 4);
+        CHECK(gSet.lootMaxDistance.load() == 180.f);
+        CHECK(gSet.lootDistance.load() == false);
+        CHECK(gSet.dimHidden.load() == false);
+        loadSettings(nlohmann::json::parse(
+            R"({"settings":{"loot_min_rarity":99,"loot_max_distance":9999,"radar_compass":false,"radar_north_up":true,"dim_hidden":false,"loot_distance":false}})"));
+        CHECK(gSet.lootMinRarity.load() == 5);
+        CHECK(gSet.lootMaxDistance.load() == 500.f);
+        CHECK(gSet.radarCompass.load() == false);
+        CHECK(gSet.radarNorthUp.load() == true);
+        CHECK(gSet.dimHidden.load() == false);
+        CHECK(gSet.lootDistance.load() == false);
+        resetSettingsDefaults();
+    }
+}
+
 int main(int argc, char** argv)
 {
     // 1.66: resolve offsets.json next to the exe when the cwd has none, so the
@@ -2458,6 +2596,7 @@ int main(int argc, char** argv)
     testRound10_24();
     testRound11_25();
     testRound12_66();
+    testRound14_69();
     // 1.26: distance fade + crosshair style cycle.
     {
         using namespace nf;
