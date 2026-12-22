@@ -187,6 +187,19 @@ inline std::string frameMsText(float avgFps)
     return std::string(text);
 }
 
+// 1.65: session peak hits-per-minute for the HUD strip, " | peak 34".
+// Needs 2+ minutes of play (elapsedMs >= 120000) and at least one hit; the
+// peak is the whole-session rate ceiling (hits / elapsed-minutes). Pure.
+inline std::string hudPeakHitsText(unsigned long long elapsedMs, unsigned hits)
+{
+    if (elapsedMs < 120000ULL || hits == 0) return "";
+    const unsigned long long perMin = hits * 60000ULL / elapsedMs;
+    if (perMin == 0) return "";
+    char text[24]{};
+    std::snprintf(text, sizeof(text), " | peak %llu", perMin);
+    return std::string(text);
+}
+
 // 1.62: low-fps flag for the HUD strip, " | LOW" once the rolling window's
 // average drops under the floor. Needs a real window (count >= 60) and a
 // positive average; a slideshow (avg < 1) stays unnamed like in frameMsText.
