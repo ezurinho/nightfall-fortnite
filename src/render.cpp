@@ -412,6 +412,7 @@ std::string snapshotState()
     j["boxStyle"] = gSet.boxStyle.load(); j["humanizeCurve"] = gSet.humanizeCurve.load();
     j["aimReactionMs"] = gSet.aimReactionMs.load(); j["aimHitbox"] = gSet.aimHitbox.load();
     j["triggerHoldMs"] = gSet.triggerHoldMs.load(); j["autoUpdateOffsets"] = gSet.autoUpdateOffsets.load();
+    j["autoUpdate"] = gSet.autoUpdate.load();
     j["spectators"] = gSet.spectators.load(); j["lootEsp"] = gSet.lootEsp.load();
     j["minDistance"] = gSet.minDistance.load(); j["teamColors"] = gSet.teamColors.load();
     j["rgbAccent"] = gSet.rgbAccent.load();
@@ -483,6 +484,7 @@ void applySnapshotState(const std::string& state)
     flag("aimToggle", gSet.aimToggle); flag("triggerRequireAim", gSet.triggerRequireAim);
     flag("triggerHumanize", gSet.triggerHumanize); flag("headDot", gSet.headDot);
     flag("autoUpdateOffsets", gSet.autoUpdateOffsets);
+    flag("autoUpdate", gSet.autoUpdate);
     flag("spectators", gSet.spectators); flag("lootEsp", gSet.lootEsp); flag("teamColors", gSet.teamColors);
     flag("rgbAccent", gSet.rgbAccent);
     flag("targetHud", gSet.targetHud);
@@ -2421,6 +2423,8 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
                 noteLine(app::offsetsStatusText().c_str(), offsetStatusColor());
                 toggle("autoupd", "Auto-update at startup", gSet.autoUpdateOffsets,
                     "Check the public dump once at launch and pull it only when the build changed");
+                toggle("autoupdapp", "Auto-update nightfall", gSet.autoUpdate,
+                    "Check GitHub at launch and every 10 min, download, verify and restart on a new release");
                 if (widgets::actionButton("Update offsets now", false, 190.f, 32.f))
                     setStatus(app::updateOffsets(configPath) ? "offsets updated - restart to apply" : "offset update failed");
             }
@@ -2643,6 +2647,9 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
             const app::UpdateCheckView up = app::updateCheckView();
             if (!up.checked) {
                 noteLine("Checking for updates...");
+            } else if (up.restarting) {
+                noteLine("Update installed, restarting...", theme::accentBright());
+                if (!up.message.empty()) noteLine(up.message.c_str());
             } else if (up.available) {
                 const std::string title = "nightfall " + up.latest + " is available";
                 noteLine(title.c_str(), theme::accentBright());
@@ -2650,10 +2657,12 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
                 if (widgets::actionButton("Update now", true, 150.f, 32.f)) {
                     const std::string msg = app::applyAvailableUpdate();
                     setStatus(msg);
-                    if (msg.find("restarted nightfall") != std::string::npos) app::gStop = true;
+                    if (app::updateRestartRequested()) app::gStop = true;
                 }
             } else if (!up.error.empty()) {
-                noteLine("Update check failed (offline?)");
+                noteLine(("Update check failed: " + up.error).c_str());
+            } else if (!up.message.empty()) {
+                noteLine(up.message.c_str());
             }
         }
         if (page == 4 && advView) {
@@ -2715,6 +2724,9 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
                 widgets::Card updates("updates", "Updates", "GitHub release feed (check at launch, every 10 min and on focus)", 6);
                 if (!up.checked) {
                     infoRow("Status", "checking...");
+                } else if (up.restarting) {
+                    infoRow("Status", "restarting to use " + up.latest);
+                    if (!up.message.empty()) noteLine(up.message.c_str());
                 } else if (up.available) {
                     infoRow("Status", "nightfall " + up.latest + " available");
                     infoRow("Current", up.current);
@@ -2722,13 +2734,14 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
                     if (widgets::actionButton("Update now", true, 150.f, 32.f)) {
                         const std::string msg = app::applyAvailableUpdate();
                         setStatus(msg);
-                        if (msg.find("restarted nightfall") != std::string::npos) app::gStop = true;
+                        if (app::updateRestartRequested()) app::gStop = true;
                     }
                 } else if (!up.error.empty()) {
                     infoRow("Status", "check failed");
                     noteLine(up.error.c_str());
                 } else {
                     infoRow("Status", "up to date (" + up.current + ")");
+                    if (!up.message.empty()) noteLine(up.message.c_str());
                 }
             }
         }
