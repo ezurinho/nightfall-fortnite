@@ -1,5 +1,15 @@
 # nightfall changelog
 
+## 1.63 — staged re-verify + swap recovery
+
+- The staged `.new` exe is re-hashed and MZ-checked from disk right before
+  the swap (`written == size` is not corruption-free).
+- An interrupted swap heals itself at the next start: the pure
+  `recoveryPlan` (`selfupdate.hpp`) decides between restoring the staged
+  `.new`, rolling back to the previous `.old`, or nothing;
+  `app::recoverInterruptedUpdate()` runs once at startup.
+- Version 1.63 everywhere; 5153 checks (4 new rows), renders regenerated.
+
 ## 1.62 — LOW fps flag in the HUD strip
 
 - The stats strip now ends with ` | LOW` once the rolling 120-frame window's

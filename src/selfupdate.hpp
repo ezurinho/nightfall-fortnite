@@ -8,6 +8,21 @@ namespace app {
 // ezurinho/nightfall-fortnite, compares the tag with the version built into
 // this exe, downloads the new nightfall.exe plus SHA256SUMS.txt, verifies the
 // checksum and swaps the exe in place (the running file becomes .old first).
+// 1.63: what to do about an interrupted update, decided purely from what
+// exists on disk. The swap is rename/rename; a crash between the two renames
+// leaves the exe missing with either the staged .new or the previous .old
+// still present.
+enum class RecoveryPlan { Nothing, RestoreNew, RestoreOld };
+inline RecoveryPlan recoveryPlan(bool exeExists, bool newExists, bool oldExists) {
+    if (exeExists) return RecoveryPlan::Nothing;
+    if (newExists) return RecoveryPlan::RestoreNew;
+    if (oldExists) return RecoveryPlan::RestoreOld;
+    return RecoveryPlan::Nothing;
+}
+
+// 1.63: startup recovery for a crashed update swap.
+void recoverInterruptedUpdate();
+
 struct UpdateInfo {
     std::string current;
     std::string latest;
