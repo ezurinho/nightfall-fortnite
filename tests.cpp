@@ -490,7 +490,7 @@ static void testOffsetsFeed()
 static void testSelfUpdate()
 {
     using namespace app;
-            CHECK(std::string(versionString()) == "1.63");
+            CHECK(std::string(versionString()) == "1.64");
     // 1.10: Simple / Advanced view defaults to Simple and round-trips through config.
     CHECK(app::gSet.advancedView.load() == false);
     // 1.16: null bullet fallback helper + null_aim_fallback persistence.
@@ -751,7 +751,7 @@ static void testSelfUpdate()
         bool parsed = true;
         try { profile = nlohmann::json::parse(profileText); } catch (...) { parsed = false; }
         CHECK(parsed);
-        CHECK(profile.contains("version") && profile["version"] == "1.63");
+        CHECK(profile.contains("version") && profile["version"] == "1.64");
         CHECK(profile.contains("preset"));
         CHECK(profile.contains("settings") && profile["settings"].is_object());
         CHECK(profile["settings"].contains("aim_fov"));
@@ -1467,6 +1467,11 @@ static void testRound11_25()
         CHECK(app::recoveryPlan(false, true, true) == app::RecoveryPlan::RestoreNew);
         CHECK(app::recoveryPlan(false, false, true) == app::RecoveryPlan::RestoreOld);
         CHECK(app::recoveryPlan(false, false, false) == app::RecoveryPlan::Nothing);
+        CHECK(std::string(app::profileSlotPath("C:/x/nightfall-profile.txt", 1)) == "C:/x/nightfall-slot-1.txt");
+        CHECK(std::string(app::profileSlotPath("C:/x/nightfall-profile.txt", 3)) == "C:/x/nightfall-slot-3.txt");
+        CHECK(std::string(app::profileSlotPath("C:/x/nightfall-profile.txt", 0)).empty());   // out of range
+        CHECK(std::string(app::profileSlotPath("C:/x/nightfall-profile.txt", 4)).empty());
+        CHECK(std::string(app::profileSlotPath("bad-name.txt", 2)).empty());                 // not a profile path
         CHECK(frameMsText(0.f).empty());                                // no average yet
         CHECK(frameMsText(-5.f).empty());                               // nonsense average
         CHECK(frameMsText(200.f) == " | 5.0ms");                        // exactly 5.0 rounds to one decimal

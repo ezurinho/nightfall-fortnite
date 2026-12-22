@@ -675,6 +675,16 @@ std::string clipboardText()
 // 1.24: profile file save/load via std::filesystem. The saved file is the
 // readable JSON bundle; loading accepts a JSON bundle or a NF1: blob either
 // way, so a file that was pasted around and re-saved still imports.
+// 1.64: quick-slot file names. Slot files live next to the exe as
+// nightfall-slot-N.txt so they survive folder moves with the install.
+std::string profileSlotPath(const std::string& exeDirFile, int slot)
+{
+    if (slot < 1 || slot > 3) return "";
+    const std::string base = exeDirFile.substr(0, exeDirFile.find("nightfall-profile.txt"));
+    if (base.size() != exeDirFile.size()) return base + "nightfall-slot-" + std::to_string(slot) + ".txt";
+    return "";
+}
+
 bool exportProfileFile(const std::string& path)
 {
     try {

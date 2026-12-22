@@ -1,5 +1,12 @@
 # nightfall changelog
 
+## 1.64 — profile quick slots
+
+- Three one-click save/load slots in the profile card (`Save S1..S3` /
+  `Load S1..S3`), landing next to nightfall.exe as
+  `nightfall-slot-1/2/3.txt` (`profileSlotPath` pure, tested).
+- Version 1.64 everywhere; 5158 checks (5 new rows), renders regenerated.
+
 ## 1.63 — staged re-verify + swap recovery
 
 - The staged `.new` exe is re-hashed and MZ-checked from disk right before

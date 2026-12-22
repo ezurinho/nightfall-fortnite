@@ -240,6 +240,7 @@ bool copyTextToClipboard(const std::string& text);
 std::string clipboardText();
 // 1.24: profile file save/load via std::filesystem (JSON text; a blob is also
 // accepted on load). Missing/bad files report through the bool + error text.
+std::string profileSlotPath(const std::string& exeDirFile, int slot); // 1.64
 bool exportProfileFile(const std::string& path);
 bool importProfileFile(const std::string& path, std::string& error);
 // 1.13: import a bundle written by exportProfileJson (or just a {"settings":...}
