@@ -1,5 +1,14 @@
 # nightfall changelog
 
+## 1.61 — hit chain window setting
+
+- How long hits keep chaining into the streak is now a setting: a
+  `Hit chain window` slider (300–2000 ms, default 1000) on the same page as
+  snaplines, persisted as `hit_chain_ms` and wired through snapshot load,
+  defaults, profile export and the undo list like every other setting
+  (`hitChainMsClamp` in `src/espmodel.hpp`).
+- Version 1.61 everywhere; 5144 checks (4 new rows), renders regenerated.
+
 ## 1.60 — best chain of the session in the HUD stats strip
 
 - The chain counter of 1.43 now keeps a session best: once a chain of 2+

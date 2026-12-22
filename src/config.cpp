@@ -240,6 +240,7 @@ void loadSettings(const nlohmann::json& j)
     gSet.radarThreatOn = jsonBool(s, "radar_threat", gSet.radarThreatOn.load());
     // 1.49: snapline width.
     gSet.snaplineWidth = clampInt(jsonInt(s, "snapline_width", gSet.snaplineWidth.load()), 1, 4);
+    gSet.hitChainMs = clampInt(jsonInt(s, "hit_chain_ms", gSet.hitChainMs.load()), 300, 2000);
     gSet.sessionClock = jsonBool(s, "session_clock", gSet.sessionClock.load());
     gSet.crosshairStyle = clampInt(jsonInt(s, "crosshair_style", gSet.crosshairStyle.load()), 0, 3);
     gSet.crosshairSize = clampFloat(jsonFloat(s, "crosshair_size", gSet.crosshairSize.load()), 2.f, 60.f);
@@ -335,6 +336,7 @@ void resetSettingsDefaults()
     gSet.knockedTintOn = true;
     gSet.radarThreatOn = true;
     gSet.snaplineWidth = 2; gSet.crosshairSize = 7.f; gSet.crosshairThickness = 2.f;
+    gSet.hitChainMs = 1000;
     gSet.crosshairGap = 3.f; gSet.crosshairColor = 0;
     gSet.aimSmoothPercent = 0;
     gSet.soundAlerts = false; gSet.soundVolume = 70;
@@ -435,6 +437,7 @@ bool saveSettings(const std::string& path)
         { "knocked_tint", gSet.knockedTintOn.load() },
         { "radar_threat", gSet.radarThreatOn.load() },
         { "snapline_width", gSet.snaplineWidth.load() },
+        { "hit_chain_ms", gSet.hitChainMs.load() },
         { "session_clock", gSet.sessionClock.load() },
         { "crosshair_style", gSet.crosshairStyle.load() },
         { "crosshair_size", gSet.crosshairSize.load() },

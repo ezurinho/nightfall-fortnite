@@ -392,7 +392,7 @@ const char* const kUndoFields[] = {
     "esp", "box", "snaplines", "names", "distance", "skeleton", "teamCheck", "showBots", "showDbno",
     "aimbot", "triggerbot", "badges", "visibleOnly", "radar", "radarCone", "smartRadar", "fovCircle", "fovArrows", "hud",
     "humanize", "aimPrediction", "aimToggle", "triggerRequireAim", "triggerHumanize", "headDot",
-    "aimFov", "aimSmooth", "maxDistance", "triggerRadius", "radarSize", "radarRange", "snaplineWidth",
+    "aimFov", "aimSmooth", "maxDistance", "triggerRadius", "radarSize", "radarRange", "snaplineWidth", "hitChainMs",
     "humanizeJitter", "triggerDelay", "boxStyle", "humanizeCurve", "aimReactionMs", "aimHitbox",
     "triggerHoldMs", "autoUpdateOffsets", "spectators", "lootEsp", "minDistance", "teamColors", "rgbAccent", "targetHud",
     "zeroDecrypt", "nullAimFallback", "themeId", "radarPulse", "onboardingDone",
@@ -422,6 +422,7 @@ std::string snapshotState()
     j["aimFov"] = gSet.aimFov.load(); j["aimSmooth"] = gSet.aimSmooth.load();
     j["maxDistance"] = gSet.maxDistance.load(); j["triggerRadius"] = gSet.triggerRadius.load();
     j["snaplineWidth"] = gSet.snaplineWidth.load(); // 1.49
+    j["hitChainMs"] = gSet.hitChainMs.load(); // 1.61
     j["radarSize"] = gSet.radarSize.load(); j["radarRange"] = gSet.radarRange.load();
     j["humanizeJitter"] = gSet.humanizeJitter.load(); j["triggerDelay"] = gSet.triggerDelay.load();
     j["boxStyle"] = gSet.boxStyle.load(); j["humanizeCurve"] = gSet.humanizeCurve.load();
@@ -1650,6 +1651,12 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
                         gSet.maxNameChars = nameMax; // 1.34
                 }
                 toggle("snaplines", "Snaplines", gSet.snaplines, "Line to each visible player");
+                { // 1.61: how long hits keep chaining into the streak
+                    int chainMs = gSet.hitChainMs.load();
+                    if (widgets::sliderIntRow("chainms", "Hit chain window", &chainMs, 300, 2000,
+                            "%d ms", "Gap between hits that still counts as a chain"))
+                        gSet.hitChainMs = chainMs;
+                }
                 {
                     int snapW = gSet.snaplineWidth.load();
                     if (widgets::sliderIntRow("snapw", "Snapline width", &snapW, 1, 4, "%d px",

@@ -482,7 +482,8 @@ void triggerStep(const nf::Camera& cam, uintptr_t mePawn,
     if (gSet.hitMarker.load()) {
         const unsigned long long nowMs = static_cast<unsigned long long>(GetTickCount64());
         // 1.43: chain streaks off the previous fire stamp.
-        gHitStreak = nf::hitStreakNext(gHitStreak.load(), nowMs, gHitMarkerAtMs.load());
+        gHitStreak = nf::hitStreakNext(gHitStreak.load(), nowMs, gHitMarkerAtMs.load(),
+                                      static_cast<unsigned>(nf::hitChainMsClamp(gSet.hitChainMs.load())));
         gHitMarkerAtMs = nowMs;
         gHitHits.fetch_add(1u, std::memory_order_relaxed); // 1.59: session total
         { // 1.60: best-of-session follows the chaining streak upward

@@ -152,6 +152,7 @@ struct Settings {
     std::atomic<bool> radarThreatOn{ true };
     // 1.49: snapline width, 1..4 px.
     std::atomic<int> snaplineWidth{ 2 };
+    std::atomic<int> hitChainMs{ 1000 }; // 1.61: chain window for the streak
     // 1.31: session clock in the footer status bar.
     std::atomic<bool> sessionClock{ true };
     std::atomic<int> crosshairStyle{ 0 };
