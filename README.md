@@ -12,7 +12,44 @@ Overlay                 D3D11 -> DIB -> UpdateLayeredWindow, WS_EX_LAYERED | WS_
 Offsets                 offsets.json, hot-editable, one-command update from a public dump
 ```
 
-[![Download nightfall.exe](https://img.shields.io/badge/Download-v1.56-2f855a?style=for-the-badge&logo=github)](https://github.com/ezurinho/nightfall-fortnite/releases/latest)
+[![Download nightfall.exe](https://img.shields.io/badge/Download-v1.61-2f855a?style=for-the-badge&logo=github)](https://github.com/ezurinho/nightfall-fortnite/releases/latest)
+
+## Hit chain window setting (1.61)
+
+How long hits keep chaining into the streak is now a setting: a `Hit chain window`
+slider (300-2000 ms, default 1000) next to the snapline options, persisted as
+`hit_chain_ms` and wired through snapshot load, defaults, profile export and the
+undo list (`hitChainMsClamp` in `src/espmodel.hpp`). Evidence:
+`nightfall.exe --version` -> `nightfall 1.61`. (5144 checks.)
+
+## Best chain of the session in the HUD stats strip (1.60)
+
+The chain counter now keeps a session best: once a chain of 2+ lands, the strip
+appends ` | best x12` (`bestStreakText` in `src/humanize.hpp`, tracker
+`gHitStreakBest` raised lock-free from the hit-marker path). A single hit never
+names itself. Evidence: `nightfall.exe --version` -> `nightfall 1.60`. (5140 checks.)
+
+## Session hit counter in the HUD stats strip (1.59)
+
+Every hit-marker fire bumps a session total and the strip names it once the
+first hit lands: ` | hits 27` (`hitsText` in `src/humanize.hpp`, counter
+`gHitHits`). Zero hits stay silent. Evidence: `nightfall.exe --version` ->
+`nightfall 1.59`. (5136 checks.)
+
+## Frame time in the HUD stats strip (1.58)
+
+The strip names the average frame time right after the avg/low fps pair:
+` | 5.6ms` (one decimal, `1000/avg` rounded down). A non-finite or non-positive
+average stays silent, and a 100 ms+ slideshow is not named (`frameMsText` in
+`src/hudlayout.hpp`). Evidence: `nightfall.exe --version` -> `nightfall 1.58`.
+(5133 checks.)
+
+## Local clock in the HUD stats strip (1.57)
+
+The top-centre HUD stats strip closes with the local time in 24-hour form,
+` | 14:05` (`hudClockText` in `src/hudlayout.hpp`). A failed local time read or
+an out-of-range hour/minute renders nothing instead of a fake clock. Evidence:
+`nightfall.exe --version` -> `nightfall 1.57`. (5127 checks.)
 
 ## Session uptime in the HUD stats strip (1.56)
 
@@ -566,7 +603,7 @@ tests.bat          :: projection, name decrypt, JSON hex, offsets loading, human
 
 `cmake -B build -A x64 && cmake --build build --config Release` works too.
 
-Version **1.24**: `build\nightfall-tests.exe` prints `4713 checks, 0 failures`; `--preset` from the command line, the quick toggle keys / offsets age line (1.2), the auto-update helpers (1.7), undo/redo and the Simple/Advanced detector (1.10) keep their coverage. Settings round-trip through `offsets.json` and `--export-profile` / `--import-profile` (including `theme_id`, `onboarding_done`, `radar_pulse`, `menu_scale`, `auto_play`, `rgb_accent`, `fps_cap`, `render_scale`, `panic_disable_key`).
+Version **1.61**: `build\nightfall-tests.exe` prints `5144 checks, 0 failures`; `--preset` from the command line, the quick toggle keys / offsets age line (1.2), the auto-update helpers (1.7), undo/redo and the Simple/Advanced detector (1.10) keep their coverage. Settings round-trip through `offsets.json` and `--export-profile` / `--import-profile` (including `theme_id`, `onboarding_done`, `radar_pulse`, `menu_scale`, `auto_play`, `rgb_accent`, `fps_cap`, `render_scale`, `panic_disable_key`).
 
 ## Detection notes
 
