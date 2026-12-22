@@ -1,5 +1,41 @@
 # nightfall changelog
 
+## 1.68 - auto-update: signed checksums, digest, fallback and auto-install
+
+- The app updates itself now. It checks GitHub at launch and every 10 minutes,
+  downloads the new nightfall.exe, verifies it, swaps the exe and starts the new
+  version. The old process stops after the swap. No click is needed.
+- New Auto-update nightfall toggle in Config (on by default). It is saved in
+  offsets.json and in profiles. The manual Check for updates, Update now and
+  --update paths still work.
+- Update checks use the GitHub API first. When the API fails (rate limit or
+  offline), the app follows the public releases/latest redirect and builds the
+  asset links from the tag.
+- Signed checksums: every release ships SHA256SUMS.txt and
+  SHA256SUMS.txt.sig (ECDSA P-256). The app checks the signature with the
+  public key built in before it reads the checksum lines. A missing or bad
+  signature stops the update.
+- The app checks the GitHub asset digest (sha256:...), the asset size, the
+  SHA-256 line, the MZ header and a re-hash of the staged .new file twice
+  before the swap. A missing checksum, digest, signature or size fails closed.
+- HTTPS and GitHub hosts only. Redirects are followed by hand (max 5) and each
+  hop is checked. WinHTTP redirects are disabled.
+- Rollback protection: the highest verified version is saved next to the exe as
+  nightfall.exe.state. Older or equal releases are never installed, even if an
+  older exe is started.
+- Pre-releases, drafts and malformed tags are rejected. Version tags must be
+  plain dotted numbers such as v1.68.
+- Startup cleanup: stale .new, .old and .tmp files are removed. Recovery checks
+  that a staged .new is a real exe before restoring it.
+- Release workflow: pushing a v* tag runs the tests, builds the exe, checks the
+  exe version against the tag, writes and signs SHA256SUMS.txt and creates the
+  GitHub release with nightfall.exe, offsets.json, README.md, SHA256SUMS.txt
+  and SHA256SUMS.txt.sig.
+- Offline update tests use a fake HTTP layer and cover check, API fallback,
+  signature, digest, checksum, size, MZ header, swap, offsets refresh,
+  downgrade refusal, state file and recovery. 5538 checks, 0 failures.
+- Version 1.68 everywhere; renders regenerated.
+
 ## 1.67 — UI/UX pass: themes, previews, HUD, ESP and radar
 
 - New Ember theme (warm amber) next to Aurora, Midnight, Neon and Glass. The

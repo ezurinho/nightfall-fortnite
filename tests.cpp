@@ -14,7 +14,10 @@
 
 #include <cmath>
 #include <cstdio>
+#include <cstring>
+#include <filesystem>
 #include <fstream>
+#include <map>
 #include <string>
 #include <vector>
 #include <limits>
@@ -490,7 +493,7 @@ static void testOffsetsFeed()
 static void testSelfUpdate()
 {
     using namespace app;
-            CHECK(std::string(versionString()) == "1.67");
+            CHECK(std::string(versionString()) == "1.68");
     // 1.10: Simple / Advanced view defaults to Simple and round-trips through config.
     CHECK(app::gSet.advancedView.load() == false);
     // 1.16: null bullet fallback helper + null_aim_fallback persistence.
@@ -732,16 +735,21 @@ static void testSelfUpdate()
         const std::string feed = R"({"tag_name":"v9.9","body":"b","assets":[)"
             R"({"url":"https://api.github.com/repos/e/r/releases/assets/1","id":1,"node_id":"RA_x",)"
             R"("name":"nightfall.exe","label":"","uploader":{"login":"u","id":1,"node_id":"U_x"},)"
-            R"("browser_download_url":"https://example.test/nightfall.exe"},)"
+            R"("digest":"sha256:ede16680718b26806f4f2c3c2d01e2241dc7bb243e42ffa68cb8658c3d7923ee","size":122,)"
+            R"("browser_download_url":"https://github.com/ezurinho/nightfall-fortnite/releases/download/v9.9/nightfall.exe"},)"
             R"({"url":"https://api.github.com/repos/e/r/releases/assets/2","id":2,)"
-            R"("name":"offsets.json","uploader":{"login":"u"},"browser_download_url":"https://example.test/offsets.json"},)"
-            R"({"name":"SHA256SUMS.txt","uploader":{"login":"u"},"browser_download_url":"https://example.test/SHA256SUMS.txt"}]})";
+            R"("name":"offsets.json","uploader":{"login":"u"},"browser_download_url":"https://github.com/ezurinho/nightfall-fortnite/releases/download/v9.9/offsets.json"},)"
+            R"({"name":"SHA256SUMS.txt","uploader":{"login":"u"},"browser_download_url":"https://github.com/ezurinho/nightfall-fortnite/releases/download/v9.9/SHA256SUMS.txt"},)"
+            R"({"name":"SHA256SUMS.txt.sig","uploader":{"login":"u"},"browser_download_url":"https://github.com/ezurinho/nightfall-fortnite/releases/download/v9.9/SHA256SUMS.txt.sig"}]})";
         app::UpdateInfo real;
         CHECK(app::parseLatestRelease(feed, real));
         CHECK(real.latest == "9.9");
-        CHECK(real.exeUrl == "https://example.test/nightfall.exe");
-        CHECK(real.sumsUrl == "https://example.test/SHA256SUMS.txt");
-        CHECK(real.offsetsUrl == "https://example.test/offsets.json");
+        CHECK(real.exeUrl == "https://github.com/ezurinho/nightfall-fortnite/releases/download/v9.9/nightfall.exe");
+        CHECK(real.sumsUrl == "https://github.com/ezurinho/nightfall-fortnite/releases/download/v9.9/SHA256SUMS.txt");
+        CHECK(real.sigUrl == "https://github.com/ezurinho/nightfall-fortnite/releases/download/v9.9/SHA256SUMS.txt.sig");
+        CHECK(real.offsetsUrl == "https://github.com/ezurinho/nightfall-fortnite/releases/download/v9.9/offsets.json");
+        CHECK(real.exeDigest == "ede16680718b26806f4f2c3c2d01e2241dc7bb243e42ffa68cb8658c3d7923ee");
+        CHECK(real.exeSize == 122);
         CHECK(real.available);
     }
     // 1.12: profile export bundle, --info state JSON, verifyUpdate rejects.
@@ -751,7 +759,7 @@ static void testSelfUpdate()
         bool parsed = true;
         try { profile = nlohmann::json::parse(profileText); } catch (...) { parsed = false; }
         CHECK(parsed);
-        CHECK(profile.contains("version") && profile["version"] == "1.67");
+        CHECK(profile.contains("version") && profile["version"] == "1.68");
         CHECK(profile.contains("preset"));
         CHECK(profile.contains("settings") && profile["settings"].is_object());
         CHECK(profile["settings"].contains("aim_fov"));
@@ -842,12 +850,14 @@ static void testSelfUpdate()
     info.current = versionString();
     const std::string feed =
         "{\"tag_name\":\"v9.9\",\"body\":\"Offsets updated.\\nLoot ESP.\","
-        "\"assets\":[{\"name\":\"SHA256SUMS.txt\",\"browser_download_url\":\"https://example.test/SHA256SUMS.txt\"},"
-        "{\"name\":\"offsets.json\",\"browser_download_url\":\"https://example.test/offsets.json\"},"
-        "{\"name\":\"nightfall.exe\",\"browser_download_url\":\"https://example.test/nightfall.exe\"}]}";
+        "\"assets\":[{\"name\":\"SHA256SUMS.txt\",\"browser_download_url\":\"https://github.com/ezurinho/nightfall-fortnite/releases/download/v9.9/SHA256SUMS.txt\"},"
+        "{\"name\":\"SHA256SUMS.txt.sig\",\"browser_download_url\":\"https://github.com/ezurinho/nightfall-fortnite/releases/download/v9.9/SHA256SUMS.txt.sig\"},"
+        "{\"name\":\"offsets.json\",\"browser_download_url\":\"https://github.com/ezurinho/nightfall-fortnite/releases/download/v9.9/offsets.json\"},"
+        "{\"name\":\"nightfall.exe\",\"browser_download_url\":\"https://github.com/ezurinho/nightfall-fortnite/releases/download/v9.9/nightfall.exe\"}]}";
     CHECK(parseLatestRelease(feed, info));
-    CHECK(info.tag == "v9.9" && info.latest == "9.9" && info.exeUrl == "https://example.test/nightfall.exe");
-    CHECK(info.sumsUrl == "https://example.test/SHA256SUMS.txt" && info.offsetsUrl == "https://example.test/offsets.json");
+    CHECK(info.tag == "v9.9" && info.latest == "9.9" && info.exeUrl == "https://github.com/ezurinho/nightfall-fortnite/releases/download/v9.9/nightfall.exe");
+    CHECK(info.sumsUrl == "https://github.com/ezurinho/nightfall-fortnite/releases/download/v9.9/SHA256SUMS.txt" && info.offsetsUrl == "https://github.com/ezurinho/nightfall-fortnite/releases/download/v9.9/offsets.json");
+    CHECK(info.sigUrl == "https://github.com/ezurinho/nightfall-fortnite/releases/download/v9.9/SHA256SUMS.txt.sig");
     CHECK(isNewerVersion(info.latest, info.current));
     CHECK(info.notes.find("Offsets updated.") != std::string::npos);
     CHECK(!parseLatestRelease("{\"message\":\"Not Found\"}", info));
@@ -1837,6 +1847,591 @@ static void testRound12_66()
     }
 }
 
+static void testAutoUpdate168()
+{
+    using namespace app;
+    // 1.68: SHA-256 vectors.
+    const std::string exeBytes = "MZ" + std::string(120, 'x');
+    const std::string badExeBytes = "MZ" + std::string(120, 'y');
+    const std::string nonMzBytes = "XX" + std::string(120, 'x');
+    const std::string oldBytes = "MZold-exe";
+    const std::string sumsA = "ede16680718b26806f4f2c3c2d01e2241dc7bb243e42ffa68cb8658c3d7923ee *nightfall.exe\n";
+    const std::string sumsB = "c1a15b8c8b0dd300cdfde7198fddce41e185fcb81aa218931dfc713d374a4e7d *nightfall.exe\n";
+    const std::string offsetsJson = "{\"meta\":{\"build\":\"test\"}}\n";
+    const std::string sumsC = sumsA + "178ff7ef6ea039a812c6d240eef46013f4107343a2647fa67a5e2c39f0ef0557 *offsets.json\n";
+    const std::string realSigA = "e7fd15baba8f0e6380340380c6db1eb611041c9673f8ba16ca25a195acad995b779846139988688eb9026bdab703abbee3046df4018fe710592a65ba513978fc";
+    const std::string realSigB = "851853308ca7a0e66d72b1c32f8b598e2436614c6d5941a27a0e47f2307a64bc0b3b58ffa816e6eba3f842d6ea1c2e8787b83c22867047c299921388964275bd";
+    const std::string realSigC = "2f1bbb7fbf701d6b836080b3bae41f9c45dc94cab52ac35053557e6397700fd7507ce002a8c80d133a2f8b0923d8d00a31403729b46978d6b6891abd0a3a5976";
+    const std::string testSigA = "24ee2190de0cf04683845c37a73b829cbb47fef04f0b660665aee967640756cbec8979adb6dfa977199b57c4b6dacc9eafaca27ffc3547f0933431d14c504230";
+    const std::string testSigB = "eabc36dddd618918676efe8d7971e20fda93ec2c71e9600cf67c1557381147bdb6db4917e7cabcaa46cd4e210ef2d4a1f0627bc02c889112ab3113d1016ab8f3";
+    const unsigned char testKey[64] = {
+        0xec, 0x0c, 0x69, 0xe6, 0x3d, 0x1a, 0x98, 0x41, 0xdd, 0x0b, 0x36, 0x6e, 0x66, 0x80, 0x3b, 0xa1,
+        0xd1, 0x0f, 0x7b, 0x3d, 0x78, 0xce, 0xcf, 0x3f, 0xae, 0x00, 0x8e, 0x77, 0x77, 0xaa, 0x95, 0x94,
+        0x09, 0xd3, 0xde, 0x73, 0x87, 0x77, 0xff, 0x1d, 0x5d, 0x81, 0x12, 0xc2, 0x72, 0x64, 0xcd, 0x02,
+        0x6c, 0xd2, 0x64, 0x59, 0x48, 0xad, 0xf8, 0xe1, 0x93, 0xca, 0x1d, 0xa7, 0x5f, 0x5f, 0x6c, 0xa4,
+    };
+    {
+        CHECK(sha256Hex("") == "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855");
+        CHECK(sha256Hex("abc") == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+        CHECK(sha256Hex(exeBytes) == "ede16680718b26806f4f2c3c2d01e2241dc7bb243e42ffa68cb8658c3d7923ee");
+        CHECK(sha256Hex(nonMzBytes) == "c1a15b8c8b0dd300cdfde7198fddce41e185fcb81aa218931dfc713d374a4e7d");
+    }
+
+    // 1.68: signed checksums (ECDSA P-256).
+    {
+        CHECK(verifySumsSignatureWithKey(sumsA, testSigA, testKey, 64));
+        CHECK(verifySumsSignatureWithKey(sumsA, testSigA + "\n", testKey, 64));
+        CHECK(verifySumsSignatureWithKey(sumsB, testSigB, testKey, 64));
+        std::string upperSig = testSigA;
+        for (char& c : upperSig) if (c >= 'a' && c <= 'f') c = static_cast<char>(c - 'a' + 'A');
+        CHECK(verifySumsSignatureWithKey(sumsA, upperSig, testKey, 64));
+        CHECK(!verifySumsSignatureWithKey(sumsA + "x", testSigA, testKey, 64));
+        CHECK(!verifySumsSignatureWithKey(sumsA, testSigB, testKey, 64));
+        CHECK(!verifySumsSignatureWithKey(sumsA, testSigA.substr(0, 126), testKey, 64));
+        CHECK(!verifySumsSignatureWithKey(sumsA, "zz" + testSigA.substr(2), testKey, 64));
+        CHECK(!verifySumsSignatureWithKey(sumsA, "", testKey, 64));
+        unsigned char badKey[64];
+        std::memcpy(badKey, testKey, 64);
+        badKey[0] ^= 0x01;
+        CHECK(!verifySumsSignatureWithKey(sumsA, testSigA, badKey, 64));
+        CHECK(!verifySumsSignatureWithKey(sumsA, testSigA, testKey, 32));
+        CHECK(!verifySumsSignature(sumsA, testSigA)); // the real key is not the test key
+        CHECK(verifySumsSignature(sumsA, realSigA));
+        CHECK(verifySumsSignature(sumsB, realSigB));
+        CHECK(verifySumsSignature(sumsC, realSigC));
+        CHECK(!verifySumsSignature(sumsA, realSigB));
+    }
+
+    // 1.68: URL allowlist and redirects.
+    {
+        CHECK(isAllowedUpdateUrl(L"https://api.github.com/repos/ezurinho/nightfall-fortnite/releases/latest"));
+        CHECK(isAllowedUpdateUrl(L"https://github.com/ezurinho/nightfall-fortnite/releases/download/v1.68/nightfall.exe"));
+        CHECK(isAllowedUpdateUrl(L"https://release-assets.githubusercontent.com/github-production-release-asset/1/x"));
+        CHECK(isAllowedUpdateUrl(L"https://objects.githubusercontent.com/x"));
+        CHECK(isAllowedUpdateUrl(L"https://github.com:443/x"));
+        CHECK(!isAllowedUpdateUrl(L"http://github.com/x"));
+        CHECK(!isAllowedUpdateUrl(L"https://evil.example/x"));
+        CHECK(!isAllowedUpdateUrl(L"https://github.com.evil.example/x"));
+        CHECK(!isAllowedUpdateUrl(L"https://evilgithubusercontent.com/x"));
+        CHECK(!isAllowedUpdateUrl(L"https://user@github.com/x"));
+        CHECK(!isAllowedUpdateUrl(L"https://github.com:8443/x"));
+        CHECK(!isAllowedUpdateUrl(L"file:///C:/nightfall.exe"));
+        CHECK(!isAllowedUpdateUrl(L""));
+        std::wstring target;
+        CHECK(resolveRedirectTarget(L"https://github.com/a/b", L"https://release-assets.githubusercontent.com/x?y=1", target));
+        CHECK(target == L"https://release-assets.githubusercontent.com/x?y=1");
+        CHECK(resolveRedirectTarget(L"https://github.com/a/b", L"/new/path", target));
+        CHECK(target == L"https://github.com/new/path");
+        CHECK(resolveRedirectTarget(L"https://github.com/a/b", L"//objects.githubusercontent.com/x", target));
+        CHECK(target == L"https://objects.githubusercontent.com/x");
+        CHECK(!resolveRedirectTarget(L"https://github.com/a/b", L"http://github.com/x", target));
+        CHECK(!resolveRedirectTarget(L"https://github.com/a/b", L"https://evil.example/x", target));
+        CHECK(!resolveRedirectTarget(L"https://github.com/a/b", L"relative/path", target));
+        CHECK(!resolveRedirectTarget(L"https://github.com/a/b", L"", target));
+    }
+
+    // 1.68: strict version tags (pre-release suffixes are not stable versions).
+    {
+        CHECK(normalizeVersion("v1.68-beta").empty());
+        CHECK(normalizeVersion("1..2").empty());
+        CHECK(normalizeVersion("1.").empty());
+        CHECK(normalizeVersion(".1").empty());
+        CHECK(normalizeVersion("1.2.3.4") == "1.2.3.4");
+        CHECK(!isNewerVersion("v1.68-beta", "1.67"));
+    }
+
+    // 1.68: release JSON with digest, size, state and signature asset.
+    const std::string apiUrl = "https://api.github.com/repos/ezurinho/nightfall-fortnite/releases/latest";
+    const std::wstring apiUrlW = widen(apiUrl);
+    const std::wstring latestPage = L"https://github.com/ezurinho/nightfall-fortnite/releases/latest";
+    const std::wstring tagUrl = L"https://github.com/ezurinho/nightfall-fortnite/releases/tag/v9.9";
+    const std::string exeUrl = "https://github.com/ezurinho/nightfall-fortnite/releases/download/v9.9/nightfall.exe";
+    const std::string sumsUrl = "https://github.com/ezurinho/nightfall-fortnite/releases/download/v9.9/SHA256SUMS.txt";
+    const std::string sigUrl = "https://github.com/ezurinho/nightfall-fortnite/releases/download/v9.9/SHA256SUMS.txt.sig";
+    const std::string offsetsUrl = "https://github.com/ezurinho/nightfall-fortnite/releases/download/v9.9/offsets.json";
+    const std::string feed =
+        "{\"tag_name\":\"v9.9\",\"name\":\"nightfall 9.9\",\"body\":\"Line one\\nLine two\","
+        "\"assets\":["
+        "{\"name\":\"nightfall.exe\",\"size\":122,\"state\":\"uploaded\","
+        "\"digest\":\"sha256:EDE16680718B26806F4F2C3C2D01E2241DC7BB243E42FFA68CB8658C3D7923EE\","
+        "\"uploader\":{\"login\":\"u\"},\"browser_download_url\":\"" + exeUrl + "\"},"
+        "{\"name\":\"SHA256SUMS.txt\",\"size\":76,\"digest\":null,\"browser_download_url\":\"" + sumsUrl + "\"},"
+        "{\"name\":\"SHA256SUMS.txt.sig\",\"size\":129,\"browser_download_url\":\"" + sigUrl + "\"},"
+        "{\"name\":\"offsets.json\",\"size\":26,\"browser_download_url\":\"" + offsetsUrl + "\"}]}";
+    {
+        UpdateInfo parsed;
+        CHECK(parseLatestRelease(feed, parsed));
+        CHECK(parsed.latest == "9.9" && parsed.available);
+        CHECK(parsed.exeUrl == exeUrl && parsed.sumsUrl == sumsUrl && parsed.sigUrl == sigUrl);
+        CHECK(parsed.offsetsUrl == offsetsUrl);
+        CHECK(parsed.exeDigest == "ede16680718b26806f4f2c3c2d01e2241dc7bb243e42ffa68cb8658c3d7923ee");
+        CHECK(parsed.exeSize == 122);
+        CHECK(parsed.notes.find("Line one\nLine two") != std::string::npos);
+
+        UpdateInfo draft;
+        const std::string draftFeed = "{\"tag_name\":\"v9.9\",\"draft\":true,\"assets\":["
+            "{\"name\":\"nightfall.exe\",\"browser_download_url\":\"" + exeUrl + "\"},"
+            "{\"name\":\"SHA256SUMS.txt\",\"browser_download_url\":\"" + sumsUrl + "\"},"
+            "{\"name\":\"SHA256SUMS.txt.sig\",\"browser_download_url\":\"" + sigUrl + "\"}]}";
+        CHECK(parseLatestRelease(draftFeed, draft));
+        CHECK(!draft.available && draft.error.find("draft") != std::string::npos);
+
+        UpdateInfo pre;
+        const std::string preFeed = "{\"tag_name\":\"v9.9\",\"prerelease\":true,\"assets\":["
+            "{\"name\":\"nightfall.exe\",\"browser_download_url\":\"" + exeUrl + "\"},"
+            "{\"name\":\"SHA256SUMS.txt\",\"browser_download_url\":\"" + sumsUrl + "\"},"
+            "{\"name\":\"SHA256SUMS.txt.sig\",\"browser_download_url\":\"" + sigUrl + "\"}]}";
+        CHECK(parseLatestRelease(preFeed, pre));
+        CHECK(!pre.available && pre.error.find("pre-release") != std::string::npos);
+
+        UpdateInfo badTag;
+        CHECK(parseLatestRelease("{\"tag_name\":\"v9.9-beta\",\"assets\":[]}", badTag));
+        CHECK(!badTag.available && badTag.error.find("not a version") != std::string::npos);
+
+        UpdateInfo evilAsset;
+        const std::string evilFeed = "{\"tag_name\":\"v9.9\",\"assets\":["
+            "{\"name\":\"nightfall.exe\",\"browser_download_url\":\"https://evil.example/nightfall.exe\"},"
+            "{\"name\":\"SHA256SUMS.txt\",\"browser_download_url\":\"" + sumsUrl + "\"},"
+            "{\"name\":\"SHA256SUMS.txt.sig\",\"browser_download_url\":\"" + sigUrl + "\"}]}";
+        CHECK(parseLatestRelease(evilFeed, evilAsset));
+        CHECK(evilAsset.exeUrl.empty() && !evilAsset.available);
+
+        UpdateInfo noSig;
+        const std::string noSigFeed = "{\"tag_name\":\"v9.9\",\"assets\":["
+            "{\"name\":\"nightfall.exe\",\"browser_download_url\":\"" + exeUrl + "\"},"
+            "{\"name\":\"SHA256SUMS.txt\",\"browser_download_url\":\"" + sumsUrl + "\"}]}";
+        CHECK(parseLatestRelease(noSigFeed, noSig));
+        CHECK(!noSig.available);
+    }
+
+    // 1.68: offline HTTP fake for the whole update path.
+    struct FakeHttp {
+        std::map<std::wstring, std::string> files;
+        std::map<std::wstring, std::wstring> finalUrls;
+        std::map<std::wstring, std::string> failures;
+        bool offline = false;
+        bool get(const std::wstring& url, HttpReply& reply, std::string& error, size_t maxBytes) const {
+            if (offline) { error = "offline"; return false; }
+            auto fail = failures.find(url);
+            if (fail != failures.end()) { error = fail->second; return false; }
+            auto it = files.find(url);
+            if (it == files.end()) { error = "HTTP 404"; return false; }
+            if (it->second.size() > maxBytes) { error = "response too large"; return false; }
+            reply.body = it->second;
+            auto fu = finalUrls.find(url);
+            reply.finalUrl = fu != finalUrls.end() ? fu->second : url;
+            return true;
+        }
+    };
+    FakeHttp http;
+    http.files[apiUrlW] = feed;
+    http.files[widen(exeUrl)] = exeBytes;
+    http.files[widen(sumsUrl)] = sumsA;
+    http.files[widen(sigUrl)] = realSigA + "\n";
+    http.files[widen(offsetsUrl)] = offsetsJson;
+    auto getter = [&http](const std::wstring& url, HttpReply& reply, std::string& error, size_t maxBytes) {
+        return http.get(url, reply, error, maxBytes);
+    };
+
+    const std::filesystem::path dir = std::filesystem::temp_directory_path() / "nightfall-update-test";
+    std::error_code ec;
+    std::filesystem::remove_all(dir, ec);
+    std::filesystem::create_directories(dir, ec);
+    const std::wstring exePath = (dir / "nightfall.exe").wstring();
+    const std::wstring oldPath = exePath + L".old";
+    const std::wstring newPath = exePath + L".new";
+    const std::wstring statePath = updateStatePath(exePath);
+    auto writeFile = [](const std::wstring& path, const std::string& data) {
+        std::ofstream out(std::filesystem::path(path), std::ios::binary | std::ios::trunc);
+        out.write(data.data(), static_cast<std::streamsize>(data.size()));
+    };
+    auto readFile = [](const std::wstring& path) {
+        std::ifstream in(std::filesystem::path(path), std::ios::binary);
+        return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    };
+    auto exists = [](const std::wstring& path) {
+        return std::filesystem::exists(std::filesystem::path(path));
+    };
+    auto resetDir = [&]() {
+        std::filesystem::remove_all(dir, ec);
+        std::filesystem::create_directories(dir, ec);
+        writeFile(exePath, oldBytes);
+    };
+    resetDir();
+
+    // Check: newer release with all assets is available.
+    {
+        const UpdateInfo found = checkForUpdateWith(getter, "1.67", exePath);
+        CHECK(found.checked && found.available && found.latest == "9.9");
+        CHECK(!found.fallback);
+        CHECK(found.exeDigest == sha256Hex(exeBytes) && found.exeSize == exeBytes.size());
+        const UpdateInfo same = checkForUpdateWith(getter, "9.9", exePath);
+        CHECK(same.checked && !same.available && same.error.empty());
+        const UpdateInfo older = checkForUpdateWith(getter, "10.0", exePath);
+        CHECK(older.checked && !older.available && older.error.find("older than installed") != std::string::npos);
+    }
+
+    // Check: offline fails cleanly; API failure falls back to the release redirect.
+    {
+        FakeHttp offline;
+        offline.offline = true;
+        auto offlineGetter = [&offline](const std::wstring& u, HttpReply& r, std::string& e, size_t m) {
+            return offline.get(u, r, e, m);
+        };
+        const UpdateInfo down = checkForUpdateWith(offlineGetter, "1.67", exePath);
+        CHECK(!down.checked && !down.available && down.error.find("offline") != std::string::npos);
+
+        FakeHttp fallback;
+        fallback.failures[apiUrlW] = "HTTP 403";
+        fallback.files[latestPage] = "<html>release</html>";
+        fallback.finalUrls[latestPage] = tagUrl;
+        auto fallbackGetter = [&fallback](const std::wstring& u, HttpReply& r, std::string& e, size_t m) {
+            return fallback.get(u, r, e, m);
+        };
+        const UpdateInfo fb = checkForUpdateWith(fallbackGetter, "1.67", exePath);
+        CHECK(fb.checked && fb.available && fb.fallback && fb.latest == "9.9");
+        CHECK(fb.exeUrl == exeUrl && fb.sumsUrl == sumsUrl && fb.sigUrl == sigUrl && fb.offsetsUrl == offsetsUrl);
+        CHECK(fb.exeDigest.empty() && fb.exeSize == 0);
+
+        FakeHttp bothDown;
+        bothDown.failures[apiUrlW] = "HTTP 403";
+        auto bothGetter = [&bothDown](const std::wstring& u, HttpReply& r, std::string& e, size_t m) {
+            return bothDown.get(u, r, e, m);
+        };
+        const UpdateInfo both = checkForUpdateWith(bothGetter, "1.67", exePath);
+        CHECK(!both.checked && both.error.find("HTTP 403") != std::string::npos
+            && both.error.find("HTTP 404") != std::string::npos);
+
+        FakeHttp preFallback;
+        preFallback.failures[apiUrlW] = "HTTP 403";
+        preFallback.files[latestPage] = "x";
+        preFallback.finalUrls[latestPage] = L"https://github.com/ezurinho/nightfall-fortnite/releases/tag/v9.9-beta";
+        auto preGetter = [&preFallback](const std::wstring& u, HttpReply& r, std::string& e, size_t m) {
+            return preFallback.get(u, r, e, m);
+        };
+        const UpdateInfo pre = checkForUpdateWith(preGetter, "1.67", exePath);
+        CHECK(pre.checked && !pre.available && pre.error.find("not a version") != std::string::npos);
+
+        FakeHttp evilFallback;
+        evilFallback.failures[apiUrlW] = "HTTP 403";
+        evilFallback.files[latestPage] = "x";
+        evilFallback.finalUrls[latestPage] = L"https://evil.example/ezurinho/nightfall-fortnite/releases/tag/v9.9";
+        auto evilGetter = [&evilFallback](const std::wstring& u, HttpReply& r, std::string& e, size_t m) {
+            return evilFallback.get(u, r, e, m);
+        };
+        const UpdateInfo evil = checkForUpdateWith(evilGetter, "1.67", exePath);
+        CHECK(!evil.checked && evil.error.find("no tag") != std::string::npos);
+    }
+
+    // Check: missing signature or digest fails closed.
+    {
+        const std::string noSigFeed = "{\"tag_name\":\"v9.9\",\"assets\":["
+            "{\"name\":\"nightfall.exe\",\"digest\":\"sha256:" + sha256Hex(exeBytes) + "\",\"browser_download_url\":\"" + exeUrl + "\"},"
+            "{\"name\":\"SHA256SUMS.txt\",\"browser_download_url\":\"" + sumsUrl + "\"}]}";
+        FakeHttp noSigHttp;
+        noSigHttp.files[apiUrlW] = noSigFeed;
+        auto noSigGetter = [&noSigHttp](const std::wstring& u, HttpReply& r, std::string& e, size_t m) {
+            return noSigHttp.get(u, r, e, m);
+        };
+        const UpdateInfo noSig = checkForUpdateWith(noSigGetter, "1.67", exePath);
+        CHECK(noSig.checked && !noSig.available && noSig.error.find("SHA256SUMS.txt.sig") != std::string::npos);
+
+        const std::string noDigestFeed = "{\"tag_name\":\"v9.9\",\"assets\":["
+            "{\"name\":\"nightfall.exe\",\"browser_download_url\":\"" + exeUrl + "\"},"
+            "{\"name\":\"SHA256SUMS.txt\",\"browser_download_url\":\"" + sumsUrl + "\"},"
+            "{\"name\":\"SHA256SUMS.txt.sig\",\"browser_download_url\":\"" + sigUrl + "\"}]}";
+        FakeHttp noDigestHttp;
+        noDigestHttp.files[apiUrlW] = noDigestFeed;
+        auto noDigestGetter = [&noDigestHttp](const std::wstring& u, HttpReply& r, std::string& e, size_t m) {
+            return noDigestHttp.get(u, r, e, m);
+        };
+        const UpdateInfo noDigest = checkForUpdateWith(noDigestGetter, "1.67", exePath);
+        CHECK(noDigest.checked && !noDigest.available && noDigest.error.find("digest") != std::string::npos);
+    }
+
+    // Check: rollback protection state file.
+    {
+        std::string stateError;
+        CHECK(writeHighestVersion(exePath, "10.0", stateError));
+        CHECK(readHighestVersion(exePath) == "10.0");
+        const UpdateInfo blocked = checkForUpdateWith(getter, "1.67", exePath);
+        CHECK(blocked.checked && !blocked.available && blocked.error.find("older than installed 10.0") != std::string::npos);
+        std::filesystem::remove(std::filesystem::path(statePath), ec);
+        CHECK(writeHighestVersion(exePath, "9.9", stateError));
+        const UpdateInfo same = checkForUpdateWith(getter, "9.9", exePath);
+        CHECK(same.checked && !same.available && same.error.empty());
+        std::filesystem::remove(std::filesystem::path(statePath), ec);
+    }
+
+    // Verify: valid release passes, bad pieces fail closed.
+    {
+        const UpdateInfo found = checkForUpdateWith(getter, "1.67", exePath);
+        std::string msg;
+        CHECK(verifyUpdateWith(found, getter, msg));
+        CHECK(msg.find("verified 9.9") != std::string::npos);
+        CHECK(msg.find("sha256 ede16680718b") != std::string::npos);
+        {
+            FakeHttp bad = http;
+            bad.files[widen(sigUrl)] = realSigB + "\n";
+            auto badGetter = [&bad](const std::wstring& u, HttpReply& r, std::string& e, size_t m) {
+                return bad.get(u, r, e, m);
+            };
+            CHECK(!verifyUpdateWith(found, badGetter, msg));
+            CHECK(msg.find("signature") != std::string::npos);
+        }
+        {
+            FakeHttp bad = http;
+            bad.files[widen(exeUrl)] = badExeBytes;
+            auto badGetter = [&bad](const std::wstring& u, HttpReply& r, std::string& e, size_t m) {
+                return bad.get(u, r, e, m);
+            };
+            CHECK(!verifyUpdateWith(found, badGetter, msg));
+            CHECK(msg.find("checksum mismatch") != std::string::npos);
+        }
+        {
+            UpdateInfo badDigest = found;
+            badDigest.exeDigest = std::string(64, '0');
+            CHECK(!verifyUpdateWith(badDigest, getter, msg));
+            CHECK(msg.find("digest mismatch") != std::string::npos);
+        }
+        {
+            UpdateInfo noDigest = found;
+            noDigest.exeDigest.clear();
+            CHECK(!verifyUpdateWith(noDigest, getter, msg));
+            CHECK(msg.find("no sha256 digest") != std::string::npos);
+            noDigest.fallback = true;
+            CHECK(verifyUpdateWith(noDigest, getter, msg));
+        }
+        {
+            UpdateInfo badSize = found;
+            badSize.exeSize = 999;
+            CHECK(!verifyUpdateWith(badSize, getter, msg));
+            CHECK(msg.find("size mismatch") != std::string::npos);
+        }
+        {
+            FakeHttp bad = http;
+            bad.files[widen(sumsUrl)] = sumsB;
+            bad.files[widen(sigUrl)] = realSigB + "\n";
+            bad.files[widen(exeUrl)] = nonMzBytes;
+            auto badGetter = [&bad](const std::wstring& u, HttpReply& r, std::string& e, size_t m) {
+                return bad.get(u, r, e, m);
+            };
+            UpdateInfo nonMz = found;
+            nonMz.exeDigest = sha256Hex(nonMzBytes);
+            nonMz.exeSize = nonMzBytes.size();
+            CHECK(!verifyUpdateWith(nonMz, badGetter, msg));
+            CHECK(msg.find("MZ header") != std::string::npos);
+        }
+        {
+            UpdateInfo noSums = found;
+            noSums.sumsUrl.clear();
+            CHECK(!verifyUpdateWith(noSums, getter, msg));
+            CHECK(msg.find("SHA256SUMS") != std::string::npos);
+        }
+        {
+            UpdateInfo noSigUrl = found;
+            noSigUrl.sigUrl.clear();
+            CHECK(!verifyUpdateWith(noSigUrl, getter, msg));
+            CHECK(msg.find("SHA256SUMS.txt.sig") != std::string::npos);
+        }
+        {
+            UpdateInfo blocked = found;
+            blocked.exeUrl = "https://evil.example/nightfall.exe";
+            CHECK(!verifyUpdateWith(blocked, getter, msg));
+            CHECK(msg.find("blocked update URL") != std::string::npos);
+        }
+        {
+            FakeHttp bad = http;
+            bad.failures[widen(exeUrl)] = "response too large";
+            auto badGetter = [&bad](const std::wstring& u, HttpReply& r, std::string& e, size_t m) {
+                return bad.get(u, r, e, m);
+            };
+            CHECK(!verifyUpdateWith(found, badGetter, msg));
+            CHECK(msg.find("download failed") != std::string::npos);
+        }
+    }
+
+    // Apply: swap, offsets refresh, rollback protection and recovery.
+    {
+        const UpdateInfo found = checkForUpdateWith(getter, "1.67", exePath);
+        UpdateInfo good = found;
+        good.current = "1.67";
+        http.files[widen(sumsUrl)] = sumsC;
+        http.files[widen(sigUrl)] = realSigC + "\n";
+        http.files[widen(offsetsUrl)] = offsetsJson;
+        std::string msg;
+        CHECK(applyUpdateWith(good, getter, exePath, msg));
+        CHECK(msg.find("updated 1.67 -> 9.9") != std::string::npos);
+        CHECK(msg.find("offsets.json refreshed") != std::string::npos);
+        CHECK(readFile(exePath) == exeBytes);
+        CHECK(readFile(oldPath) == oldBytes);
+        CHECK(!exists(newPath));
+        CHECK(readFile(statePath).find("highest=9.9") != std::string::npos);
+        CHECK(readFile((dir / "offsets.json").wstring()) == offsetsJson);
+
+        // Bad signature: nothing changes on disk.
+        resetDir();
+        http.files[widen(sigUrl)] = realSigB + "\n";
+        CHECK(!applyUpdateWith(good, getter, exePath, msg));
+        CHECK(msg.find("signature") != std::string::npos);
+        CHECK(readFile(exePath) == oldBytes);
+        CHECK(!exists(newPath) && !exists(oldPath) && !exists(statePath));
+        http.files[widen(sigUrl)] = realSigC + "\n";
+
+        // Checksum mismatch: nothing changes on disk.
+        resetDir();
+        http.files[widen(exeUrl)] = badExeBytes;
+        CHECK(!applyUpdateWith(good, getter, exePath, msg));
+        CHECK(msg.find("checksum mismatch") != std::string::npos);
+        CHECK(readFile(exePath) == oldBytes);
+        CHECK(!exists(newPath) && !exists(oldPath));
+        http.files[widen(exeUrl)] = exeBytes;
+
+        // Digest mismatch: nothing changes on disk.
+        resetDir();
+        UpdateInfo badDigest = good;
+        badDigest.exeDigest = std::string(64, '0');
+        CHECK(!applyUpdateWith(badDigest, getter, exePath, msg));
+        CHECK(msg.find("digest mismatch") != std::string::npos);
+        CHECK(readFile(exePath) == oldBytes);
+        CHECK(!exists(newPath) && !exists(oldPath));
+
+        // Non-MZ payload: nothing changes on disk.
+        resetDir();
+        http.files[widen(sumsUrl)] = sumsB;
+        http.files[widen(sigUrl)] = realSigB + "\n";
+        http.files[widen(exeUrl)] = nonMzBytes;
+        UpdateInfo nonMz = good;
+        nonMz.exeDigest = sha256Hex(nonMzBytes);
+        nonMz.exeSize = nonMzBytes.size();
+        CHECK(!applyUpdateWith(nonMz, getter, exePath, msg));
+        CHECK(msg.find("MZ header") != std::string::npos);
+        CHECK(readFile(exePath) == oldBytes);
+        CHECK(!exists(newPath) && !exists(oldPath));
+        http.files[widen(sumsUrl)] = sumsC;
+        http.files[widen(sigUrl)] = realSigC + "\n";
+        http.files[widen(exeUrl)] = exeBytes;
+
+        // Downgrade and same version are refused.
+        resetDir();
+        UpdateInfo older = good;
+        older.latest = "1.66";
+        CHECK(!applyUpdateWith(older, getter, exePath, msg));
+        CHECK(msg.find("refusing downgrade") != std::string::npos);
+        CHECK(readFile(exePath) == oldBytes);
+        UpdateInfo same = good;
+        same.latest = "1.67";
+        CHECK(applyUpdateWith(same, getter, exePath, msg));
+        CHECK(msg.find("already up to date") != std::string::npos);
+        CHECK(readFile(exePath) == oldBytes);
+
+        // State file blocks an older release even when the exe is old.
+        resetDir();
+        std::string stateError;
+        CHECK(writeHighestVersion(exePath, "10.0", stateError));
+        CHECK(!applyUpdateWith(good, getter, exePath, msg));
+        CHECK(msg.find("refusing downgrade") != std::string::npos);
+        CHECK(readFile(exePath) == oldBytes);
+
+        // Bad offsets checksum: exe still updates, offsets refresh is reported.
+        resetDir();
+        http.files[widen(offsetsUrl)] = "bad";
+        CHECK(applyUpdateWith(good, getter, exePath, msg));
+        CHECK(msg.find("offsets.json refresh failed") != std::string::npos);
+        CHECK(readFile(exePath) == exeBytes);
+        CHECK(!exists((dir / "offsets.json").wstring()));
+        http.files[widen(offsetsUrl)] = offsetsJson;
+    }
+
+    // Recovery and leftover cleanup.
+    {
+        resetDir();
+        std::filesystem::remove(std::filesystem::path(exePath), ec);
+        writeFile(newPath, exeBytes);
+        recoverInterruptedUpdateAt(exePath);
+        CHECK(readFile(exePath) == exeBytes);
+        CHECK(!exists(newPath) && !exists(oldPath));
+
+        resetDir();
+        std::filesystem::remove(std::filesystem::path(exePath), ec);
+        writeFile(newPath, "XXbad");
+        writeFile(oldPath, oldBytes);
+        recoverInterruptedUpdateAt(exePath);
+        CHECK(readFile(exePath) == oldBytes);
+        CHECK(!exists(newPath) && !exists(oldPath));
+
+        resetDir();
+        std::filesystem::remove(std::filesystem::path(exePath), ec);
+        writeFile(oldPath, oldBytes);
+        recoverInterruptedUpdateAt(exePath);
+        CHECK(readFile(exePath) == oldBytes);
+        CHECK(!exists(oldPath));
+
+        resetDir();
+        writeFile(newPath, exeBytes);
+        writeFile(oldPath, exeBytes);
+        recoverInterruptedUpdateAt(exePath);
+        CHECK(readFile(exePath) == oldBytes);
+        CHECK(!exists(newPath) && !exists(oldPath));
+
+        resetDir();
+        writeFile(exePath + L".new.tmp", "x");
+        writeFile(statePath + L".tmp", "x");
+        recoverInterruptedUpdateAt(exePath);
+        CHECK(!exists(exePath + L".new.tmp") && !exists(statePath + L".tmp"));
+    }
+
+    // State helpers and auto-apply policy.
+    {
+        CHECK(parseStateVersion("highest=1.68\n") == "1.68");
+        CHECK(parseStateVersion("1.67") == "1.67");
+        CHECK(parseStateVersion("highest=bad").empty());
+        CHECK(parseStateVersion("").empty());
+        resetDir();
+        std::string stateError;
+        CHECK(writeHighestVersion(exePath, "1.68", stateError));
+        CHECK(readHighestVersion(exePath) == "1.68");
+        CHECK(writeHighestVersion(exePath, "1.67", stateError));
+        CHECK(readHighestVersion(exePath) == "1.68");
+        CHECK(shouldAutoApply(true, true, true, false));
+        CHECK(!shouldAutoApply(false, true, true, false));
+        CHECK(!shouldAutoApply(true, false, true, false));
+        CHECK(!shouldAutoApply(true, true, false, false));
+        CHECK(!shouldAutoApply(true, true, true, true));
+    }
+
+    // Update view exposes errors and restart state; auto_update setting round-trips.
+    {
+        UpdateInfo withErr;
+        withErr.checked = true;
+        withErr.error = "release v9.9 is missing SHA256SUMS.txt.sig";
+        setUpdateInfoForTest(withErr);
+        const UpdateCheckView errView = updateCheckView();
+        CHECK(errView.checked && !errView.available && errView.error == withErr.error);
+        CHECK(!errView.restarting && errView.message.empty());
+        clearUpdateRestart();
+        CHECK(!updateRestartRequested());
+        CHECK(updateAppliedMessage().empty());
+
+        resetSettingsDefaults();
+        CHECK(gSet.autoUpdate.load() == true);
+        gSet.autoUpdate = false;
+        const std::string profileText = exportProfileJson();
+        const nlohmann::json pj = nlohmann::json::parse(profileText);
+        CHECK(pj["settings"].contains("auto_update") && pj["settings"]["auto_update"] == false);
+        resetSettingsDefaults();
+        CHECK(gSet.autoUpdate.load() == true);
+        std::string perr;
+        CHECK(importProfileJsonText(profileText, perr));
+        CHECK(gSet.autoUpdate.load() == false);
+        loadSettings(nlohmann::json::parse(R"({"settings":{"auto_update":true}})"));
+        CHECK(gSet.autoUpdate.load() == true);
+        resetSettingsDefaults();
+    }
+
+    std::filesystem::remove_all(dir, ec);
+}
+
 int main(int argc, char** argv)
 {
     // 1.66: resolve offsets.json next to the exe when the cwd has none, so the
@@ -2281,6 +2876,7 @@ int main(int argc, char** argv)
 
     testRound13_67();
     testUndoStack();
+    testAutoUpdate168();
     std::printf("\n%d checks, %d failures\n", gChecks, gFailures);
     return gFailures == 0 ? 0 : 1;
 }

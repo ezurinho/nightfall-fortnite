@@ -245,6 +245,7 @@ int runOverlay(wraith::Process& process, nf::Game& game, const std::string& conf
         app::drawCrosshairOverlay(); // 1.25
         app::drawHudStrip(state); // 1.25
         app::drawMenu(game, configPath, menuOpen, quit);
+        if (app::updateRestartRequested()) quit = true;
 
         overlay.endFrame();
     }
@@ -358,6 +359,20 @@ int main(int argc, char** argv)
 
     if (flags.autoMode) app::gSet.autoPlay = true;
 
+    // 1.68: auto-update also runs while the app waits for Fortnite.
+    auto restartIfRequested = [&]() -> bool {
+        if (!app::updateRestartRequested()) return false;
+        const std::string applied = app::updateAppliedMessage();
+        std::string restartError;
+        if (app::relaunchSelf(restartError))
+            std::printf("[update] %s - new exe started\n", applied.c_str());
+        else
+            std::printf("[update] %s - restart failed: %s\n", applied.c_str(), restartError.c_str());
+        app::clearUpdateRestart();
+        return true;
+    };
+    if (!flags.verify && !flags.dump && !flags.info) app::startUpdateCheck();
+
     // 1.23: full auto. With autoPlay on the attach is retried until Fortnite is
     // running, and when the game closes the overlay waits for the next session
     // and attaches again with aimbot + triggerbot + ESP restored. No click.
@@ -365,6 +380,7 @@ int main(int argc, char** argv)
     bool announcedWait = false;
     for (;;) {
         if (process.attach(app::widen(offsets.module).c_str())) break;
+        if (restartIfRequested()) return 0;
         if (!app::gSet.autoPlay.load()) {
             std::printf("[attach] no process with %s loaded - start Fortnite first\n", offsets.module.c_str());
             return 1;
@@ -373,6 +389,7 @@ int main(int argc, char** argv)
             std::printf("[auto] full auto on - waiting for %s (retry every 2 s)\n", offsets.module.c_str());
             announcedWait = true;
         }
+        app::pollUpdateCheck(false, 0);
         Sleep(2000);
     }
     if (app::gSet.autoPlay.load()) {
@@ -406,6 +423,7 @@ int main(int argc, char** argv)
 
     for (;;) {
         const int rc = runOverlay(process, game, configPath, flags.openMenu, flags.capturable, flags.solid);
+        if (restartIfRequested()) return 0;
         if (rc != 0 || !app::gSet.autoPlay.load()) return rc;
         // 1.23: the game closed. Wait for the next session and attach again.
         std::printf("[auto] game closed - waiting for the next session\n");
@@ -414,6 +432,8 @@ int main(int argc, char** argv)
         Sleep(2000);
         for (;;) {
             if (process.attach(app::widen(offsets.module).c_str())) break;
+            if (restartIfRequested()) return 0;
+            app::pollUpdateCheck(false, 0);
             Sleep(2000);
         }
         app::gSet.aimbot = true;
@@ -422,11 +442,15 @@ int main(int argc, char** argv)
         // 1.66: retry bootstrap in place (the old `continue` jumped back to
         // runOverlay with an unbootstrapped game instead of retrying).
         while (!game.bootstrap()) {
+            if (restartIfRequested()) return 0;
             std::printf("[auto] bootstrap failed after re-attach - retrying\n");
+            app::pollUpdateCheck(false, 0);
             Sleep(2000);
             if (!process.alive()) {
                 for (;;) {
                     if (process.attach(app::widen(offsets.module).c_str())) break;
+                    if (restartIfRequested()) return 0;
+                    app::pollUpdateCheck(false, 0);
                     Sleep(2000);
                 }
             }
