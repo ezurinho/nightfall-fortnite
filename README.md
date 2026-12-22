@@ -508,8 +508,10 @@ Start Fortnite, be in a match, then:
 run.bat
 ```
 
-`INSERT` opens the menu (the overlay becomes interactive while it is open), `END` is the panic
-key (hides the overlay and stops aim). Aim and trigger only fire while the menu is closed. The
+`INSERT` opens the menu (the overlay becomes interactive while it is open) and `END` is the panic
+key (hides the overlay and stops aim). `F12` is the panic disable key: one press turns aimbot,
+triggerbot and ESP off and flashes the status bar and HUD banner for 1.5 s. Both are rebindable
+under Key binds. Aim and trigger only fire while the menu is closed. The
 `run.bat` launcher passes `--no-console` so no console window shows; run `build\nightfall.exe`
 directly when you want the log output. Settings are saved to `offsets.json` on exit and from the
 Config tab.
@@ -545,6 +547,12 @@ src/render.cpp    ESP, radar, menu, HUD
 src/modes.cpp     --verify / --dump / --update-offsets / --update-check / --update
 src/selfupdate.hpp/.cpp  auto update: GitHub release feed, SHA-256 verify, exe swap
 src/espmodel.hpp  pure ESP/radar helpers (feet box, circular radar clamp, visibility filter)
+src/app.hpp       shared settings defaults (hotkeys, Config state) and runtime state
+src/hudlayout.hpp    pure narrow-HUD helpers: compact status line, HUD stats strip text, low-fps chip
+src/menulayout.hpp   pure sidebar layout for the preset block above the shortcut hint
+src/session_clock.hpp pure footer session clock formatting (mm:ss under an hour, h:mm:ss after)
+src/undostack.hpp    pure undo/redo stack for menu settings edits (Ctrl+Z / Ctrl+Y)
+src/update_schedule.hpp  pure timing helpers for the periodic update check
 src/profile_codec.hpp  pure gzip (RFC 1952) + base64 codec for the profile share blob (1.24)
 offsets.json      every version-dependent number
 third_party/      ImGui 1.90 WIP (LianFlow kit), nlohmann/json v3.11.3 (vendored, offline build)
@@ -618,8 +626,9 @@ Version **1.61**: `build\nightfall-tests.exe` prints `5144 checks, 0 failures`; 
 **Detection hygiene already in the build** (what an external overlay can honestly do):
 
 - Minimal process access: `OpenProcess` with `PROCESS_QUERY_LIMITED_INFORMATION |
-  PROCESS_VM_READ | SYNCHRONIZE` only; a writable handle is requested only when a
-  write feature is explicitly used. No debug privilege, no `PROCESS_VM_WRITE` while idle.
+  PROCESS_VM_READ | SYNCHRONIZE` only. `enableWrite()` and `WriteProcessMemory` exist in
+  `src/memory.hpp` for future tooling, but no code path in this build calls them, so the
+  live path never holds a writable handle. No debug privilege is requested.
 - Per-run randomized overlay window class and title (no fixed "nightfall" window name
   in the window census), `WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE`, and
   `SetWindowDisplayAffinity(WDA_EXCLUDEFROMCAPTURE)` so the overlay stays out of screen
@@ -641,7 +650,8 @@ defeat server-side statistics or a kernel anti-cheat. No external tool can hones
 
 ## Status
 
-- Compiles clean with `/W4 /permissive- /std:c++20` on MSVC 14.51.
+- Compiles with `/W4 /permissive- /std:c++20` on MSVC 14.51 (remaining warnings: C4456 in
+  `src/sdk.hpp` and two C4244 float/int conversions in `src/render.cpp`).
 - `tests.bat` runs the pure-helper checks (projection, name decrypt, JSON hex, offsets loading,
   humanize helpers); see its output for the current count.
 - `--update-offsets` validated live against `itsunderscores/Fortnite-Offsets` (build
