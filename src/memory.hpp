@@ -173,6 +173,9 @@ private:
         const HANDLE h = OpenProcess(
             PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_VM_READ | SYNCHRONIZE, FALSE, pid);
         if (!h) return false;
+        // 1.66: close the previous handle before replacing it so re-attaching
+        // (full-auto loop after a game relaunch) never leaks a handle.
+        if (handle_ && handle_ != INVALID_HANDLE_VALUE) CloseHandle(handle_);
         handle_ = h;
         pid_ = pid;
         writable_ = false;

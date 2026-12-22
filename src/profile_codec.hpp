@@ -63,7 +63,7 @@ inline bool base64Decode(const std::string& text, std::string& out)
         if (c == '=') break;
         const char* at = std::strchr(kBase64Alphabet, c);
         if (!at || c == '\0') return false; // strchr never returns the terminator; kept for clarity
-        accum = (accum << 6) | static_cast<int>(at - kBase64Alphabet);
+        accum = ((accum << 6) | static_cast<int>(at - kBase64Alphabet)) & 0xFFFFFF;
         bits += 6;
         if (bits >= 8) {
             bits -= 8;
