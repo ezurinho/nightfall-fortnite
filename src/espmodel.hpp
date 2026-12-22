@@ -1185,4 +1185,88 @@ inline std::string footerMetaText(const std::string& offsetsShort, float fps,
     return out;
 }
 
+// ===== 1.69: radar basis, compass, loot filter and hidden tint =====
+
+// Ground-plane camera basis for a yaw angle, same as worldToScreen:
+// yaw 0 looks along +X and +Y is to the right. Returns lateral (right) and
+// forward offsets in the same unit as dx / dy.
+inline void groundLocal(float dx, float dy, float yawDeg, float& lateral, float& forward)
+{
+    const float rad = yawDeg * 3.14159265f / 180.f;
+    const float c = std::cos(rad), s = std::sin(rad);
+    lateral = -dx * s + dy * c;
+    forward = dx * c + dy * s;
+}
+
+// Radar blip from a world offset in cm. Camera-up mode puts the camera
+// forward on top. North-up mode puts world +X (north) on top and +Y (east)
+// on the right. Clamps to the radar circle like radarBlip.
+inline RadarBlip radarBlipWorld(float dx, float dy, float yawDeg, float rangeM, bool northUp)
+{
+    if (!std::isfinite(dx) || !std::isfinite(dy) || !std::isfinite(yawDeg) || !std::isfinite(rangeM) || rangeM <= 0.f)
+        return {};
+    float lateral = 0.f, forward = 0.f;
+    if (northUp) {
+        lateral = dy;
+        forward = dx;
+    } else {
+        groundLocal(dx, dy, yawDeg, lateral, forward);
+    }
+    return radarBlip(lateral * 0.01f, forward * 0.01f, rangeM);
+}
+
+// Compass point angle in radians, clockwise from up. point: 0 = N (+X),
+// 1 = E (+Y), 2 = S (-X), 3 = W (-Y). In camera-up mode the ring turns with
+// the yaw; in north-up mode it stays fixed.
+inline float radarCompassAngle(int point, float yawDeg, bool northUp)
+{
+    float deg = static_cast<float>((point & 3) * 90);
+    if (!northUp) deg -= yawDeg;
+    deg = std::fmod(deg, 360.f);
+    if (deg < 0.f) deg += 360.f;
+    return deg * 3.14159265f / 180.f;
+}
+
+// Player arrow angle in radians, clockwise from up. Camera-up points up;
+// north-up turns with the camera yaw.
+inline float radarArrowAngle(float yawDeg, bool northUp)
+{
+    if (!northUp || !std::isfinite(yawDeg)) return 0.f;
+    float deg = std::fmod(yawDeg, 360.f);
+    if (deg < 0.f) deg += 360.f;
+    return deg * 3.14159265f / 180.f;
+}
+
+// Loot filter: rarity at or above minRarity (0 = all, 5 = mythic) and inside
+// maxDistance (<= 0 means no limit).
+inline bool lootVisible(int rarity, double distance, int minRarity, float maxDistance)
+{
+    if (minRarity < 0) minRarity = 0;
+    if (minRarity > 5) minRarity = 5;
+    if (rarity < minRarity) return false;
+    if (maxDistance > 0.f && distance > static_cast<double>(maxDistance)) return false;
+    return true;
+}
+
+// Loot label with an optional distance: "Ranger AR  42 m".
+inline std::string lootLabel(const std::string& raw, size_t maxLen, double distance, bool showDistance)
+{
+    std::string out = lootShortName(raw, maxLen);
+    if (!showDistance || !std::isfinite(distance) || distance < 0.0) return out;
+    char buf[24]{};
+    std::snprintf(buf, sizeof(buf), "  %.0f m", distance);
+    return out + buf;
+}
+
+// Alpha for a player the visibility check marks as hidden. Visible players
+// and the disabled option keep full alpha. Hidden ones fade to 45%.
+inline float visibilityAlpha(bool visible, bool dimHidden, float hiddenAlpha = 0.45f)
+{
+    if (!dimHidden || visible) return 1.f;
+    if (!std::isfinite(hiddenAlpha)) return 0.45f;
+    if (hiddenAlpha < 0.15f) hiddenAlpha = 0.15f;
+    if (hiddenAlpha > 1.f) hiddenAlpha = 1.f;
+    return hiddenAlpha;
+}
+
 } // namespace nf

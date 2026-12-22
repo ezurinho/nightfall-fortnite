@@ -274,6 +274,13 @@ void loadSettings(const nlohmann::json& j)
     gSet.reduceMotion = jsonBool(s, "reduce_motion", gSet.reduceMotion.load());
     gSet.radarPulse = jsonBool(s, "radar_pulse", gSet.radarPulse.load());
     gSet.onboardingDone = jsonBool(s, "onboarding_done", gSet.onboardingDone.load());
+    // 1.69: radar compass, north-up mode, loot filters, hidden player tint.
+    gSet.radarCompass = jsonBool(s, "radar_compass", gSet.radarCompass.load());
+    gSet.radarNorthUp = jsonBool(s, "radar_north_up", gSet.radarNorthUp.load());
+    gSet.lootMinRarity = clampInt(jsonInt(s, "loot_min_rarity", gSet.lootMinRarity.load()), 0, 5);
+    gSet.lootMaxDistance = clampFloat(jsonFloat(s, "loot_max_distance", gSet.lootMaxDistance.load()), 20.f, 500.f);
+    gSet.lootDistance = jsonBool(s, "loot_distance", gSet.lootDistance.load());
+    gSet.dimHidden = jsonBool(s, "dim_hidden", gSet.dimHidden.load());
     app::gMenuScale = clampInt(static_cast<int>(jsonFloat(s, "menu_scale", static_cast<float>(app::gMenuScale.load()))), 80, 140);
     if (s.contains("name_filter") && s["name_filter"].is_string()) {
         const std::string f = s["name_filter"].get<std::string>();
@@ -353,6 +360,9 @@ void resetSettingsDefaults()
     gSet.themeId = 0; gSet.nullAimFallback = true; gSet.radarPulse = true; gSet.advancedView = false;
     gSet.reduceMotion = false;
     gSet.onboardingDone = false;
+    gSet.radarCompass = true; gSet.radarNorthUp = false;
+    gSet.lootMinRarity = 0; gSet.lootMaxDistance = 250.f; gSet.lootDistance = true;
+    gSet.dimHidden = true;
     app::gMenuScale = 100;
     for (int i = 0; i < 32; ++i) gSet.nameFilter[i].store(0);
 }
@@ -471,6 +481,12 @@ bool saveSettings(const std::string& path)
         { "reduce_motion", gSet.reduceMotion.load() },
         { "radar_pulse", gSet.radarPulse.load() },
         { "onboarding_done", gSet.onboardingDone.load() },
+        { "radar_compass", gSet.radarCompass.load() },
+        { "radar_north_up", gSet.radarNorthUp.load() },
+        { "loot_min_rarity", gSet.lootMinRarity.load() },
+        { "loot_max_distance", gSet.lootMaxDistance.load() },
+        { "loot_distance", gSet.lootDistance.load() },
+        { "dim_hidden", gSet.dimHidden.load() },
         { "menu_scale", app::gMenuScale.load() },
         { "name_filter", std::string(gSet.nameFilter[0].load() == 0 ? "" : nameFilterString()) }
     };
@@ -600,6 +616,12 @@ std::string exportProfileJson()
         { "reduce_motion", gSet.reduceMotion.load() },
         { "radar_pulse", gSet.radarPulse.load() },
         { "onboarding_done", gSet.onboardingDone.load() },
+        { "radar_compass", gSet.radarCompass.load() },
+        { "radar_north_up", gSet.radarNorthUp.load() },
+        { "loot_min_rarity", gSet.lootMinRarity.load() },
+        { "loot_max_distance", gSet.lootMaxDistance.load() },
+        { "loot_distance", gSet.lootDistance.load() },
+        { "dim_hidden", gSet.dimHidden.load() },
         { "menu_scale", app::gMenuScale.load() },
         { "name_filter", std::string(gSet.nameFilter[0].load() == 0 ? "" : nameFilterString()) }
     };

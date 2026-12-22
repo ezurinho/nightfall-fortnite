@@ -76,6 +76,15 @@ std::string keyName(int vk)
     return nf::keyDisplayName(vk);
 }
 
+// 1.69: scale the alpha channel of a packed color (0..1 factor).
+ImU32 scaleColorAlpha(ImU32 color, float scale)
+{
+    if (!(scale > 0.f) || scale >= 1.f) return color;
+    const unsigned a = (color >> 24) & 0xFFu;
+    const unsigned na = static_cast<unsigned>(static_cast<float>(a) * scale);
+    return (color & 0x00FFFFFFu) | (na << 24);
+}
+
 void pollKeyCapture()
 {
     KeyCapture& state = capture();
@@ -455,6 +464,9 @@ std::string snapshotState()
     j["crosshairGap"] = gSet.crosshairGap.load();
     j["crosshairColor"] = gSet.crosshairColor.load();
     j["renderScale"] = gSet.renderScale.load(); // 1.24
+    j["radarCompass"] = gSet.radarCompass.load(); j["radarNorthUp"] = gSet.radarNorthUp.load(); // 1.69
+    j["lootMinRarity"] = gSet.lootMinRarity.load(); j["lootMaxDistance"] = gSet.lootMaxDistance.load();
+    j["lootDistance"] = gSet.lootDistance.load(); j["dimHidden"] = gSet.dimHidden.load();
     return j.dump();
 }
 
@@ -530,6 +542,9 @@ void applySnapshotState(const std::string& state)
     flt("crosshairGap", gSet.crosshairGap); // 1.25
     num("triggerDelay", gSet.triggerDelay); num("boxStyle", gSet.boxStyle); num("humanizeCurve", gSet.humanizeCurve);
     num("aimReactionMs", gSet.aimReactionMs); num("aimHitbox", gSet.aimHitbox); num("triggerHoldMs", gSet.triggerHoldMs);
+    flag("radarCompass", gSet.radarCompass); flag("radarNorthUp", gSet.radarNorthUp); // 1.69
+    num("lootMinRarity", gSet.lootMinRarity); flt("lootMaxDistance", gSet.lootMaxDistance);
+    flag("lootDistance", gSet.lootDistance); flag("dimHidden", gSet.dimHidden);
 }
 
 // Undo stack (pure logic in undostack.hpp so it is unit tested).
@@ -1057,9 +1072,8 @@ void drawEsp()
     // 1.9: FOV arrows: for each player not on screen, a small triangle on the
     // FOV circle pointing at their bearing (classic external-cheat indicator).
     if (gSet.fovArrows.load() && gSet.aimbot.load() && st.camera.valid) {
-        const float rad = static_cast<float>(st.camera.angles.y) * 3.14159265f / 180.f;
-        const nf::Vec3 forward{ std::sin(rad), std::cos(rad), 0.0 };
-        const nf::Vec3 right{ std::cos(rad), -std::sin(rad), 0.0 };
+        // 1.69: same yaw basis as worldToScreen (yaw 0 = +X, +Y = right).
+        const float yawDeg = static_cast<float>(st.camera.angles.y);
         const float ringRadius = gSet.aimFov.load() > 40.f ? gSet.aimFov.load() : 140.f;
         for (const auto& p : st.players) {
             if (!visiblePlayer(p, myTeam) || !p.hasHead || !p.hasRoot) continue;
@@ -1068,9 +1082,9 @@ void drawEsp()
                 && hx2 > 0.f && hy2 > 0.f && hx2 < width && hy2 < height;
             if (onScreen) continue;
             const nf::Vec3 delta = p.head - st.camera.location;
-            const float lateral = static_cast<float>(delta.x * right.x + delta.y * right.y) / 100.f;
-            const float fwd = static_cast<float>(delta.x * forward.x + delta.y * forward.y) / 100.f;
-            const nf::FovArrow arrow = nf::fovArrow(lateral, fwd, cx, cy, ringRadius);
+            float lateral = 0.f, fwd = 0.f;
+            nf::groundLocal(static_cast<float>(delta.x), static_cast<float>(delta.y), yawDeg, lateral, fwd);
+            const nf::FovArrow arrow = nf::fovArrow(lateral / 100.f, fwd / 100.f, cx, cy, ringRadius);
             if (!arrow.visible) continue;
             const float a = arrow.angle;
             const float tipX = arrow.x + std::cos(a) * 7.f;
@@ -1078,7 +1092,8 @@ void drawEsp()
             const float bx = arrow.x - std::cos(a) * 3.f;
             const float by = arrow.y - std::sin(a) * 3.f;
             const float px = -std::sin(a) * 4.f, py = std::cos(a) * 4.f;
-            const ImU32 col = teamColor(p.team);
+            const ImU32 col = scaleColorAlpha(teamColor(p.team),
+                nf::visibilityAlpha(p.visible, gSet.dimHidden.load()));
             draw->AddTriangleFilled(ImVec2(tipX, tipY), ImVec2(bx + px, by + py), ImVec2(bx - px, by - py),
                 IM_COL32(0, 0, 0, 110));
             draw->AddTriangleFilled(ImVec2(tipX, tipY), ImVec2(bx + px, by + py), ImVec2(bx - px, by - py), col);
@@ -1119,6 +1134,8 @@ void drawEsp()
         // 1.26: distance fade — the locked target keeps full alpha so the aim
         // never loses its highlight; everything else eases down near max range.
         const float distFade = locked ? 1.f : nf::distanceFadeAlpha(p.distance, gSet.maxDistance.load());
+        // 1.69: dim players the visibility check marks as hidden. Locked stays full.
+        const float visA = locked ? 1.f : nf::visibilityAlpha(p.visible, gSet.dimHidden.load());
         ImU32 color = locked ? IM_COL32(255, 205, 70, 255) : teamColor(p.team);
         // 1.44: knocked players read orange.
         if (!locked && p.dbno) {
@@ -1126,10 +1143,7 @@ void drawEsp()
             nf::knockedTint(r, g, bl, true, gSet.knockedTintOn.load());
             color = (color & 0xFF000000u) | (bl << 16) | (g << 8) | r;
         }
-        if (distFade < 1.f) {
-            const unsigned a0 = (color & 0xFF000000u) >> 24;
-            color = (color & 0x00FFFFFFu) | (static_cast<unsigned>(static_cast<float>(a0) * distFade) << 24);
-        }
+        color = scaleColorAlpha(color, distFade * visA);
 
         // 1.4: ESP parity pack. Box style (full / corner / filled / 3D) and
         // badges (BOT, KNOCKED) so the overlay carries the same information as
@@ -1167,7 +1181,7 @@ void drawEsp()
             const char* badge = p.dbno ? "KNOCKED" : "BOT";
             const ImVec2 size = widgets::textSize(theme::tinyFont, 12.f, badge);
             const ImVec2 at(left + boxWidth * 0.5f - size.x * 0.5f, top - size.y - (gSet.names.load() ? 20.f : 2.f));
-            const ImU32 badgeColor = p.dbno ? IM_COL32(255, 160, 80, 240) : IM_COL32(176, 184, 200, 230);
+            const ImU32 badgeColor = scaleColorAlpha(p.dbno ? IM_COL32(255, 160, 80, 240) : IM_COL32(176, 184, 200, 230), visA);
             widgets::text(draw, theme::tinyFont, 12.f, ImVec2(at.x + 1.f, at.y + 1.f), IM_COL32(0, 0, 0, 190), badge);
             widgets::text(draw, theme::tinyFont, 12.f, at, badgeColor, badge);
         }
@@ -1182,8 +1196,8 @@ void drawEsp()
             }
             // 1.36: width percent + color mode (team / accent / white).
             ImU32 skelColor = color;
-            if (gSet.skeletonColorMode.load() == 1) skelColor = IM_COL32(255, 200, 60, 235);
-            else if (gSet.skeletonColorMode.load() == 2) skelColor = IM_COL32(240, 240, 240, 235);
+            if (gSet.skeletonColorMode.load() == 1) skelColor = scaleColorAlpha(IM_COL32(255, 200, 60, 235), visA);
+            else if (gSet.skeletonColorMode.load() == 2) skelColor = scaleColorAlpha(IM_COL32(240, 240, 240, 235), visA);
             const float skelW = nf::skeletonLineWidth(gSet.skeletonWidthPct.load());
             drawEspSkeleton(draw, points, ok, skelColor, skelW, true);
         }
@@ -1257,9 +1271,12 @@ void drawLoot()
     const int height = static_cast<int>(display.y);
     if (width < 2 || height < 2) return;
     ImDrawList* draw = ImGui::GetBackgroundDrawList();
-    const double maxDist = gSet.maxDistance.load();
+    const int minRarity = gSet.lootMinRarity.load();
+    const float lootMaxDist = gSet.lootMaxDistance.load();
+    const bool showLootDist = gSet.lootDistance.load();
     for (const auto& item : st.loot) {
-        if (maxDist > 0.f && item.distance > maxDist) continue;
+        // 1.69: rarity and loot range filters.
+        if (!nf::lootVisible(item.rarity, item.distance, minRarity, lootMaxDist)) continue;
         if (!nf::passesDistanceFilter(item.distance, gSet.minDistance.load())) continue;
         float sx = 0.f, sy = 0.f;
         if (!nf::worldToScreen(st.camera, item.location, width, height, sx, sy)) continue;
@@ -1267,12 +1284,12 @@ void drawLoot()
         int r = 0, g = 0, b = 0;
         nf::rarityColor(item.rarity, r, g, b);
         const ImU32 col = IM_COL32(r, g, b, 230);
-        const std::string label = nf::lootShortName(item.name);
-        const ImVec2 ts = ImGui::CalcTextSize(label.c_str());
+        const std::string label = nf::lootLabel(item.name, 22, item.distance, showLootDist);
+        const ImVec2 ts = widgets::textSize(theme::tinyFont, 12.f, label.c_str());
         draw->AddCircleFilled(ImVec2(sx, sy), 3.f, col);
         draw->AddCircle(ImVec2(sx, sy), 5.f, IM_COL32(0, 0, 0, 130), 12, 1.f);
-        draw->AddText(ImVec2(sx + 9.f, sy - ts.y * 0.5f + 1.f), IM_COL32(0, 0, 0, 170), label.c_str());
-        draw->AddText(ImVec2(sx + 8.f, sy - ts.y * 0.5f), col, label.c_str());
+        widgets::text(draw, theme::tinyFont, 12.f, ImVec2(sx + 9.f, sy - ts.y * 0.5f + 1.f), IM_COL32(0, 0, 0, 190), label.c_str());
+        widgets::text(draw, theme::tinyFont, 12.f, ImVec2(sx + 8.f, sy - ts.y * 0.5f), col, label.c_str());
     }
 }
 
@@ -1289,9 +1306,8 @@ void drawRadarAt(ImDrawList* draw, const ImVec2& center, float radius, float ran
             if (p.self && p.hasRoot) return p.root;
         return st.camera.location;
     }();
-    const float rad = static_cast<float>(st.camera.angles.y) * 3.14159265f / 180.f;
-    const nf::Vec3 forward{ std::sin(rad), std::cos(rad), 0.0 };
-    const nf::Vec3 right{ std::cos(rad), -std::sin(rad), 0.0 };
+    const float yawDeg = static_cast<float>(st.camera.angles.y);
+    const bool northUp = gSet.radarNorthUp.load();
     const int myTeam = findLocalTeam(st);
     localTeamCache = myTeam;
     const ImVec2 display = ImGui::GetIO().DisplaySize;
@@ -1328,6 +1344,29 @@ void drawRadarAt(ImDrawList* draw, const ImVec2& center, float radius, float ran
             IM_COL32(235, 235, 235, 80), 1.2f);
     }
 
+    // 1.69: compass ring. N is world +X (north), E is +Y (east). In camera-up
+    // mode the ring turns with the yaw; in north-up mode it stays fixed.
+    if (gSet.radarCompass.load() && radius >= 36.f) {
+        const float baseDeg = northUp ? 0.f : -yawDeg;
+        for (int i = 0; i < 8; ++i) {
+            const float a = (static_cast<float>(i) * 45.f + baseDeg) * 3.14159265f / 180.f;
+            const float inner = (i % 2 == 0) ? radius - 6.f : radius - 4.f;
+            draw->AddLine(ImVec2(center.x + std::sin(a) * inner, center.y - std::cos(a) * inner),
+                ImVec2(center.x + std::sin(a) * radius, center.y - std::cos(a) * radius),
+                IM_COL32(235, 235, 235, (i % 2 == 0) ? 95 : 45), 1.f);
+        }
+        static const char* kCardinals[] = { "N", "E", "S", "W" };
+        for (int i = 0; i < 4; ++i) {
+            const float a = nf::radarCompassAngle(i, yawDeg, northUp);
+            const ImVec2 ts = widgets::textSize(theme::tinyFont, 11.f, kCardinals[i]);
+            const float lr = radius - 15.f;
+            const ImVec2 lp(center.x + std::sin(a) * lr - ts.x * 0.5f,
+                center.y - std::cos(a) * lr - ts.y * 0.5f);
+            widgets::text(draw, theme::tinyFont, 11.f, ImVec2(lp.x + 1.f, lp.y + 1.f), IM_COL32(0, 0, 0, 180), kCardinals[i]);
+            widgets::text(draw, theme::tinyFont, 11.f, lp, i == 0 ? theme::accentBright() : theme::mutedText, kCardinals[i]);
+        }
+    }
+
     // Sweep wedge: a 50-degree trail behind the rotating scan line.
     if (!reduceMotion) {
         const float sweep = nf::radarSweepAngle(static_cast<float>(ImGui::GetTime()), false);
@@ -1351,8 +1390,12 @@ void drawRadarAt(ImDrawList* draw, const ImVec2& center, float radius, float ran
         float halfAngle = std::atan(std::tan(halfY) * aspect);
         if (halfAngle > 1.5f) halfAngle = 1.5f;
         if (halfAngle < 0.1f) halfAngle = 0.1f;
-        const ImVec2 leftEdge(center.x - std::sin(halfAngle) * radius, center.y - std::cos(halfAngle) * radius);
-        const ImVec2 rightEdge(center.x + std::sin(halfAngle) * radius, center.y - std::cos(halfAngle) * radius);
+        // 1.69: in north-up mode the cone turns with the camera yaw.
+        const float centerA = northUp ? yawDeg * 3.14159265f / 180.f : 0.f;
+        const float aL = centerA - halfAngle;
+        const float aR = centerA + halfAngle;
+        const ImVec2 leftEdge(center.x + std::sin(aL) * radius, center.y - std::cos(aL) * radius);
+        const ImVec2 rightEdge(center.x + std::sin(aR) * radius, center.y - std::cos(aR) * radius);
         draw->AddTriangleFilled(center, leftEdge, rightEdge, IM_COL32(120, 190, 255, 30));
         draw->AddLine(center, leftEdge, IM_COL32(120, 190, 255, 100), 1.f);
         draw->AddLine(center, rightEdge, IM_COL32(120, 190, 255, 100), 1.f);
@@ -1400,13 +1443,9 @@ void drawRadarAt(ImDrawList* draw, const ImVec2& center, float radius, float ran
         const auto& p = st.players[pi];
         if (!visiblePlayer(p, myTeam) || !p.hasRoot) continue;
         const nf::Vec3 delta = p.root - origin;
-        const float lx = static_cast<float>(delta.x * right.x + delta.y * right.y);
-        const float lz = static_cast<float>(delta.x * forward.x + delta.y * forward.y);
-        const float metresX = lx / 100.f;
-        const float metresZ = lz / 100.f;
-        // 1.4: circular clamp (radarBlip) instead of the old square cull; blips
-        // beyond range sit on the rim.
-        const nf::RadarBlip blip = nf::radarBlip(metresX, metresZ, range);
+        // 1.69: same camera basis as worldToScreen, or fixed north-up.
+        const nf::RadarBlip blip = nf::radarBlipWorld(
+            static_cast<float>(delta.x), static_cast<float>(delta.y), yawDeg, range, northUp);
 
         const bool locked = gAimTarget.load() != 0 && p.pawn == gAimTarget.load();
         const ImVec2 at(center.x + blip.x * radius, center.y - blip.y * radius);
@@ -1420,9 +1459,8 @@ void drawRadarAt(ImDrawList* draw, const ImVec2& center, float radius, float ran
                 for (int ti = 0; ti < trail.size - 1; ++ti) {
                     const nf::Vec3 tp{ trail.xAt(ti), trail.yAt(ti), trail.zAt(ti) };
                     const nf::Vec3 tDelta = tp - origin;
-                    const float tlx = static_cast<float>(tDelta.x * right.x + tDelta.y * right.y);
-                    const float tlz = static_cast<float>(tDelta.x * forward.x + tDelta.y * forward.y);
-                    const nf::RadarBlip tb = nf::radarBlip(tlx / 100.f, tlz / 100.f, range);
+                    const nf::RadarBlip tb = nf::radarBlipWorld(
+                        static_cast<float>(tDelta.x), static_cast<float>(tDelta.y), yawDeg, range, northUp);
                     const int alpha = 20 + (70 * ti) / (trail.size > 1 ? trail.size - 1 : 1);
                     draw->AddCircleFilled(ImVec2(center.x + tb.x * radius, center.y - tb.y * radius),
                         1.6f, IM_COL32(235, 235, 235, alpha), 8);
@@ -1478,19 +1516,24 @@ void drawRadarAt(ImDrawList* draw, const ImVec2& center, float radius, float ran
         }
     }
 
-    // Player marker: white triangle with a dark outline.
-    const ImVec2 tri[3] = { ImVec2(center.x, center.y - 8.f),
-        ImVec2(center.x - 5.5f, center.y + 5.f), ImVec2(center.x + 5.5f, center.y + 5.f) };
-    draw->AddTriangleFilled(ImVec2(tri[0].x, tri[0].y - 1.5f), ImVec2(tri[1].x - 1.5f, tri[1].y + 1.5f),
-        ImVec2(tri[2].x + 1.5f, tri[2].y + 1.5f), IM_COL32(0, 0, 0, 150));
+    // Player marker: white triangle with a dark outline. In north-up mode it
+    // turns with the camera yaw.
+    const float arrowA = nf::radarArrowAngle(yawDeg, northUp);
+    const float arrowC = std::cos(arrowA), arrowS = std::sin(arrowA);
+    const auto rotPt = [&](float x, float y) {
+        return ImVec2(center.x + x * arrowC - y * arrowS, center.y + x * arrowS + y * arrowC);
+    };
+    const ImVec2 tri[3] = { rotPt(0.f, -8.f), rotPt(-5.5f, 5.f), rotPt(5.5f, 5.f) };
+    const ImVec2 triBack[3] = { rotPt(0.f, -9.5f), rotPt(-7.f, 6.5f), rotPt(7.f, 6.5f) };
+    draw->AddTriangleFilled(triBack[0], triBack[1], triBack[2], IM_COL32(0, 0, 0, 150));
     draw->AddTriangleFilled(tri[0], tri[1], tri[2], IM_COL32(255, 255, 255, 235));
 
-    // Range label at the bottom of the disc.
+    // Range label below the disc.
     if (!preview || radius >= 60.f) {
         char label[24]{};
         std::snprintf(label, sizeof(label), "%.0f m", static_cast<double>(range));
         const ImVec2 ts = widgets::textSize(theme::tinyFont, 12.f, label);
-        const ImVec2 lp(center.x - ts.x * 0.5f, center.y + radius - 18.f);
+        const ImVec2 lp(center.x - ts.x * 0.5f, center.y + radius + 3.f);
         draw->AddRectFilled(ImVec2(lp.x - 6.f, lp.y - 1.f), ImVec2(lp.x + ts.x + 6.f, lp.y + ts.y + 1.f),
             IM_COL32(8, 10, 14, 170), 6.f);
         widgets::text(draw, theme::tinyFont, 12.f, lp, theme::mutedText, label);
@@ -1659,8 +1702,9 @@ State previewRadarState()
         p.team = 1;
         p.hasRoot = true;
         p.distance = dists[i];
+        // 1.69: bearing from +X (north), same as the camera yaw basis.
         const double a = bearings[i] * 3.14159265 / 180.0;
-        p.root = { dists[i] * 100.0 * std::sin(a), dists[i] * 100.0 * std::cos(a), 0.0 };
+        p.root = { dists[i] * 100.0 * std::cos(a), dists[i] * 100.0 * std::sin(a), 0.0 };
         p.name = "player";
         fake.players.push_back(p);
     }
@@ -2103,6 +2147,20 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
                 toggle("badges", "Badges (BOT / KNOCKED)", gSet.badges, "Small label above the box for bots and knocked players");
                 toggle("teamcolors", "Team colors", gSet.teamColors, "Same team cyan, enemies red instead of a per-team palette");
                 toggle("loot", "Loot ESP", gSet.lootEsp, "Names and rarity colors for world loot actors");
+                if (gSet.lootEsp.load()) {
+                    // 1.69: loot rarity and range filters.
+                    static const char* kLootRarity[] = { "All", "Uncommon+", "Rare+", "Epic+", "Legendary+", "Mythic" };
+                    int lootRarity = gSet.lootMinRarity.load();
+                    if (lootRarity < 0 || lootRarity > 5) lootRarity = 0;
+                    if (widgets::comboRow("lootrarity", "Loot min rarity", &lootRarity, kLootRarity, 6,
+                            "Hide loot below this rarity"))
+                        gSet.lootMinRarity = lootRarity;
+                    float lootRange = gSet.lootMaxDistance.load();
+                    if (widgets::sliderRow("lootrange", "Loot distance", &lootRange, 20.f, 500.f, "%.0f m",
+                            "Hide loot farther than this"))
+                        gSet.lootMaxDistance = lootRange;
+                    toggle("lootdist", "Loot distance label", gSet.lootDistance, "Show metres next to each loot item");
+                }
                 toggle("specalert", "Spectator alert", gSet.spectatorAlert, "Flash an eyes chip when someone starts watching"); // 1.34
                 {
                     int fillPct = gSet.boxFillPct.load();
@@ -2128,6 +2186,8 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
             {
                 widgets::Card card("filters", "Visibility & filters", "Who is drawn and at what range", 5);
                 toggle("team", "Team filter", gSet.teamCheck, "Hide players on your own team");
+                toggle("dimhidden", "Dim hidden players", gSet.dimHidden,
+                    "Draw players the visibility check marks as hidden at 45% alpha"); // 1.69
                 if (advOnly()) {
                     toggle("visibleOnly", "Visible only (heuristic)", gSet.visibleOnly,
                         "Skip players whose mesh was not rendered recently (Seconds vs LastRenderTime)");
@@ -2321,8 +2381,12 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
 
         if (page == 2) {
             {
-                widgets::Card card("radar", "Radar", "Top-down blips rotated by your camera yaw", 2);
+                widgets::Card card("radar", "Radar", "Top-down blips; camera-up or north-up", 2);
                 toggle("radar", "Radar", gSet.radar, "Show the radar in the bottom-left corner");
+                toggle("radarcompass", "Compass ring", gSet.radarCompass,
+                    "N / E / S / W around the radar; N is world +X"); // 1.69
+                toggle("radarnorth", "North up", gSet.radarNorthUp,
+                    "Keep the map fixed north-up; the player arrow turns with the camera"); // 1.69
                 if (advOnly()) {
                     toggle("cone", "View cone", gSet.radarCone, "Shade the area your camera is looking at");
                     toggle("smart", "Smart radar", gSet.smartRadar,

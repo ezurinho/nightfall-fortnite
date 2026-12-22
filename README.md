@@ -5,14 +5,17 @@ Read-only external overlay for **Fortnite** (Unreal Engine 5,
 rights, follows a public pointer chain, and draws in its own layered window.
 No DLL injection, no hooks, no writes to the game process.
 
-[![Download nightfall.exe](https://img.shields.io/badge/Download-v1.68-2f855a?style=for-the-badge&logo=github)](https://github.com/ezurinho/nightfall-fortnite/releases/latest)
+[![Download nightfall.exe](https://img.shields.io/badge/Download-v1.69-2f855a?style=for-the-badge&logo=github)](https://github.com/ezurinho/nightfall-fortnite/releases/latest)
 
 ## What it does
 
-- **ESP**: corner boxes, 16-bone skeleton, names, distance, snaplines, health,
-  knocked and bot filters, optional visible-only heuristic.
-- **Radar**: 2D blip map with view cone, smart off-camera markers, FOV arrows and
-  a nearest-enemy distance chip.
+- **ESP**: corner boxes, 16-bone skeleton, names, distance, snaplines, knocked
+  and bot filters, optional visible-only heuristic and a dim tint for players
+  the visibility check marks as hidden.
+- **Loot ESP**: names, rarity colors and optional distance labels, with a
+  minimum rarity filter and its own loot range.
+- **Radar**: 2D blip map with view cone, compass ring (N / E / S / W), north-up
+  mode, smart off-camera markers, FOV arrows and a nearest-enemy distance chip.
 - **Aimbot**: humanized aiming with ease curves, jitter, reaction delay, target
   stickiness, hitbox choice and velocity prediction. Moves the mouse with
   relative `SendInput`.
@@ -25,8 +28,9 @@ No DLL injection, no hooks, no writes to the game process.
 - **HUD stats strip**: fps, 1% low, peak fps, average frame time, local clock,
   uptime, session hits, best chain, peak hits per minute and a `LOW` fps warning.
 - **Current settings**: hit chain window slider (300-2000 ms), three profile
-  quick slots, aim toggle, head dot, trigger-requires-aim, custom binds and two
-  panic keys (`END` hide, `F12` disable aim/trigger/ESP).
+  quick slots, aim toggle, head dot, trigger-requires-aim, loot rarity and
+  range filters, radar compass and north-up mode, dim hidden players, custom
+  binds and two panic keys (`END` hide, `F12` disable aim/trigger/ESP).
 - **Auto-update**: at launch and every 10 minutes the app checks GitHub for a
   new release, downloads it, checks the signature, checksum, GitHub digest and
   size, swaps the exe and restarts itself. Missing or bad checks fail closed.
@@ -44,7 +48,7 @@ The release exe is unsigned.
 
 ```bat
 build.bat        :: build nightfall.exe
-tests.bat        :: headless checks (5538 checks, 0 failures at 1.68)
+tests.bat        :: headless checks (5677 checks, 0 failures at 1.69)
 ```
 
 Start Fortnite, get in a match, then run `run.bat` (`--no-console`).
@@ -91,11 +95,12 @@ docs/                offsets notes, render previews, research notes
 
 ## Tested and not tested
 
-- Tested headless: `tests.bat` prints **5538 checks, 0 failures** at 1.68.
+- Tested headless: `tests.bat` prints **5677 checks, 0 failures** at 1.69.
   The checks cover projection, name decrypt, JSON, offsets loading, humanize
-  helpers, HUD/layout helpers, config round-trips, presets and the full
-  auto-update path with a fake HTTP layer (signature, digest, checksum, API
-  fallback, swap, rollback protection and recovery).
+  helpers, radar basis and compass angles, loot filters, hidden tint,
+  HUD/layout helpers, config round-trips, presets and the full auto-update path
+  with a fake HTTP layer (signature, digest, checksum, API fallback, swap,
+  rollback protection and recovery).
 - Tested against public data: `--update-offsets` was validated against a public
   44.10 offset dump; offsets are documented in `docs/OFFSETS-CURRENT.md`.
 - **Not verified against a live Fortnite client.** The game was not run in this
