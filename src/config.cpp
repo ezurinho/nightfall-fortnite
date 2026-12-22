@@ -174,7 +174,7 @@ void loadSettings(const nlohmann::json& j)
     gSet.radarCone = jsonBool(s, "radar_cone", gSet.radarCone.load());
     gSet.smartRadar = jsonBool(s, "smart_radar", gSet.smartRadar.load());
     gSet.radarSize = clampFloat(jsonFloat(s, "radar_size", gSet.radarSize.load()), 80.f, 360.f);
-    gSet.radarRange = clampFloat(jsonFloat(s, "radar_range", gSet.radarRange.load()), 20.f, 400.f);
+    gSet.radarRange = clampFloat(jsonFloat(s, "radar_range", gSet.radarRange.load()), 20.f, 800.f);
     gSet.fovCircle = jsonBool(s, "fov_circle", gSet.fovCircle.load());
     gSet.fovArrows = jsonBool(s, "fov_arrows", gSet.fovArrows.load());
     gSet.hud = jsonBool(s, "hud", gSet.hud.load());

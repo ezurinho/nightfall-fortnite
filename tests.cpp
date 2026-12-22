@@ -1648,9 +1648,15 @@ static void testRound12_66()
         CHECK(gSet.triggerRadius.load() == 40.f);
         CHECK(gSet.triggerDelay.load() == 1000);
         CHECK(gSet.radarSize.load() == 80.f);
-        CHECK(gSet.radarRange.load() == 400.f);
+        CHECK(gSet.radarRange.load() == 800.f);
         CHECK(gSet.themeId.load() == 3);
         CHECK(gMenuScale.load() == 140);
+        resetSettingsDefaults();
+    }
+    // 1.66: the 800 m radar hotkey preset survives a reload (not clamped to 400).
+    {
+        loadSettings(nlohmann::json::parse(R"({"settings":{"radar_range":800}})"));
+        CHECK(gSet.radarRange.load() == 800.f);
         resetSettingsDefaults();
     }
     // 1.66: offsets.json with a null meta object loads with defaults instead of throwing.
