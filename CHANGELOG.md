@@ -1,5 +1,12 @@
 # nightfall changelog
 
+## 1.59 — session hit counter in the HUD stats strip
+
+- Every hit-marker fire bumps a session total and the HUD strip names it once
+  the first hit lands: ` | hits 27` (`hitsText` in `src/humanize.hpp`,
+  counter `gHitHits`). Zero hits stay silent — an empty overlay adds nothing.
+- Version 1.59 everywhere; 5136 checks (3 new rows), renders regenerated.
+
 ## 1.58 — frame time in the HUD stats strip
 
 - The HUD stats strip names the average frame time right after the avg/low
