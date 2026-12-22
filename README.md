@@ -377,13 +377,13 @@ The menu header now has a visible **Simple / Advanced** pill (next to the logo):
   press it again to restore. Rebindable in the Config tab.
 - **Panic disable key (1.24)** — a second panic bind (`panic_disable_key`, default F12, rebindable in Key binds) that instantly turns aimbot, triggerbot and ESP off and flashes the status bar / HUD banner for 1.5 s; holding it does not re-trigger.
 - **Profile share (1.24)** — copy the whole setup to the clipboard as `NF1:` + base64(gzip) or save/load it as a file (`nightfall-profile.txt`) from Config → Profile share; same bundle as `--export-profile` / `--import-profile`.
-- **Quick toggle keys (1.2)** — `INSERT` toggles ESP and `DELETE` toggles the aimbot without opening the menu; both keys appear in the Aimbot tab and can be rebound from the Config tab like the menu, aim, trigger and panic keys. New `esp_toggle_key` / `aim_toggle_key` settings are saved and loaded with the rest.
+- **Quick toggle keys (1.2)** - `INSERT` toggles ESP and `DELETE` toggles the aimbot without opening the menu; both keys appear in the Aimbot tab and can be rebound from the Config tab like the menu, aim, trigger and panic keys. `INSERT` is also the default menu key, so out of the box one press opens the menu and toggles ESP together; rebind one of them to keep the ESP toggle menu-free. New `esp_toggle_key` / `aim_toggle_key` settings are saved and loaded with the rest.
 - **Offsets age line (1.2)** — the Config tab shows `offsets <build> · updated N days ago` (or `updated today` / `age unknown`) read from the loaded offsets.json mtime and build string, so it is obvious when Fortnite patched and `--update-offsets` should be run.
 - **Offsets updater** — `nightfall --update-offsets` downloads the current public
   `itsunderscores/Fortnite-Offsets` dump and merges the engine / player / aim keys.
 - **Config tab caching + reset keys (1.6)** — the offsets age line no longer re-opens and parses
   `offsets.json` every frame (cached by mtime, refreshed at most once a second), and a **Reset keys**
-  button restores the default binds (INSERT menu/ESP, MOUSE2 aim, MOUSE5 trigger, END panic, DELETE aimbot).
+  button restores the default binds (INSERT menu/ESP, MOUSE2 aim, MOUSE5 trigger, END panic, F12 panic disable, DELETE aimbot).
 - **Visible only heuristic (1.5)** — optional render-time visibility check (public 44.x method:
   `lastRender + 0.06 >= lastSubmit` on the mesh, `renderVisible` in `src/espmodel.hpp`). Off until
   `player.MeshLastSubmit` / `player.MeshLastRender` are set in `offsets.json` (both default `0x0` in
