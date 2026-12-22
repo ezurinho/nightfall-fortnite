@@ -6,9 +6,12 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <cstdio>
 #include <string>
+#include <vector>
 
 #include "hudlayout.hpp"
+#include "session_clock.hpp"
 
 namespace nf {
 
@@ -362,6 +365,7 @@ inline int parseThemeId(const std::string& text)
     if (text == "midnight" || text == "1") return 1;
     if (text == "neon" || text == "2") return 2;
     if (text == "glass" || text == "3") return 3;
+    if (text == "ember" || text == "4") return 4;
     return 0;
 }
 inline const char* themeName(int id)
@@ -370,6 +374,7 @@ inline const char* themeName(int id)
     case 1: return "Midnight";
     case 2: return "Neon";
     case 3: return "Glass";
+    case 4: return "Ember";
     default: return "Aurora";
     }
 }
@@ -386,6 +391,7 @@ inline ThemePalette themePalette(int id)
     case 1: return { { 0.035f, 0.043f, 0.078f }, { 0.063f, 0.078f, 0.133f }, { 0.29f, 0.42f, 0.87f }, { 0.55f, 0.67f, 0.98f }, { 0.88f, 0.90f, 0.96f } };
     case 2: return { { 0.043f, 0.024f, 0.063f }, { 0.086f, 0.051f, 0.114f }, { 1.00f, 0.27f, 0.72f }, { 1.00f, 0.55f, 0.85f }, { 0.96f, 0.92f, 0.98f } };
     case 3: return { { 0.078f, 0.086f, 0.106f }, { 0.133f, 0.145f, 0.176f }, { 0.45f, 0.85f, 0.90f }, { 0.70f, 0.94f, 0.96f }, { 0.92f, 0.95f, 0.98f } };
+    case 4: return { { 0.078f, 0.055f, 0.047f }, { 0.125f, 0.086f, 0.071f }, { 1.00f, 0.56f, 0.36f }, { 1.00f, 0.75f, 0.60f }, { 0.96f, 0.93f, 0.90f } };
     default: return { { 0.071f, 0.071f, 0.078f }, { 0.110f, 0.114f, 0.133f }, { 0.679f, 0.561f, 0.914f }, { 0.792f, 0.710f, 0.980f }, { 0.871f, 0.871f, 0.886f } };
     }
 }
@@ -1042,6 +1048,140 @@ inline std::string hudStripText(bool worldOk, size_t players, double nearest,
         std::snprintf(suffix, sizeof(suffix), " | peak %.0f", static_cast<double>(peak));
         out += suffix;
     }
+    return out;
+}
+
+// ===== 1.67: UI helpers (pure, tested) =====
+
+// Key label for the menu pills and the HUD hotkey strip. 0 means "not bound"
+// so an empty slot reads as Unbound instead of the raw "VK 0x00".
+inline std::string keyDisplayName(int vk)
+{
+    switch (vk) {
+    case 0: return "Unbound";
+    case 0x01: return "MOUSE1";
+    case 0x02: return "MOUSE2";
+    case 0x04: return "MOUSE3";
+    case 0x05: return "MOUSE4";
+    case 0x06: return "MOUSE5";
+    case 0x2D: return "INSERT";
+    case 0x2E: return "DELETE";
+    case 0x24: return "HOME";
+    case 0x23: return "END";
+    case 0x21: return "PGUP";
+    case 0x22: return "PGDN";
+    case 0x20: return "SPACE";
+    case 0xA0: return "LSHIFT";
+    case 0xA1: return "RSHIFT";
+    case 0xA2: return "LCTRL";
+    case 0xA3: return "RCTRL";
+    case 0x09: return "TAB";
+    case 0x14: return "CAPS";
+    default: break;
+    }
+    if (vk >= 0x70 && vk <= 0x7B) return "F" + std::to_string(vk - 0x70 + 1);
+    if ((vk >= 'A' && vk <= 'Z') || (vk >= '0' && vk <= '9'))
+        return std::string(1, static_cast<char>(vk));
+    char buf[16]{};
+    std::snprintf(buf, sizeof(buf), "VK 0x%02X", vk & 0xFF);
+    return buf;
+}
+
+// WCAG 2.2 relative-luminance contrast ratio between two sRGB colors (0..255).
+// 1.0 for identical colors, 21.0 for black on white. Used by tests to keep the
+// theme text and accent above the 4.5:1 / 3:1 thresholds.
+inline float contrastRatio(int r1, int g1, int b1, int r2, int g2, int b2)
+{
+    const auto channel = [](int c) {
+        const float s = static_cast<float>(c < 0 ? 0 : (c > 255 ? 255 : c)) / 255.f;
+        return s <= 0.03928f ? s / 12.92f : std::pow((s + 0.055f) / 1.055f, 2.4f);
+    };
+    const float l1 = 0.2126f * channel(r1) + 0.7152f * channel(g1) + 0.0722f * channel(b1);
+    const float l2 = 0.2126f * channel(r2) + 0.7152f * channel(g2) + 0.0722f * channel(b2);
+    const float hi = l1 > l2 ? l1 : l2;
+    const float lo = l1 > l2 ? l2 : l1;
+    return (hi + 0.05f) / (lo + 0.05f);
+}
+
+// Frame-rate independent approach with a reduced-motion snap: when motion is
+// reduced the value jumps straight to the target, otherwise it eases with the
+// same dt * speed step the widgets used before.
+inline float animApproach(float current, float target, float dt, float speed, bool reduceMotion)
+{
+    if (reduceMotion) return target;
+    const float step = dt > 0.f ? dt * speed : 1.f;
+    const float k = step > 1.f ? 1.f : step;
+    return current + (target - current) * k;
+}
+
+// Radar sweep angle in radians (0..2pi) for a rotating scan line. Reduced
+// motion pins it at 0 so the radar stays still.
+inline float radarSweepAngle(float t, bool reduceMotion, float periodSeconds = 4.f)
+{
+    if (reduceMotion || !std::isfinite(t) || !(periodSeconds > 0.f)) return 0.f;
+    const float phase = std::fmod(t / periodSeconds, 1.f);
+    return (phase < 0.f ? phase + 1.f : phase) * 6.2831853f;
+}
+
+// Top-left HUD status card: a status dot tone plus label/value segments. The
+// renderer draws the segments with muted labels and tone-colored values; the
+// plain-text hudNarrowText stays for narrow displays.
+struct HudSegment {
+    std::string label;
+    std::string value;
+    int tone = 0; // 0 neutral, 1 ok, 2 warn, 3 bad
+};
+
+struct HudStatusModel {
+    int tone = 0; // overall status dot
+    std::vector<HudSegment> segments;
+};
+
+inline HudStatusModel hudStatusModel(bool worldOk, size_t players, double nearest,
+    bool cameraOk, float fps, float peak = 0.f)
+{
+    HudStatusModel m;
+    if (!worldOk) m.tone = 2;
+    else if (players == 0 || !cameraOk) m.tone = 2;
+    else m.tone = 1;
+    m.segments.push_back({ "world", worldOk ? "ok" : "none", worldOk ? 1 : 2 });
+    m.segments.push_back({ "players", std::to_string(players), players > 0 ? 1 : 0 });
+    if (nearest >= 0.0) {
+        char buf[32]{};
+        std::snprintf(buf, sizeof(buf), "%.0f m", nearest);
+        m.segments.push_back({ "nearest", buf, 0 });
+    }
+    m.segments.push_back({ "camera", cameraOk ? "ok" : "none", cameraOk ? 1 : 2 });
+    char fpsBuf[32]{};
+    std::snprintf(fpsBuf, sizeof(fpsBuf), "%.0f", static_cast<double>(fps));
+    m.segments.push_back({ "fps", fpsBuf, fps >= 45.f ? 1 : (fps > 0.f ? 2 : 0) });
+    if (hudShowPeak(fps, peak)) {
+        char pk[32]{};
+        std::snprintf(pk, sizeof(pk), "%.0f", static_cast<double>(peak));
+        m.segments.push_back({ "peak", pk, 0 });
+    }
+    return m;
+}
+
+// Footer right side: offsets freshness, frame rate, session clock and the
+// read-only marker, joined with the same "  ·  " separator as footerRightText.
+inline std::string footerMetaText(const std::string& offsetsShort, float fps,
+    bool clockOn, uint64_t elapsedSec)
+{
+    std::string out;
+    const auto add = [&out](const std::string& part) {
+        if (part.empty()) return;
+        if (!out.empty()) out += "  \u00b7  ";
+        out += part;
+    };
+    add(offsetsShort);
+    if (std::isfinite(fps) && fps > 0.f) {
+        char buf[32]{};
+        std::snprintf(buf, sizeof(buf), "%.0f fps", static_cast<double>(fps));
+        add(buf);
+    }
+    if (clockOn) add("session " + sessionClockText(elapsedSec));
+    add("read-only");
     return out;
 }
 

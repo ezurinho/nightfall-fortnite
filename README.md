@@ -5,7 +5,7 @@ Read-only external overlay for **Fortnite** (Unreal Engine 5,
 rights, follows a public pointer chain, and draws in its own layered window.
 No DLL injection, no hooks, no writes to the game process.
 
-[![Download nightfall.exe](https://img.shields.io/badge/Download-v1.66-2f855a?style=for-the-badge&logo=github)](https://github.com/ezurinho/nightfall-fortnite/releases/latest)
+[![Download nightfall.exe](https://img.shields.io/badge/Download-v1.67-2f855a?style=for-the-badge&logo=github)](https://github.com/ezurinho/nightfall-fortnite/releases/latest)
 
 ## What it does
 
@@ -17,9 +17,11 @@ No DLL injection, no hooks, no writes to the game process.
   stickiness, hitbox choice and velocity prediction. Moves the mouse with
   relative `SendInput`.
 - **Triggerbot**: delayed, randomized click inside a pixel radius.
-- **Menu**: Simple and Advanced views, dark theme, RGB accent option, undo/redo,
-  Legit / Legit+ / Semi-rage / Rage presets, profile share, keybind conflict
-  warning and reduced-motion support.
+- **Menu**: Simple and Advanced views, five themes (Aurora, Midnight, Neon,
+  Glass, Ember) with clickable swatches, RGB accent option, Reduce motion
+  toggle, undo/redo, Legit / Legit+ / Semi-rage / Rage presets, profile share,
+  keybind conflict marks, live ESP and radar previews, and status chips on the
+  Info page.
 - **HUD stats strip**: fps, 1% low, peak fps, average frame time, local clock,
   uptime, session hits, best chain, peak hits per minute and a `LOW` fps warning.
 - **Current settings**: hit chain window slider (300-2000 ms), three profile
@@ -40,7 +42,7 @@ The release exe is unsigned.
 
 ```bat
 build.bat        :: build nightfall.exe
-tests.bat        :: headless checks (5239 checks, 0 failures at 1.66)
+tests.bat        :: headless checks (5355 checks, 0 failures at 1.67)
 ```
 
 Start Fortnite, get in a match, then run `run.bat` (`--no-console`).
@@ -87,7 +89,7 @@ docs/                offsets notes, render previews, research notes
 
 ## Tested and not tested
 
-- Tested headless: `tests.bat` prints **5239 checks, 0 failures** at 1.66.
+- Tested headless: `tests.bat` prints **5355 checks, 0 failures** at 1.67.
   The checks cover projection, name decrypt, JSON, offsets loading, humanize
   helpers, HUD/layout helpers, config round-trips, presets and update recovery.
 - Tested against public data: `--update-offsets` was validated against a public

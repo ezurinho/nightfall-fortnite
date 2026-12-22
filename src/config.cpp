@@ -269,7 +269,8 @@ void loadSettings(const nlohmann::json& j)
     gSet.targetHud = jsonBool(s, "target_hud", gSet.targetHud.load());
     gSet.zeroDecrypt = jsonBool(s, "zero_decrypt", gSet.zeroDecrypt.load());
     gSet.nullAimFallback = jsonBool(s, "null_aim_fallback", gSet.nullAimFallback.load());
-    gSet.themeId = clampInt(static_cast<int>(jsonFloat(s, "theme_id", static_cast<float>(gSet.themeId.load()))), 0, 3);
+    gSet.themeId = clampInt(static_cast<int>(jsonFloat(s, "theme_id", static_cast<float>(gSet.themeId.load()))), 0, 4);
+    gSet.reduceMotion = jsonBool(s, "reduce_motion", gSet.reduceMotion.load());
     gSet.radarPulse = jsonBool(s, "radar_pulse", gSet.radarPulse.load());
     gSet.onboardingDone = jsonBool(s, "onboarding_done", gSet.onboardingDone.load());
     app::gMenuScale = clampInt(static_cast<int>(jsonFloat(s, "menu_scale", static_cast<float>(app::gMenuScale.load()))), 80, 140);
@@ -348,6 +349,7 @@ void resetSettingsDefaults()
     gSet.autoUpdateOffsets = true; gSet.spectators = true; gSet.lootEsp = false; gSet.minDistance = 0.f;
     gSet.teamColors = true; gSet.rgbAccent = true; gSet.autoPlay = true; gSet.targetHud = true; gSet.zeroDecrypt = false;
     gSet.themeId = 0; gSet.nullAimFallback = true; gSet.radarPulse = true; gSet.advancedView = false;
+    gSet.reduceMotion = false;
     gSet.onboardingDone = false;
     app::gMenuScale = 100;
     for (int i = 0; i < 32; ++i) gSet.nameFilter[i].store(0);
@@ -464,6 +466,7 @@ bool saveSettings(const std::string& path)
         { "zero_decrypt", gSet.zeroDecrypt.load() },
         { "null_aim_fallback", gSet.nullAimFallback.load() },
         { "theme_id", gSet.themeId.load() },
+        { "reduce_motion", gSet.reduceMotion.load() },
         { "radar_pulse", gSet.radarPulse.load() },
         { "onboarding_done", gSet.onboardingDone.load() },
         { "menu_scale", app::gMenuScale.load() },
@@ -591,6 +594,7 @@ std::string exportProfileJson()
         { "zero_decrypt", gSet.zeroDecrypt.load() },
         { "null_aim_fallback", gSet.nullAimFallback.load() },
         { "theme_id", gSet.themeId.load() },
+        { "reduce_motion", gSet.reduceMotion.load() },
         { "radar_pulse", gSet.radarPulse.load() },
         { "onboarding_done", gSet.onboardingDone.load() },
         { "menu_scale", app::gMenuScale.load() },

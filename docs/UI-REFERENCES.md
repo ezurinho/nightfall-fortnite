@@ -28,6 +28,50 @@ other LianFlow repos are an empty repo, a zip-only repo, and a GPL-3.0 blur fork
 LianFlow as *visual reference only* - do not copy more code from it into nightfall.
 `JaminCO/LianFlow-Frontend` is an unrelated Neo X hackathon project.
 
+## 1.67 UI pass (December 2026)
+
+Short pass on the menu, HUD, ESP and radar. All new text is in simple English.
+
+Sources checked for this pass:
+
+- WCAG 2.2 contrast rules (1.4.3 text 4.5:1, 1.4.11 UI parts 3:1) and the
+  relative-luminance formula. The theme palettes are tested against these
+  numbers in `tests.cpp`.
+- Dear ImGui `FONTS.md` and `imgui_draw.cpp` for font sizes and draw list
+  order. The kit uses Poppins 12 / 14 / 17 / 21.
+- Radar and minimap design notes: fixed rings, a sweep wedge, a range label,
+  blip outlines and a clear locked marker.
+- `docs/UI-REFERENCES.md` sections 1 and 2 (LianFlow, imgui-glass-menu,
+  imgui-facet, imgui-modern-kit) for motion timing, reduced motion and
+  contrast targets.
+
+What changed:
+
+- **Themes**: Ember added as theme 4. Config shows five swatches with color
+  dots. `theme_id` clamps to 0..4.
+- **Reduce motion**: new setting. `nf::animApproach` snaps, the menu blobs
+  stop, the radar sweep is fixed and the FOV pulse is off. Saved in
+  offsets.json and profiles.
+- **Team colors**: `localTeamCache` was never set, so `teamColor()` returned
+  white for every player. It is set in `drawEsp`, `drawRadarAt` and the ESP
+  preview now.
+- **HUD**: status card with dot, brand and label/value pairs
+  (`nf::hudStatusModel`), hint pill, keycap hotkey strip, panic banner, saved
+  pill, low-fps pill. The hotkey strip moves right of the radar when the radar
+  is on.
+- **ESP**: shared `drawEspBox` / `drawEspSkeleton` helpers with dark underlay,
+  gold locked brackets, FOV ring underlay, hit marker underlay, name and
+  distance pills, head dot, snapline underlay.
+- **Radar**: `drawRadarAt` with rings, ticks, sweep wedge, range label, blip
+  outlines, gold diamond for the locked target, threat ring and trails.
+- **Menu**: 820x700 window, open fade, page header with icon tile and divider,
+  card icons, scroll chevron, footer with accent dot and status dot, live ESP
+  preview, radar preview card, restyled crosshair preview, keybind conflict
+  dot, Info page status chips and Check for updates button.
+- **Key labels**: `nf::keyDisplayName` shows "Unbound" for key 0.
+- **Preview tool**: 1080x800 canvas, 5 themes, new `NF_PREVIEW_ESP=1` scene
+  (1920x1080 fake match frame with HUD, ESP, loot, radar, crosshair, strip).
+
 ---
 
 ## 1. Source survey (concrete parameters from source)
