@@ -272,6 +272,9 @@ struct Offsets {
     uintptr_t bIsDying = 0, bIsDBNO = 0, bIsABot = 0, platform = 0;
     uintptr_t botMask = 0x08; // 44.x bIsABot is a bitfield byte (old dump mask 0x8)
     uintptr_t spectators = 0, spectatorArray = 0x48; // 1.11: local pawn spectator list
+    // 1.71: optional vitals on the PlayerState (AFortPlayerStateZone). 0 = off.
+    uintptr_t health = 0, maxHealth = 0, shield = 0, maxShield = 0;
+    uintptr_t overshield = 0, maxOvershield = 0;
     // 1.5: optional visibility heuristic offsets on the mesh (0 = disabled).
     uintptr_t meshLastSubmit = 0, meshLastRender = 0;
 
@@ -355,6 +358,12 @@ struct Offsets {
         platform = jsonHex(p, "Platform", platform);
         spectators = jsonHex(p, "Spectators", spectators);
         spectatorArray = jsonHex(p, "SpectatorArray", spectatorArray);
+        health = jsonHex(p, "Health", health);
+        maxHealth = jsonHex(p, "MaxHealth", maxHealth);
+        shield = jsonHex(p, "Shield", shield);
+        maxShield = jsonHex(p, "MaxShield", maxShield);
+        overshield = jsonHex(p, "Overshield", overshield);
+        maxOvershield = jsonHex(p, "MaxOvershield", maxOvershield);
         meshLastSubmit = jsonHex(p, "MeshLastSubmit", meshLastSubmit);
         meshLastRender = jsonHex(p, "MeshLastRender", meshLastRender);
 
@@ -445,6 +454,13 @@ struct Player {
     bool hasBone[kBoneSlots]{};
     double distance = 0.0; // metres
     int spectators = -1; // 1.11: local pawn spectator count (-1 = offset missing)
+    // 1.71: optional vitals from the PlayerState (AFortPlayerStateZone).
+    float health = 0.f, maxHealth = 0.f;
+    float shield = 0.f, maxShield = 0.f;
+    float overshield = 0.f, maxOvershield = 0.f;
+    bool hasHealth = false;
+    bool hasShield = false;
+    bool hasOvershield = false;
 };
 
 // 1.11: world loot
@@ -623,6 +639,39 @@ public:
             p.dbno = pm_.readOr<uint8_t>(statePtr + off_.bIsDBNO, 0) != 0;
             p.name = readName(statePtr);
             p.spectators = localSpectators;
+
+            // 1.71: optional vitals on the PlayerState. Offsets default to 0,
+            // so an old offsets.json does no extra reads and the bars stay off.
+            if (off_.health != 0 && off_.maxHealth != 0) {
+                const float hp = pm_.readOr<float>(statePtr + off_.health, 0.f);
+                const float maxHp = pm_.readOr<float>(statePtr + off_.maxHealth, 0.f);
+                if (std::isfinite(hp) && std::isfinite(maxHp) && maxHp > 0.f && maxHp <= 100000.f
+                    && hp >= 0.f && hp <= 100000.f) {
+                    p.health = hp;
+                    p.maxHealth = maxHp;
+                    p.hasHealth = true;
+                }
+            }
+            if (off_.shield != 0 && off_.maxShield != 0) {
+                const float sh = pm_.readOr<float>(statePtr + off_.shield, 0.f);
+                const float maxSh = pm_.readOr<float>(statePtr + off_.maxShield, 0.f);
+                if (std::isfinite(sh) && std::isfinite(maxSh) && maxSh > 0.f && maxSh <= 100000.f
+                    && sh >= 0.f && sh <= 100000.f) {
+                    p.shield = sh;
+                    p.maxShield = maxSh;
+                    p.hasShield = true;
+                }
+            }
+            if (off_.overshield != 0 && off_.maxOvershield != 0) {
+                const float os = pm_.readOr<float>(statePtr + off_.overshield, 0.f);
+                const float maxOs = pm_.readOr<float>(statePtr + off_.maxOvershield, 0.f);
+                if (std::isfinite(os) && std::isfinite(maxOs) && maxOs > 0.f && maxOs <= 100000.f
+                    && os >= 0.f && os <= 100000.f) {
+                    p.overshield = os;
+                    p.maxOvershield = maxOs;
+                    p.hasOvershield = true;
+                }
+            }
 
             readBones(p, worldSeconds);
             if (!p.hasHead && p.hasBone[kBonePelvis]) {

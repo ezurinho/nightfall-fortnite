@@ -55,7 +55,13 @@
     "MeshLastSubmit": "0x0",
     "MeshLastRender": "0x0",
     "Spectators": "0xB48",
-    "SpectatorArray": "0x48"
+    "SpectatorArray": "0x48",
+    "Health": "0xD9C",
+    "MaxHealth": "0xDA0",
+    "Shield": "0xDA4",
+    "MaxShield": "0xDA8",
+    "Overshield": "0xDAC",
+    "MaxOvershield": "0xDB0"
   },
   "aim": {
     "TargetedFortPawn": "0x17C8",

@@ -3,6 +3,7 @@
 #include "humanize.hpp"
 
 #include <windows.h>
+#include <mmsystem.h>
 
 #include <algorithm>
 #include <cmath>
@@ -69,6 +70,20 @@ void sendLeftButton(bool down)
     input.type = INPUT_MOUSE;
     input.mi.dwFlags = down ? MOUSEEVENTF_LEFTDOWN : MOUSEEVENTF_LEFTUP;
     SendInput(1, &input, sizeof(input));
+}
+
+// 1.71: play the trigger beep at the configured volume. A short in-memory
+// WAV goes through PlaySound so the volume slider really changes loudness.
+void playAlertBeep()
+{
+    const int volume = gSet.soundVolume.load();
+    if (volume <= 0) return;
+    static std::vector<uint8_t> wav;
+    PlaySoundA(nullptr, nullptr, 0); // stop the old beep before replacing the buffer
+    wav = nf::buildBeepWav(880, 40, volume);
+    if (!wav.empty())
+        PlaySoundA(reinterpret_cast<LPCSTR>(wav.data()), nullptr,
+            SND_MEMORY | SND_ASYNC | SND_NODEFAULT);
 }
 
 int localTeam(const std::vector<nf::Player>& players)
@@ -476,9 +491,11 @@ void triggerStep(const nf::Camera& cam, uintptr_t mePawn,
         trig.tapReadyAt = now + static_cast<ULONGLONG>(gSet.triggerTapMs.load());
     }
     // 1.25: optional beep on fire, capped cadence so bursts do not drone.
+    // 1.71: the beep uses the configured volume (0 = silent).
     if (gSet.soundAlerts.load()) {
         if (nf::soundBeepAllowed(now, trig.lastBeep)) {
-            if (Beep(880, 40)) trig.lastBeep = now;
+            playAlertBeep();
+            trig.lastBeep = now;
         }
     }
     // 1.28: hit-marker window (render reads the clock; seconds here via QPC-free tick math).

@@ -5,13 +5,15 @@ Read-only external overlay for **Fortnite** (Unreal Engine 5,
 rights, follows a public pointer chain, and draws in its own layered window.
 No DLL injection, no hooks, no writes to the game process.
 
-[![Download nightfall.exe](https://img.shields.io/badge/Download-v1.70-2f855a?style=for-the-badge&logo=github)](https://github.com/ezurinho/nightfall-fortnite/releases/latest)
+[![Download nightfall.exe](https://img.shields.io/badge/Download-v1.71-2f855a?style=for-the-badge&logo=github)](https://github.com/ezurinho/nightfall-fortnite/releases/latest)
 
 ## What it does
 
 - **ESP**: corner boxes, 16-bone skeleton, names, distance, snaplines, knocked
   and bot filters, optional visible-only heuristic and a dim tint for players
-  the visibility check marks as hidden.
+  the visibility check marks as hidden. Optional health, shield and overshield
+  bars sit left of the box when the `player.Health` / `player.Shield` offsets
+  are in `offsets.json` (they ship in the default file).
 - **Loot ESP**: names, rarity colors and optional distance labels, with a
   minimum rarity filter and its own loot range.
 - **Radar**: 2D blip map with view cone, compass ring (N / E / S / W), north-up
@@ -29,8 +31,9 @@ No DLL injection, no hooks, no writes to the game process.
   uptime, session hits, best chain, peak hits per minute and a `LOW` fps warning.
 - **Current settings**: hit chain window slider (300-2000 ms), three profile
   quick slots, aim toggle, head dot, trigger-requires-aim, loot rarity and
-  range filters, radar compass and north-up mode, dim hidden players, custom
-  binds and two panic keys (`END` hide, `F12` disable aim/trigger/ESP).
+  range filters, radar compass and north-up mode, dim hidden players, health /
+  shield / overshield bars, beep volume, custom binds and two panic keys
+  (`END` hide, `F12` disable aim/trigger/ESP).
 - **Auto-update**: at launch and every 10 minutes the app checks GitHub for a
   new release, downloads it, checks the signature, checksum, GitHub digest and
   size, swaps the exe and restarts itself. Missing or bad checks fail closed.
@@ -51,7 +54,7 @@ The release exe is unsigned.
 
 ```bat
 build.bat        :: build nightfall.exe
-tests.bat        :: headless checks (5798 checks, 0 failures at 1.70)
+tests.bat        :: headless checks (5916 checks, 0 failures at 1.71)
 ```
 
 Start Fortnite, get in a match, then run `run.bat` (`--no-console`).
@@ -98,21 +101,23 @@ docs/                offsets notes, render previews, research notes
 
 ## Tested and not tested
 
-- Tested headless: `tests.bat` prints **5798 checks, 0 failures** at 1.70.
+- Tested headless: `tests.bat` prints **5916 checks, 0 failures** at 1.71.
   The checks cover projection, name decrypt, JSON, offsets loading, humanize
-  helpers, radar basis and compass angles, loot filters, hidden tint,
-  HUD/layout helpers, config round-trips, presets and the full auto-update path
-  with a fake HTTP layer (signature, digest, checksum, API fallback, swap,
-  rollback protection and recovery).
+  helpers, radar basis and compass angles, loot filters, hidden tint, vitals
+  bars, beep WAV builder, HUD/layout helpers, config round-trips, presets and
+  the full auto-update path with a fake HTTP layer (signature, digest,
+  checksum, API fallback, swap, rollback protection and recovery).
 - Tested with a real process fixture: the test starts a child process with a
   fake UE5 object graph and reads it with the normal reader. It covers attach
   by module name and pid, the world chain, camera, players, bones, names,
-  visibility, loot, image scan, write path and handle cleanup.
+  visibility, loot, health/shield/overshield, image scan, write path and
+  handle cleanup.
 - Tested against public data: `--update-offsets` was validated against a public
   44.10 offset dump; offsets are documented in `docs/OFFSETS-CURRENT.md`.
 - **Not verified against a live Fortnite client.** The game was not run in this
-  build environment. The pointer chain and bone ids come from public 44.10
-  dumps and need `--verify` in a match.
+  build environment. The pointer chain, bone ids and the optional health /
+  shield offsets come from public 44.10 dumps and the 44.10 SDK and need
+  `--verify` in a match.
 - **The packaged exe was not launched on the user's PC** in this round. The
   build and tests ran headless.
 - A read-only external overlay still has a visible process handle and window to
