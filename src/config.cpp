@@ -163,16 +163,18 @@ void loadSettings(const nlohmann::json& j)
     gSet.showDbno = jsonBool(s, "show_dbno", gSet.showDbno.load());
     gSet.aimbot = jsonBool(s, "aimbot", gSet.aimbot.load());
     gSet.triggerbot = jsonBool(s, "triggerbot", gSet.triggerbot.load());
-    gSet.aimFov = jsonFloat(s, "aim_fov", gSet.aimFov.load());
-    gSet.aimSmooth = jsonFloat(s, "aim_smooth", gSet.aimSmooth.load());
-    gSet.maxDistance = jsonFloat(s, "max_distance", gSet.maxDistance.load());
-    gSet.triggerRadius = jsonFloat(s, "trigger_radius", gSet.triggerRadius.load());
-    gSet.triggerDelay = jsonInt(s, "trigger_delay_ms", gSet.triggerDelay.load());
+    // 1.66: clamp the slider-backed ranges on load too, so a hand-edited or
+    // corrupted profile cannot feed negative/absurd values into the renderer.
+    gSet.aimFov = clampFloat(jsonFloat(s, "aim_fov", gSet.aimFov.load()), 10.f, 600.f);
+    gSet.aimSmooth = clampFloat(jsonFloat(s, "aim_smooth", gSet.aimSmooth.load()), 1.f, 30.f);
+    gSet.maxDistance = clampFloat(jsonFloat(s, "max_distance", gSet.maxDistance.load()), 0.f, 1000.f);
+    gSet.triggerRadius = clampFloat(jsonFloat(s, "trigger_radius", gSet.triggerRadius.load()), 1.f, 40.f);
+    gSet.triggerDelay = clampInt(jsonInt(s, "trigger_delay_ms", gSet.triggerDelay.load()), 0, 1000);
     gSet.radar = jsonBool(s, "radar", gSet.radar.load());
     gSet.radarCone = jsonBool(s, "radar_cone", gSet.radarCone.load());
     gSet.smartRadar = jsonBool(s, "smart_radar", gSet.smartRadar.load());
-    gSet.radarSize = jsonFloat(s, "radar_size", gSet.radarSize.load());
-    gSet.radarRange = jsonFloat(s, "radar_range", gSet.radarRange.load());
+    gSet.radarSize = clampFloat(jsonFloat(s, "radar_size", gSet.radarSize.load()), 80.f, 360.f);
+    gSet.radarRange = clampFloat(jsonFloat(s, "radar_range", gSet.radarRange.load()), 20.f, 800.f);
     gSet.fovCircle = jsonBool(s, "fov_circle", gSet.fovCircle.load());
     gSet.fovArrows = jsonBool(s, "fov_arrows", gSet.fovArrows.load());
     gSet.hud = jsonBool(s, "hud", gSet.hud.load());
@@ -267,10 +269,10 @@ void loadSettings(const nlohmann::json& j)
     gSet.targetHud = jsonBool(s, "target_hud", gSet.targetHud.load());
     gSet.zeroDecrypt = jsonBool(s, "zero_decrypt", gSet.zeroDecrypt.load());
     gSet.nullAimFallback = jsonBool(s, "null_aim_fallback", gSet.nullAimFallback.load());
-    gSet.themeId = static_cast<int>(jsonFloat(s, "theme_id", static_cast<float>(gSet.themeId.load())));
+    gSet.themeId = clampInt(static_cast<int>(jsonFloat(s, "theme_id", static_cast<float>(gSet.themeId.load()))), 0, 3);
     gSet.radarPulse = jsonBool(s, "radar_pulse", gSet.radarPulse.load());
     gSet.onboardingDone = jsonBool(s, "onboarding_done", gSet.onboardingDone.load());
-    app::gMenuScale = static_cast<int>(jsonFloat(s, "menu_scale", static_cast<float>(app::gMenuScale.load())));
+    app::gMenuScale = clampInt(static_cast<int>(jsonFloat(s, "menu_scale", static_cast<float>(app::gMenuScale.load()))), 80, 140);
     if (s.contains("name_filter") && s["name_filter"].is_string()) {
         const std::string f = s["name_filter"].get<std::string>();
         const size_t n = f.size() < 31 ? f.size() : 31;
@@ -563,6 +565,13 @@ std::string exportProfileJson()
         { "trigger_fire_mode", gSet.triggerFireMode.load() },
         { "trigger_tap_ms", gSet.triggerTapMs.load() },
         { "zen_hud", gSet.zenHud.load() },
+        { "text_pill", gSet.textPill.load() },
+        { "crosshair_hide_menu", gSet.crosshairHideMenu.load() },
+        { "hit_streak", gSet.hitStreak.load() },
+        { "knocked_tint", gSet.knockedTintOn.load() },
+        { "radar_threat", gSet.radarThreatOn.load() },
+        { "snapline_width", gSet.snaplineWidth.load() },
+        { "hit_chain_ms", gSet.hitChainMs.load() },
         { "session_clock", gSet.sessionClock.load() },
         { "crosshair_style", gSet.crosshairStyle.load() },
         { "crosshair_size", gSet.crosshairSize.load() },
@@ -709,6 +718,13 @@ bool importProfileFile(const std::string& path, std::string& error)
             return false;
         }
         std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+        // 1.66: a JSON bundle starts with '{' (even if a string inside it
+        // happens to contain "NF1:"); only non-JSON files go to the blob path.
+        size_t first = 0;
+        while (first < text.size() && (text[first] == ' ' || text[first] == '\t'
+                   || text[first] == '\r' || text[first] == '\n'))
+            ++first;
+        if (first < text.size() && text[first] == '{') return importProfileJsonText(text, error);
         if (text.find("NF1:") != std::string::npos) return importProfileBlobText(text, error);
         return importProfileJsonText(text, error);
     } catch (const std::exception& e) {
@@ -734,123 +750,6 @@ int nextToggleState(int current)
 }
 
 // ---- presets ---------------------------------------------------------------
-
-void applyPreset(int preset)
-{
-    gSet.teamCheck = true;
-    gSet.showBots = false;
-    gSet.showDbno = true;
-    gSet.aimbot = true;
-    gSet.aimHitbox = 0;
-    gSet.aimPrediction = true;
-    gSet.triggerHumanize = true;
-    gSet.triggerHoldMs = 45;
-    gSet.humanize = true;
-    gSet.radarCone = true;
-    gSet.smartRadar = true;
-    gSet.aimToggle = false;
-    gSet.triggerRequireAim = false;
-    gSet.headDot = false;
-
-    switch (preset) {
-    case 0: // Legit - subtle, aim only, no visuals
-        gSet.esp = false;
-        gSet.box = false;
-        gSet.skeleton = false;
-        gSet.names = false;
-        gSet.distance = false;
-        gSet.snaplines = false;
-        gSet.showDbno = false;
-        gSet.aimFov = 45.f;
-        gSet.aimSmooth = 24.f;
-        gSet.fovCircle = false;
-        gSet.triggerbot = false;
-        gSet.triggerDelay = 180;
-        gSet.triggerRadius = 2.f;
-        gSet.maxDistance = 180.f;
-        gSet.radar = false;
-        gSet.radarRange = 50.f;
-        gSet.hud = false;
-        gSet.humanizeJitter = 0.6f;
-        gSet.humanizeCurve = 2;
-        gSet.aimReactionMs = 160;
-        gSet.aimSticky = 80.f;
-        gSet.aimToggle = true;
-        break;
-    case 1: // Legit+ - light visuals, humanized aim, triggerbot off
-        gSet.esp = true;
-        gSet.box = true;
-        gSet.skeleton = false;
-        gSet.names = false;
-        gSet.distance = true;
-        gSet.snaplines = false;
-        gSet.aimFov = 85.f;
-        gSet.aimSmooth = 16.f;
-        gSet.fovCircle = false;
-        gSet.triggerbot = false;
-        gSet.triggerDelay = 140;
-        gSet.triggerRadius = 3.f;
-        gSet.maxDistance = 250.f;
-        gSet.radar = true;
-        gSet.radarRange = 70.f;
-        gSet.hud = true;
-        gSet.humanizeJitter = 0.45f;
-        gSet.humanizeCurve = 1;
-        gSet.aimReactionMs = 110;
-        gSet.aimSticky = 120.f;
-        gSet.aimToggle = true;
-        break;
-    case 2: // Semi-rage
-        gSet.esp = true;
-        gSet.box = true;
-        gSet.skeleton = true;
-        gSet.names = true;
-        gSet.distance = true;
-        gSet.snaplines = false;
-        gSet.aimFov = 180.f;
-        gSet.aimSmooth = 7.f;
-        gSet.fovCircle = true;
-        gSet.triggerbot = true;
-        gSet.triggerDelay = 70;
-        gSet.triggerRadius = 4.f;
-        gSet.maxDistance = 450.f;
-        gSet.radar = true;
-        gSet.radarRange = 130.f;
-        gSet.hud = true;
-        gSet.humanizeJitter = 0.25f;
-        gSet.humanizeCurve = 1;
-        gSet.aimReactionMs = 60;
-        gSet.aimSticky = 120.f;
-        break;
-    default: // Rage
-        gSet.esp = true;
-        gSet.box = true;
-        gSet.skeleton = true;
-        gSet.names = true;
-        gSet.distance = true;
-        gSet.snaplines = true;
-        gSet.teamCheck = false;
-        gSet.showBots = true;
-        gSet.aimFov = 420.f;
-        gSet.aimSmooth = 1.5f;
-        gSet.fovCircle = true;
-        gSet.triggerbot = true;
-        gSet.triggerDelay = 0;
-        gSet.triggerRadius = 8.f;
-        gSet.maxDistance = 1000.f;
-        gSet.radar = true;
-        gSet.radarRange = 200.f;
-        gSet.hud = true;
-        gSet.humanize = false;
-        gSet.humanizeJitter = 0.f;
-        gSet.humanizeCurve = 0;
-        gSet.aimReactionMs = 0;
-        gSet.aimSticky = 0.f;
-        gSet.triggerHumanize = false;
-        break;
-    }
-    saveSettings(exeDir() + "offsets.json");
-}
 
 namespace {
 
@@ -921,6 +820,50 @@ PresetValues presetValues(int preset)
 }
 
 } // namespace
+
+// 1.66: applyPreset writes the same PresetValues table detectPreset compares
+// against, so every preset round-trips through detectPreset (fovArrows was
+// missing before and made a preset read as Custom after applying it).
+void applyPreset(int preset)
+{
+    const PresetValues v = presetValues(preset);
+    gSet.esp = v.esp;
+    gSet.box = v.box;
+    gSet.skeleton = v.skeleton;
+    gSet.names = v.names;
+    gSet.distance = v.distance;
+    gSet.snaplines = v.snaplines;
+    gSet.teamCheck = v.teamCheck;
+    gSet.showBots = v.showBots;
+    gSet.showDbno = v.showDbno;
+    gSet.aimbot = v.aimbot;
+    gSet.fovCircle = v.fovCircle;
+    gSet.fovArrows = v.fovArrows;
+    gSet.triggerbot = v.triggerbot;
+    gSet.radar = v.radar;
+    gSet.radarCone = v.radarCone;
+    gSet.smartRadar = v.smartRadar;
+    gSet.hud = v.hud;
+    gSet.aimFov = v.aimFov;
+    gSet.aimSmooth = v.aimSmooth;
+    gSet.triggerRadius = v.triggerRadius;
+    gSet.maxDistance = v.maxDistance;
+    gSet.radarRange = v.radarRange;
+    gSet.triggerDelay = v.triggerDelay;
+    gSet.humanize = v.humanize;
+    gSet.aimPrediction = v.aimPrediction;
+    gSet.triggerHumanize = v.triggerHumanize;
+    gSet.aimToggle = v.aimToggle;
+    gSet.triggerRequireAim = v.triggerRequireAim;
+    gSet.headDot = v.headDot;
+    gSet.humanizeJitter = v.humanizeJitter;
+    gSet.aimSticky = v.aimSticky;
+    gSet.humanizeCurve = v.humanizeCurve;
+    gSet.aimReactionMs = v.aimReactionMs;
+    gSet.aimHitbox = v.aimHitbox;
+    gSet.triggerHoldMs = v.triggerHoldMs;
+    saveSettings(exeDir() + "offsets.json");
+}
 
 int detectPreset()
 {

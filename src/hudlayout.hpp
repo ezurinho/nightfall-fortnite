@@ -203,7 +203,7 @@ inline std::string hudPeakHitsText(unsigned long long elapsedMs, unsigned hits)
 // 1.62: low-fps flag for the HUD strip, " | LOW" once the rolling window's
 // average drops under the floor. Needs a real window (count >= 60) and a
 // positive average; a slideshow (avg < 1) stays unnamed like in frameMsText.
-inline std::string hudLowFpsText(int windowCount, float avgFps)
+inline std::string hudLowFpsText(size_t windowCount, float avgFps)
 {
     if (windowCount < 60) return "";
     if (!std::isfinite(avgFps) || !(avgFps >= 1.f)) return "";

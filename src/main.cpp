@@ -208,8 +208,7 @@ int runOverlay(wraith::Process& process, nf::Game& game, const std::string& conf
         menuWasDown = menuDown;
 
         ImGui::GetIO().MouseDrawCursor = menuOpen;
-    app::gMenuOpen = menuOpen; // 1.42: crosshair hide gate
-        app::gMenuOpen = menuOpen;
+        app::gMenuOpen = menuOpen; // 1.42: crosshair hide gate
 
         // 1.24: FPS cap and render scale are read from settings every frame so
         // a slider change lands without a restart.
@@ -289,16 +288,12 @@ int main(int argc, char** argv)
         return ok ? 0 : 1;
     }
     if (!flags.importProfile.empty()) {
-        std::ifstream in(app::widen(flags.importProfile), std::ios::binary);
-        if (!in) {
-            std::printf("[profile] cannot read %s\n", flags.importProfile.c_str());
-            return 1;
-        }
-        std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
         nlohmann::json cfg;
         if (loadConfig(configPath, cfg)) app::loadSettings(cfg);
         std::string error;
-        if (!app::importProfileJsonText(text, error)) {
+        // 1.66: importProfileFile accepts both a JSON bundle and an NF1: blob
+        // (the old inline JSON-only path rejected blob files).
+        if (!app::importProfileFile(flags.importProfile, error)) {
             std::printf("[profile] %s\n", error.c_str());
             return 1;
         }
@@ -311,11 +306,10 @@ int main(int argc, char** argv)
         return 0;
     }
     if (!flags.exportProfile.empty()) {
-        const nlohmann::json config = nlohmann::json::object();
-        (void)config;
         nlohmann::json cfg;
         if (loadConfig(configPath, cfg)) app::loadSettings(cfg);
-        HANDLE file = CreateFileW(app::widen(flags.exportProfile).c_str(), GENERIC_WRITE, 0, nullptr,
+        const std::wstring wideExport = app::widen(flags.exportProfile);
+        HANDLE file = CreateFileW(wideExport.c_str(), GENERIC_WRITE, 0, nullptr,
             CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
         if (file == INVALID_HANDLE_VALUE) {
             std::printf("[profile] cannot write %s\n", flags.exportProfile.c_str());
@@ -326,6 +320,7 @@ int main(int argc, char** argv)
         const BOOL wrote = WriteFile(file, text.data(), static_cast<DWORD>(text.size()), &written, nullptr);
         CloseHandle(file);
         if (!wrote || written != text.size()) {
+            DeleteFileW(wideExport.c_str());
             std::printf("[profile] write failed\n");
             return 1;
         }
@@ -424,10 +419,17 @@ int main(int argc, char** argv)
         app::gSet.aimbot = true;
         app::gSet.triggerbot = true;
         app::gSet.esp = true;
-        if (!game.bootstrap()) {
+        // 1.66: retry bootstrap in place (the old `continue` jumped back to
+        // runOverlay with an unbootstrapped game instead of retrying).
+        while (!game.bootstrap()) {
             std::printf("[auto] bootstrap failed after re-attach - retrying\n");
             Sleep(2000);
-            continue;
+            if (!process.alive()) {
+                for (;;) {
+                    if (process.attach(app::widen(offsets.module).c_str())) break;
+                    Sleep(2000);
+                }
+            }
         }
         app::gGamePid = process.pid();
         std::printf("[auto] re-attached pid %lu - aimbot, triggerbot and ESP on\n", static_cast<unsigned long>(process.pid()));

@@ -218,8 +218,10 @@ void aimStep(nf::Game& game, const nf::Camera& cam, uintptr_t mePawn,
     static AimState state;
 
     // Aim key: hold by default, or latch on/off when aim_toggle is on.
+    // 1.66: foreground is part of usability so a toggle click in another app
+    // can neither arm nor keep the latch while the game is unfocused.
     AimLatch& latch = aimLatch();
-    const bool usable = gSet.aimbot.load() && !gMenuOpen.load() && !gPanic.load();
+    const bool usable = gSet.aimbot.load() && !gMenuOpen.load() && !gPanic.load() && gameForeground();
     const bool down = keyDown(gSet.aimKey.load());
     if (gSet.aimToggle.load()) {
         if (!usable) latch.latched = false;
@@ -231,7 +233,7 @@ void aimStep(nf::Game& game, const nf::Camera& cam, uintptr_t mePawn,
     }
     const bool keyActive = gSet.aimToggle.load() ? latch.latched : down;
 
-    const bool active = usable && keyActive && cam.valid && gameForeground()
+    const bool active = usable && keyActive && cam.valid
         && gScreenWidth.load() >= 2 && gScreenHeight.load() >= 2;
     gAimActiveFlag = active;
     if (!active) {
@@ -262,8 +264,9 @@ void aimStep(nf::Game& game, const nf::Camera& cam, uintptr_t mePawn,
         if (!aimPoint(p, hitbox, point)) continue;
 
         // Velocity is tracked on the head bone for every candidate so switching
-        // targets still has a valid lead on the first tick.
-        const nf::Vec3 velocity = state.vel.track(p.pawn, p.head, now);
+        // targets still has a valid lead on the first tick. 1.66: when the head
+        // was not read, track the aimed bone instead of the zero-initialized head.
+        const nf::Vec3 velocity = state.vel.track(p.pawn, nf::aimTrackPoint(p.hasHead, p.head, point), now);
         const nf::Vec3 aimed = applyLead(point, velocity, p.distance);
 
         float sx = 0.f, sy = 0.f;
@@ -479,7 +482,9 @@ void triggerStep(const nf::Camera& cam, uintptr_t mePawn,
         }
     }
     // 1.28: hit-marker window (render reads the clock; seconds here via QPC-free tick math).
-    if (gSet.hitMarker.load()) {
+    // 1.66: the session stats (hits, best chain, peak hits/min) count every
+    // trigger fire even when the hit-marker visual is off (it defaults to off).
+    {
         const unsigned long long nowMs = static_cast<unsigned long long>(GetTickCount64());
         // 1.43: chain streaks off the previous fire stamp.
         gHitStreak = nf::hitStreakNext(gHitStreak.load(), nowMs, gHitMarkerAtMs.load(),
@@ -504,17 +509,22 @@ void cheatLoop(nf::Game& game)
         if (!panic) {
             foreground = gameForeground();
             State st = readState(game);
-            if (foreground) {
-                aimStep(game, st.camera, st.localPawn, st.players);
-                triggerStep(st.camera, st.localPawn, st.players);
-            } else {
-                gAimTarget = 0;
-            }
+            // 1.66: aimStep/triggerStep gate themselves on the foreground
+            // window; calling them every tick clears the aim latch and
+            // releases a held trigger click instead of leaving the left
+            // mouse button down after an alt-tab.
+            aimStep(game, st.camera, st.localPawn, st.players);
+            triggerStep(st.camera, st.localPawn, st.players);
             {
                 std::lock_guard<std::mutex> lock(gSnapshot.mtx);
                 gSnapshot.state = std::move(st);
                 gSnapshot.ready = true;
             }
+        } else {
+            // Panic: no game memory reads, but still clear the aim state and
+            // release a held trigger click.
+            aimStep(game, nf::Camera{}, 0, {});
+            triggerStep(nf::Camera{}, 0, {});
         }
         const bool anyFeature = gSet.esp.load() || gSet.aimbot.load() || gSet.triggerbot.load();
         const int interval = nf::workerIntervalMs(panic, false, foreground, anyFeature);

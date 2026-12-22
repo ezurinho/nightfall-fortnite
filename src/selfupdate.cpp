@@ -21,7 +21,7 @@ namespace app {
 
 const char* versionString()
 {
-    return "1.65";
+    return "1.66";
 }
 
 namespace {
@@ -55,8 +55,10 @@ bool readJsonString(const std::string& json, size_t& from, std::string& out)
             case 'r': out.push_back('\r'); break;
             case 't': out.push_back('\t'); break;
             case 'u':
+                // 1.66: \uXXXX is 6 characters (backslash, u, 4 hex digits);
+                // the old +5 here plus the +2 below skipped the next char.
                 if (i + 5 < json.size()) out += "?";
-                i += 5;
+                i += 4;
                 break;
             default: out.push_back(e); break;
             }
@@ -69,28 +71,6 @@ bool readJsonString(const std::string& json, size_t& from, std::string& out)
         }
         out.push_back(c);
         ++i;
-    }
-    return false;
-}
-
-bool extractJsonString(const std::string& text, const std::string& key, std::string& out)
-{
-    const std::string needle = "\"" + key + "\"";
-    size_t pos = text.find(needle);
-    while (pos != std::string::npos) {
-        size_t cursor = pos + needle.size();
-        while (cursor < text.size() && (text[cursor] == ' ' || text[cursor] == '\t'
-                   || text[cursor] == '\n' || text[cursor] == '\r'))
-            ++cursor;
-        if (cursor < text.size() && text[cursor] == ':') {
-            ++cursor;
-            while (cursor < text.size() && (text[cursor] == ' ' || text[cursor] == '\t'
-                       || text[cursor] == '\n' || text[cursor] == '\r'))
-                ++cursor;
-            if (cursor < text.size() && text[cursor] == '"')
-                return readJsonString(text, cursor, out);
-        }
-        pos = text.find(needle, pos + needle.size());
     }
     return false;
 }
@@ -185,7 +165,8 @@ void collectAssets(const std::string& json, UpdateInfo& info)
 bool winHttpGet(const std::wstring& url, std::string& body, std::string& error, size_t maxBytes = 4 * 1024 * 1024)
 {
     std::wstring host, path;
-    if (url.rfind(L"https://", 0) == 0) host = url.substr(8);
+    bool https = false;
+    if (url.rfind(L"https://", 0) == 0) { host = url.substr(8); https = true; }
     else if (url.rfind(L"http://", 0) == 0) host = url.substr(7);
     else { error = "unsupported URL"; return false; }
     const size_t slash = host.find(L'/');
@@ -201,14 +182,15 @@ bool winHttpGet(const std::wstring& url, std::string& body, std::string& error, 
     if (!session) { error = "WinHttpOpen failed"; return false; }
     WinHttpSetTimeouts(session, 6000, 6000, 6000, 8000);
 
-    HINTERNET connect = WinHttpConnect(session, host.c_str(), INTERNET_DEFAULT_HTTPS_PORT, 0);
+    HINTERNET connect = WinHttpConnect(session, host.c_str(),
+        https ? INTERNET_DEFAULT_HTTPS_PORT : INTERNET_DEFAULT_HTTP_PORT, 0);
     if (!connect) {
         WinHttpCloseHandle(session);
         error = "WinHttpConnect failed";
         return false;
     }
     HINTERNET request = WinHttpOpenRequest(connect, L"GET", path.c_str(), nullptr, WINHTTP_NO_REFERER,
-        WINHTTP_DEFAULT_ACCEPT_TYPES, WINHTTP_FLAG_SECURE);
+        WINHTTP_DEFAULT_ACCEPT_TYPES, https ? WINHTTP_FLAG_SECURE : 0);
     if (!request) {
         WinHttpCloseHandle(connect);
         WinHttpCloseHandle(session);
@@ -228,14 +210,24 @@ bool winHttpGet(const std::wstring& url, std::string& body, std::string& error, 
             body.clear();
             DWORD available = 0;
             bool over = false;
-            while (WinHttpQueryDataAvailable(request, &available) && available > 0) {
+            bool dropped = false;
+            for (;;) {
+                // 1.66: a failed WinHttpQueryDataAvailable is a dropped
+                // connection, not a clean end of body (the old loop treated
+                // the truncated body as a successful download).
+                if (!WinHttpQueryDataAvailable(request, &available)) { dropped = true; break; }
+                if (available == 0) break;
                 std::vector<char> buffer(available);
                 DWORD read = 0;
-                if (!WinHttpReadData(request, buffer.data(), available, &read) || read == 0) break;
+                if (!WinHttpReadData(request, buffer.data(), available, &read) || read == 0) {
+                    dropped = true;
+                    break;
+                }
                 body.append(buffer.data(), read);
                 if (body.size() > maxBytes) { over = true; break; }
             }
             if (over) error = "response too large";
+            else if (dropped) error = "connection dropped";
             else ok = true;
         } else {
             error = "HTTP " + std::to_string(status);
@@ -258,7 +250,8 @@ bool winHttpDownload(const std::wstring& url, std::string& body, std::string& er
     error.clear();
     for (int attempt = 0; attempt < 3; ++attempt) {
         std::wstring host, path;
-        if (url.rfind(L"https://", 0) == 0) host = url.substr(8);
+        bool https = false;
+        if (url.rfind(L"https://", 0) == 0) { host = url.substr(8); https = true; }
         else if (url.rfind(L"http://", 0) == 0) host = url.substr(7);
         else { error = "unsupported URL"; return false; }
         const size_t slash = host.find(L'/');
@@ -268,9 +261,10 @@ bool winHttpDownload(const std::wstring& url, std::string& body, std::string& er
             WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
         if (!session) { error = "WinHttpOpen failed"; return false; }
         WinHttpSetTimeouts(session, 6000, 6000, 6000, 8000);
-        HINTERNET connect = WinHttpConnect(session, host.c_str(), INTERNET_DEFAULT_HTTPS_PORT, 0);
+        HINTERNET connect = WinHttpConnect(session, host.c_str(),
+            https ? INTERNET_DEFAULT_HTTPS_PORT : INTERNET_DEFAULT_HTTP_PORT, 0);
         HINTERNET request = connect ? WinHttpOpenRequest(connect, L"GET", path.c_str(), nullptr, WINHTTP_NO_REFERER,
-            WINHTTP_DEFAULT_ACCEPT_TYPES, WINHTTP_FLAG_SECURE) : nullptr;
+            WINHTTP_DEFAULT_ACCEPT_TYPES, https ? WINHTTP_FLAG_SECURE : 0) : nullptr;
         if (!request) {
             error = "WinHttpConnect failed";
             if (connect) WinHttpCloseHandle(connect);
@@ -305,10 +299,18 @@ bool winHttpDownload(const std::wstring& url, std::string& body, std::string& er
                 DWORD available = 0;
                 bool over = false;
                 bool dropped = false;
-                while (WinHttpQueryDataAvailable(request, &available) && available > 0) {
+                for (;;) {
+                    // 1.66: a failed WinHttpQueryDataAvailable means the
+                    // connection dropped, so the Range-resume retry runs
+                    // instead of accepting a truncated body as complete.
+                    if (!WinHttpQueryDataAvailable(request, &available)) { dropped = true; break; }
+                    if (available == 0) break;
                     std::vector<char> buffer(available);
                     DWORD read = 0;
-                    if (!WinHttpReadData(request, buffer.data(), available, &read) || read == 0) { dropped = true; break; }
+                    if (!WinHttpReadData(request, buffer.data(), available, &read) || read == 0) {
+                        dropped = true;
+                        break;
+                    }
                     body.append(buffer.data(), read);
                     if (body.size() > maxBytes) { over = true; break; }
                 }
@@ -365,8 +367,13 @@ bool writeFileBytes(const std::wstring& path, const std::string& data, std::stri
     }
     DWORD written = 0;
     const BOOL ok = WriteFile(file, data.data(), static_cast<DWORD>(data.size()), &written, nullptr);
+    const DWORD writeError = ok ? 0 : GetLastError();
     CloseHandle(file);
-    return ok && written == data.size();
+    if (!ok || written != data.size()) {
+        error = "cannot write " + toNarrow(path) + " (" + std::to_string(writeError) + ")";
+        return false;
+    }
+    return true;
 }
 
 } // namespace
@@ -450,9 +457,13 @@ bool parseLatestRelease(const std::string& json, UpdateInfo& info)
     const size_t bodyPos = json.find("\"body\"");
     if (bodyPos != std::string::npos) {
         size_t from = bodyPos + 6;
-        while (from < json.size() && json[from] != '"') ++from;
+        while (from < json.size() && (json[from] == ' ' || json[from] == ':' || json[from] == '\t'
+                   || json[from] == '\n' || json[from] == '\r'))
+            ++from;
+        // 1.66: only read a string body; a null body must not scan forward
+        // into the next key and report it as the changelog.
         std::string body;
-        if (readJsonString(json, from, body)) {
+        if (from < json.size() && json[from] == '"' && readJsonString(json, from, body)) {
             body = trim(body);
             if (body.size() > 400) body = body.substr(0, 400) + "...";
             info.notes = body;
@@ -626,16 +637,20 @@ bool applyUpdate(const UpdateInfo& info, std::string& message)
     if (!info.offsetsUrl.empty()) {
         const std::string expectedOffsets = checksumFor(sumsText, "offsets.json");
         std::string offsetsText;
-        if (!expectedOffsets.empty() && winHttpGet(widen(info.offsetsUrl), offsetsText, error, 512 * 1024)
+        if (!expectedOffsets.empty() && winHttpDownload(widen(info.offsetsUrl), offsetsText, error, 512 * 1024)
             && lower(sha256Hex(offsetsText)) == expectedOffsets) {
-            const std::string offsetsPath = exeDir() + "offsets.json";
-            HANDLE file = CreateFileA(offsetsPath.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS,
-                FILE_ATTRIBUTE_NORMAL, nullptr);
-            if (file != INVALID_HANDLE_VALUE) {
-                DWORD written = 0;
-                WriteFile(file, offsetsText.data(), static_cast<DWORD>(offsetsText.size()), &written, nullptr);
-                CloseHandle(file);
+            // 1.66: wide path (exeDir is UTF-8, CreateFileA broke on non-ASCII
+            // folders), atomic temp+replace, and failures are reported.
+            const std::wstring offsetsPath = widen(exeDir() + "offsets.json");
+            const std::wstring tempPath = offsetsPath + L".tmp";
+            if (writeFileBytes(tempPath, offsetsText, error)
+                && MoveFileExW(tempPath.c_str(), offsetsPath.c_str(),
+                    MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
                 message += ", offsets.json refreshed";
+            } else {
+                if (error.empty()) error = "cannot replace offsets.json (" + std::to_string(GetLastError()) + ")";
+                DeleteFileW(tempPath.c_str());
+                message += ", offsets.json refresh failed (" + error + ")";
             }
         }
     }

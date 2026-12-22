@@ -65,6 +65,14 @@ inline bool plausibleVec(const Vec3& v)
     return m > 1.0 && m < 5.0e6; // reject 0,0,0 and garbage doubles
 }
 
+// 1.66: point used for aim velocity tracking. The head when it was read,
+// otherwise the aimed bone: a player without head data has head = {0,0,0},
+// and tracking that zero point produced a bogus velocity/lead.
+inline Vec3 aimTrackPoint(bool hasHead, const Vec3& head, const Vec3& aimed)
+{
+    return hasHead ? head : aimed;
+}
+
 // Camera angles in Unreal convention: x = pitch, y = yaw, degrees.
 struct Camera {
     Vec3 location{};
@@ -295,7 +303,7 @@ struct Offsets {
             return false;
         }
 
-        if (j.contains("meta")) {
+        if (j.contains("meta") && j["meta"].is_object()) {
             module = j["meta"].value("module", module);
             build = j["meta"].value("build", build);
         }
@@ -589,9 +597,10 @@ public:
         if (off_.spectators != 0 && wraith::Process::plausible(localPawn_)) {
             const uintptr_t list = pm_.readOr<uintptr_t>(localPawn_ + off_.spectators, 0);
             if (wraith::Process::plausible(list)) {
-                int32_t count = 0;
-                if (pm_.readT(list + off_.spectatorArray + 8, count) && count >= 0 && count <= 16)
-                    localSpectators = count;
+                int32_t spectatorCount = 0;
+                if (pm_.readT(list + off_.spectatorArray + 8, spectatorCount)
+                    && spectatorCount >= 0 && spectatorCount <= 16)
+                    localSpectators = spectatorCount;
             }
         }
 
