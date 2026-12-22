@@ -21,7 +21,7 @@ namespace app {
 
 const char* versionString()
 {
-    return "1.66";
+    return "1.67";
 }
 
 namespace {
@@ -692,6 +692,16 @@ void startUpdateCheck()
     std::lock_guard<std::mutex> lock(gUpdateMtx);
     if (gUpdateEverStarted) return;
     startWorkerLocked();
+}
+
+// 1.67: manual check from the Info page. Returns false while one is running.
+bool forceUpdateCheck()
+{
+    std::lock_guard<std::mutex> lock(gUpdateMtx);
+    if (gUpdateRunning) return false;
+    gUpdateChecked = false;
+    startWorkerLocked();
+    return true;
 }
 
 bool pollUpdateCheck(bool focusRegained, long long nowSeconds)

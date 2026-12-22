@@ -40,11 +40,12 @@ inline std::map<ImGuiID, float>& anims()
     return state;
 }
 
-// Smoothly approaches target (0..1) and returns the current value.
+// Smoothly approaches target (0..1) and returns the current value. Reduced
+// motion snaps straight to the target.
 inline float animate(ImGuiID id, float target, float speed = 14.f)
 {
     float& value = anims()[id];
-    value += (target - value) * frameStep(speed);
+    value = nf::animApproach(value, target, ImGui::GetIO().DeltaTime, speed, theme::reduceMotion);
     if (value < 0.0005f && target <= 0.f) value = 0.f;
     return value;
 }
@@ -113,6 +114,12 @@ inline void text(ImDrawList* draw, ImFont* font, float size, ImVec2 pos, const I
     else draw->AddText(pos, ImGui::GetColorU32(color), value);
 }
 
+inline void text(ImDrawList* draw, ImFont* font, float size, ImVec2 pos, ImU32 color, const char* value)
+{
+    if (font) draw->AddText(font, size, pos, color, value);
+    else draw->AddText(pos, color, value);
+}
+
 inline ImVec2 textSize(ImFont* font, float size, const char* value)
 {
     if (font) return font->CalcTextSizeA(size, 100000.f, 0.f, value);
@@ -126,8 +133,8 @@ inline float drawChip(ImDrawList* draw, ImVec2 pos, const char* label, const ImV
     const float textW = textSize(theme::smallFont, 14.f, label).x;
     const float gap = dot ? 12.f : 0.f;
     const float width = 20.f + gap + textW;
-    const ImVec4 bg(color.x, color.y, color.z, 0.14f * alpha);
-    const ImVec4 border(color.x, color.y, color.z, 0.34f * alpha);
+    const ImVec4 bg(color.x, color.y, color.z, 0.13f * alpha);
+    const ImVec4 border(color.x, color.y, color.z, 0.32f * alpha);
     draw->AddRectFilled(pos, ImVec2(pos.x + width, pos.y + height), ImGui::GetColorU32(bg), height * 0.5f);
     draw->AddRect(pos, ImVec2(pos.x + width, pos.y + height), ImGui::GetColorU32(border), height * 0.5f, 0, 1.f);
     float tx = pos.x + 10.f;
@@ -136,7 +143,23 @@ inline float drawChip(ImDrawList* draw, ImVec2 pos, const char* label, const ImV
         tx += gap;
     }
     text(draw, theme::smallFont, 14.f, ImVec2(tx, pos.y + (height - 14.f * 1.35f) * 0.5f - 1.f),
-        lerpColor(theme::textColor, color, 0.45f), label);
+        lerpColor(theme::textColor, color, 0.22f), label);
+    return width;
+}
+
+// Small keycap chip for the HUD hotkey strip and the sidebar shortcut hint.
+// Returns the width consumed (including the 8 px horizontal padding).
+inline float keycap(ImDrawList* draw, ImVec2 pos, const char* label, float height = 20.f,
+    float alpha = 1.f)
+{
+    const ImVec2 ts = textSize(theme::tinyFont, 12.f, label);
+    const float width = ts.x + 14.f;
+    draw->AddRectFilled(pos, ImVec2(pos.x + width, pos.y + height),
+        theme::col(theme::controlBackground, 0.95f * alpha), 5.f);
+    draw->AddRect(pos, ImVec2(pos.x + width, pos.y + height),
+        theme::col(theme::strokeColor, alpha), 5.f, 0, 1.f);
+    text(draw, theme::tinyFont, 12.f,
+        ImVec2(pos.x + 7.f, pos.y + (height - ts.y) * 0.5f), ImVec4(theme::textColor.x, theme::textColor.y, theme::textColor.z, alpha), label);
     return width;
 }
 
@@ -174,6 +197,53 @@ inline void drawIcon(ImDrawList* draw, ImVec2 center, int icon, const ImVec4& co
             draw->AddCircleFilled(ImVec2(kx, y), 2.2f * s, c, 8);
         }
         break;
+    case 4: // info circle
+        draw->AddCircle(center, 8.f * s, c, 20, 1.6f * s);
+        draw->AddCircleFilled(ImVec2(center.x, center.y - 4.f * s), 1.2f * s, c, 8);
+        draw->AddLine(ImVec2(center.x, center.y - 1.f * s), ImVec2(center.x, center.y + 5.f * s), c, 1.6f * s);
+        break;
+    case 5: // search (magnifier)
+        draw->AddCircle(ImVec2(center.x - 1.5f * s, center.y - 1.5f * s), 5.5f * s, c, 18, 1.6f * s);
+        draw->AddLine(ImVec2(center.x + 2.5f * s, center.y + 2.5f * s), ImVec2(center.x + 7.f * s, center.y + 7.f * s), c, 1.8f * s);
+        break;
+    case 6: // check
+        draw->AddLine(ImVec2(center.x - 5.f * s, center.y), ImVec2(center.x - 1.5f * s, center.y + 3.5f * s), c, 1.8f * s);
+        draw->AddLine(ImVec2(center.x - 1.5f * s, center.y + 3.5f * s), ImVec2(center.x + 5.5f * s, center.y - 4.f * s), c, 1.8f * s);
+        break;
+    case 7: // shield (read-only)
+        draw->PathLineTo(ImVec2(center.x, center.y - 8.f * s));
+        draw->PathLineTo(ImVec2(center.x + 6.5f * s, center.y - 5.f * s));
+        draw->PathLineTo(ImVec2(center.x + 6.f * s, center.y + 2.f * s));
+        draw->PathLineTo(ImVec2(center.x, center.y + 8.f * s));
+        draw->PathLineTo(ImVec2(center.x - 6.f * s, center.y + 2.f * s));
+        draw->PathLineTo(ImVec2(center.x - 6.5f * s, center.y - 5.f * s));
+        draw->PathStroke(c, ImDrawFlags_Closed, 1.5f * s);
+        break;
+    case 8: // bolt (auto / speed)
+        draw->PathLineTo(ImVec2(center.x + 1.5f * s, center.y - 8.f * s));
+        draw->PathLineTo(ImVec2(center.x - 4.5f * s, center.y + 1.f * s));
+        draw->PathLineTo(ImVec2(center.x, center.y + 1.f * s));
+        draw->PathLineTo(ImVec2(center.x - 1.5f * s, center.y + 8.f * s));
+        draw->PathLineTo(ImVec2(center.x + 4.5f * s, center.y - 1.f * s));
+        draw->PathLineTo(ImVec2(center.x, center.y - 1.f * s));
+        draw->PathStroke(c, ImDrawFlags_Closed, 1.4f * s);
+        break;
+    case 9: // keyboard
+        draw->AddRect(ImVec2(center.x - 8.f * s, center.y - 5.f * s), ImVec2(center.x + 8.f * s, center.y + 5.f * s), c, 2.f * s, 0, 1.4f * s);
+        for (int i = 0; i < 3; ++i)
+            draw->AddCircleFilled(ImVec2(center.x + (i - 1) * 4.f * s, center.y - 1.5f * s), 1.f * s, c, 6);
+        draw->AddLine(ImVec2(center.x - 4.f * s, center.y + 2.5f * s), ImVec2(center.x + 4.f * s, center.y + 2.5f * s), c, 1.2f * s);
+        break;
+    case 10: // close (x)
+        draw->AddLine(ImVec2(center.x - 4.f * s, center.y - 4.f * s), ImVec2(center.x + 4.f * s, center.y + 4.f * s), c, 1.6f * s);
+        draw->AddLine(ImVec2(center.x + 4.f * s, center.y - 4.f * s), ImVec2(center.x - 4.f * s, center.y + 4.f * s), c, 1.6f * s);
+        break;
+    case 11: // palette (theme)
+        draw->AddCircle(center, 7.5f * s, c, 20, 1.5f * s);
+        draw->AddCircleFilled(ImVec2(center.x - 3.f * s, center.y - 2.f * s), 1.5f * s, c, 8);
+        draw->AddCircleFilled(ImVec2(center.x + 2.5f * s, center.y - 3.f * s), 1.5f * s, c, 8);
+        draw->AddCircleFilled(ImVec2(center.x + 3.f * s, center.y + 2.5f * s), 1.5f * s, c, 8);
+        break;
     default: // info circle
         draw->AddCircle(center, 8.f * s, c, 20, 1.6f * s);
         draw->AddCircleFilled(ImVec2(center.x, center.y - 4.f * s), 1.2f * s, c, 8);
@@ -188,7 +258,7 @@ inline void drawIcon(ImDrawList* draw, ImVec2 center, int icon, const ImVec4& co
 // splitter, so any stack of widgets can be wrapped without knowing its height.
 class Card {
 public:
-    Card(const char* id, const char* title = nullptr, const char* subtitle = nullptr)
+    Card(const char* id, const char* title = nullptr, const char* subtitle = nullptr, int icon = -1)
     {
         (void)id;
         draw_ = ImGui::GetWindowDrawList();
@@ -198,20 +268,33 @@ public:
         width_ = ImGui::GetContentRegionAvail().x;
         y_ = start_.y;
         if (title) {
-            const float tx = start_.x + 18.f;
+            const float padX = 18.f;
+            float tx = start_.x + padX;
+            if (icon >= 0) {
+                const ImVec2 tile(tx, start_.y + 13.f);
+                draw_->AddRectFilled(tile, ImVec2(tile.x + 28.f, tile.y + 28.f),
+                    theme::col(theme::accentDim()), 8.f);
+                draw_->AddRect(tile, ImVec2(tile.x + 28.f, tile.y + 28.f),
+                    theme::col(theme::accentLine(), 0.55f), 8.f, 0, 1.f);
+                drawIcon(draw_, ImVec2(tile.x + 14.f, tile.y + 14.f), icon, theme::accentBright(), 0.82f);
+                tx += 38.f;
+            }
             const float titleH = 22.f;
             text(draw_, theme::mediumFont, 19.f, ImVec2(tx, start_.y + 14.f), theme::textColor, title);
             float used = 14.f + titleH + 6.f;
             if (subtitle) {
                 text(draw_, theme::smallFont, 14.f, ImVec2(tx, start_.y + 14.f + titleH), theme::mutedText, subtitle);
-                used += 18.f;
+                used += 20.f;
             } else {
-                used += 4.f;
+                used += 6.f;
             }
-            y_ = start_.y + used;
+            const float dividerY = start_.y + used;
+            draw_->AddLine(ImVec2(start_.x + padX, dividerY), ImVec2(start_.x + width_ - padX, dividerY),
+                theme::col(theme::strokeColor, 0.8f));
+            y_ = dividerY + 8.f;
             // 1.22: flow layout - move the ImGui cursor below the header so stacked
-            // cards inside the 680 px menu window do not overlap each other.
-            ImGui::SetCursorScreenPos(ImVec2(start_.x + 18.f, y_));
+            // cards inside the menu window do not overlap each other.
+            ImGui::SetCursorScreenPos(ImVec2(start_.x + padX, y_));
         } else {
             y_ = start_.y + 8.f;
         }
@@ -224,13 +307,17 @@ public:
         const float contentBottom = ImGui::GetCursorScreenPos().y;
         if (contentBottom > y_) y_ = contentBottom;
         const ImVec2 min(start_.x, start_.y);
-        const ImVec2 max(start_.x + width_, y_ + 6.f);
+        const ImVec2 max(start_.x + width_, y_ + 8.f);
         splitter_.SetCurrentChannel(draw_, 0);
         draw_->AddRectFilled(min, max, theme::col(theme::cardBackground), 12.f);
+        // Top inner highlight: a 1 px lighter edge gives the card depth without
+        // a drop shadow (the overlay is transparent, shadows would smear).
+        draw_->AddRectFilled(ImVec2(min.x + 12.f, min.y + 1.f), ImVec2(max.x - 12.f, min.y + 2.f),
+            theme::col(ImVec4(1.f, 1.f, 1.f, 0.06f)), 1.f);
         draw_->AddRect(min, max, theme::col(theme::strokeColor), 12.f, 0, 1.f);
         // Thin accent bar at the left edge of every card.
-        draw_->AddRectFilled(ImVec2(min.x + 1.f, min.y + 12.f), ImVec2(min.x + 3.f, max.y - 12.f),
-            theme::col(theme::accent(), 0.55f), 1.f);
+        draw_->AddRectFilled(ImVec2(min.x + 1.f, min.y + 14.f), ImVec2(min.x + 3.f, max.y - 14.f),
+            theme::col(theme::accent(), 0.65f), 1.f);
         splitter_.Merge(draw_);
         // 1.22: let the ImGui layout advance past the card (item max position
         // drives the next widget's auto-layout position; SetCursorScreenPos alone
@@ -282,15 +369,21 @@ inline bool toggleRow(const char* key, const char* label, bool* value, const cha
     if (desc)
         text(draw, theme::smallFont, 14.f, ImVec2(pos.x + 10.f, pos.y + 24.f), theme::mutedText, desc);
 
-    const float trackW = 38.f, trackH = 20.f;
+    const float trackW = 40.f, trackH = 22.f;
     const float tx = pos.x + width - trackW - 8.f;
     const float ty = pos.y + (height - trackH) * 0.5f;
     const float anim = animate(switchId, *value ? 1.f : 0.f, 16.f);
+    if (anim > 0.02f)
+        draw->AddRectFilled(ImVec2(tx - 2.f, ty - 2.f), ImVec2(tx + trackW + 2.f, ty + trackH + 2.f),
+            theme::col(theme::accent(), 0.14f * anim), 13.f);
     const ImVec4 trackColor = lerpColor(theme::controlBackground, theme::accent(), anim);
-    draw->AddRectFilled(ImVec2(tx, ty), ImVec2(tx + trackW, ty + trackH), theme::col(trackColor, 0.95f), 10.f);
-    draw->AddRect(ImVec2(tx, ty), ImVec2(tx + trackW, ty + trackH), theme::col(theme::strokeColor), 10.f);
-    const float knobX = tx + 10.f + anim * (trackW - 20.f);
-    draw->AddCircleFilled(ImVec2(knobX, ty + trackH * 0.5f), 7.2f, theme::col(lerpColor(theme::mutedText, ImVec4(1.f, 1.f, 1.f, 1.f), anim)), 20);
+    draw->AddRectFilled(ImVec2(tx, ty), ImVec2(tx + trackW, ty + trackH), theme::col(trackColor, 0.95f), 11.f);
+    draw->AddRect(ImVec2(tx, ty), ImVec2(tx + trackW, ty + trackH),
+        theme::col(lerpColor(theme::strokeColor, theme::accentBright(), anim * 0.55f)), 11.f);
+    const float knobX = tx + 11.f + anim * (trackW - 22.f);
+    draw->AddCircleFilled(ImVec2(knobX, ty + trackH * 0.5f + 0.6f), 7.6f, IM_COL32(0, 0, 0, 60), 20);
+    draw->AddCircleFilled(ImVec2(knobX, ty + trackH * 0.5f), 7.6f,
+        theme::col(lerpColor(theme::mutedText, ImVec4(1.f, 1.f, 1.f, 1.f), anim)), 20);
 
     ImGui::PopID();
     if (clicked) { *value = !*value; return true; }
@@ -352,9 +445,10 @@ inline bool sliderRow(const char* key, const char* label, float* value, float mi
     const float handleX = trackMin.x + t * (trackMax.x - trackMin.x);
     if (handleX > trackMin.x + 1.f)
         draw->AddRectFilled(trackMin, ImVec2(handleX, trackMax.y), theme::col(theme::accent()), 3.f);
-    draw->AddCircleFilled(ImVec2(handleX, trackMin.y + 3.f), 6.2f + 1.2f * hoverAnim, theme::col(theme::accentBright()), 20);
-    draw->AddCircle(ImVec2(handleX, trackMin.y + 3.f), 8.4f + 1.6f * hoverAnim,
-        theme::col(theme::accent(), 0.25f * hoverAnim), 20, 1.4f);
+    draw->AddCircleFilled(ImVec2(handleX, trackMin.y + 3.f), 6.4f + 1.2f * hoverAnim,
+        theme::col(theme::accentBright()), 20);
+    draw->AddCircle(ImVec2(handleX, trackMin.y + 3.f), 8.6f + 1.8f * hoverAnim,
+        theme::col(theme::accent(), 0.28f * hoverAnim), 20, 1.4f);
 
     if (desc)
         text(draw, theme::smallFont, 14.f, ImVec2(pos.x + 10.f, pos.y + headerH + 4.f + sliderH + 1.f),
@@ -422,10 +516,10 @@ inline bool comboRow(const char* key, const char* label, int* current, const cha
     draw->AddRect(ImVec2(bx, by), ImVec2(bx + btnW, by + bh),
         theme::col(lerpColor(theme::strokeColor, theme::accentLine(), hover)), 8.f);
     const int sel = (current && *current >= 0 && *current < count) ? *current : 0;
-    text(draw, theme::smallFont, 14.f, ImVec2(bx + 10.f, by + 5.f), theme::textColor,
+    text(draw, theme::smallFont, 14.f, ImVec2(bx + 12.f, by + 5.f), theme::textColor,
         count > 0 ? items[sel] : "");
     // Chevron.
-    const ImU32 chev = theme::col(theme::mutedText);
+    const ImU32 chev = theme::col(lerpColor(theme::mutedText, theme::textColor, hover));
     const ImVec2 c(bx + btnW - 16.f, by + bh * 0.5f - 1.f);
     draw->AddLine(ImVec2(c.x - 3.5f, c.y - 1.5f), ImVec2(c.x, c.y + 2.f), chev, 1.6f);
     draw->AddLine(ImVec2(c.x, c.y + 2.f), ImVec2(c.x + 3.5f, c.y - 1.5f), chev, 1.6f);
@@ -434,14 +528,28 @@ inline bool comboRow(const char* key, const char* label, int* current, const cha
     if (clicked) ImGui::OpenPopup("##popup");
     ImGui::SetNextWindowSize(ImVec2(btnW, 0.f));
     if (ImGui::BeginPopup("##popup")) {
-        ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(10.f, 6.f));
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(8.f, 8.f));
+        ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0.f, 2.f));
+        ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 6.f);
         for (int i = 0; i < count; ++i) {
-            if (ImGui::Selectable(items[i], sel == i)) {
+            ImGui::PushID(i);
+            const bool selected = sel == i;
+            if (ImGui::Selectable("##item", selected, 0, ImVec2(btnW - 16.f, 28.f))) {
                 if (current) *current = i;
                 changed = true;
             }
+            ImDrawList* pdraw = ImGui::GetWindowDrawList();
+            const ImVec2 rmin = ImGui::GetItemRectMin();
+            const ImVec2 rmax = ImGui::GetItemRectMax();
+            const float midY = (rmin.y + rmax.y) * 0.5f;
+            if (selected)
+                pdraw->AddCircleFilled(ImVec2(rmin.x + 10.f, midY), 2.6f, theme::col(theme::accentBright()), 10);
+            text(pdraw, theme::smallFont, 14.f,
+                ImVec2(rmin.x + 20.f, midY - 14.f * 1.35f * 0.5f - 1.f),
+                selected ? theme::textColor : theme::mutedText, items[i]);
+            ImGui::PopID();
         }
-        ImGui::PopStyleVar();
+        ImGui::PopStyleVar(3);
         ImGui::EndPopup();
     }
 
@@ -466,9 +574,15 @@ inline bool pillButton(const char* key, const char* label, bool active, bool cap
     draw->AddRectFilled(pos, ImVec2(pos.x + width, pos.y + height), theme::col(bg), 8.f);
     draw->AddRect(pos, ImVec2(pos.x + width, pos.y + height), theme::col(border), 8.f);
     const ImVec2 ts = textSize(theme::smallFont, 14.f, label);
+    const float dotGap = (active || capturing) ? 12.f : 0.f;
+    if (active || capturing) {
+        const float dotX = pos.x + (width - ts.x - dotGap) * 0.5f + 3.f;
+        draw->AddCircleFilled(ImVec2(dotX, pos.y + height * 0.5f), 2.6f,
+            theme::col(capturing ? theme::accentBright() : theme::accent()), 10);
+    }
     text(draw, theme::smallFont, 14.f,
-        ImVec2(pos.x + (width - ts.x) * 0.5f, pos.y + (height - ts.y) * 0.5f),
-        capturing ? theme::accentBright() : theme::textColor, label);
+        ImVec2(pos.x + (width - ts.x + dotGap) * 0.5f, pos.y + (height - ts.y) * 0.5f),
+        capturing ? theme::accentBright() : (active ? theme::textColor : theme::textColor), label);
     ImGui::PopID();
     return clicked;
 }
@@ -480,24 +594,26 @@ inline bool actionButton(const char* label, bool primary = false, float width = 
     const ImVec2 pos = ImGui::GetCursorScreenPos();
     ImGui::InvisibleButton(label, ImVec2(width, height));
     const bool hovered = ImGui::IsItemHovered();
+    const bool held = ImGui::IsItemActive();
     const bool clicked = ImGui::IsItemClicked();
     ImDrawList* draw = ImGui::GetWindowDrawList();
     const float hover = animate(ImGui::GetID(label), hovered ? 1.f : 0.f, 18.f);
     const ImVec4 base = primary ? theme::accent() : theme::controlBackground;
     const ImVec4 hot = primary ? theme::accentBright() : theme::controlHover;
-    draw->AddRectFilled(pos, ImVec2(pos.x + width, pos.y + height),
-        theme::col(lerpColor(base, hot, hover)), 8.f);
+    ImVec4 fill = lerpColor(base, hot, hover);
+    if (held) fill = lerpColor(fill, ImVec4(0.f, 0.f, 0.f, 1.f), 0.12f);
+    draw->AddRectFilled(pos, ImVec2(pos.x + width, pos.y + height), theme::col(fill), 8.f);
     draw->AddRect(pos, ImVec2(pos.x + width, pos.y + height),
-        theme::col(primary ? theme::accentLine() : theme::strokeColor), 8.f);
+        theme::col(primary ? theme::accentLine() : lerpColor(theme::strokeColor, theme::accentLine(), hover * 0.7f)), 8.f);
     text(draw, theme::regularFont, 17.f,
         ImVec2(pos.x + (width - labelSize.x) * 0.5f, pos.y + (height - labelSize.y) * 0.5f - 1.f),
-        primary ? ImVec4(0.08f, 0.06f, 0.12f, 1.f) : theme::textColor, label);
+        primary ? theme::onAccent : theme::textColor, label);
     return clicked;
 }
 
 inline bool searchBox(const char* key, char* buffer, size_t size, float width)
 {
-    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(12.f, 7.f));
+    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(30.f, 7.f));
     ImGui::PushStyleColor(ImGuiCol_FrameBg, theme::controlBackground);
     ImGui::PushStyleColor(ImGuiCol_FrameBgHovered, theme::controlHover);
     ImGui::PushStyleColor(ImGuiCol_FrameBgActive, theme::controlBackground);
@@ -505,9 +621,63 @@ inline bool searchBox(const char* key, char* buffer, size_t size, float width)
     ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 1.f);
     ImGui::SetNextItemWidth(width);
     const bool changed = ImGui::InputTextWithHint(key, "Search settings", buffer, size);
+    const ImVec2 rmin = ImGui::GetItemRectMin();
+    const ImVec2 rmax = ImGui::GetItemRectMax();
     ImGui::PopStyleVar(2);
     ImGui::PopStyleColor(4);
-    return changed;
+    ImDrawList* draw = ImGui::GetWindowDrawList();
+    drawIcon(draw, ImVec2(rmin.x + 15.f, (rmin.y + rmax.y) * 0.5f), 5, theme::mutedText, 0.72f);
+    bool cleared = false;
+    if (buffer && buffer[0]) {
+        const ImVec2 c(rmax.x - 15.f, (rmin.y + rmax.y) * 0.5f);
+        const bool hov = ImGui::IsMouseHoveringRect(ImVec2(c.x - 9.f, c.y - 9.f), ImVec2(c.x + 9.f, c.y + 9.f));
+        if (hov && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
+            buffer[0] = '\0';
+            cleared = true;
+        }
+        draw->AddCircleFilled(c, 8.f, theme::col(hov ? theme::controlHover : theme::controlBackground, 0.9f), 16);
+        drawIcon(draw, c, 10, hov ? theme::textColor : theme::mutedText, 0.62f);
+    }
+    return changed || cleared;
+}
+
+// Two-segment switch (Simple / Advanced) with a sliding thumb. Returns the
+// index clicked this frame, or -1.
+inline int segmented(const char* key, const char* left, const char* right, int current,
+    float width = 156.f, float height = 28.f)
+{
+    ImGui::PushID(key);
+    const ImVec2 pos = ImGui::GetCursorScreenPos();
+    ImDrawList* draw = ImGui::GetWindowDrawList();
+    draw->AddRectFilled(pos, ImVec2(pos.x + width, pos.y + height),
+        theme::col(theme::controlBackground), height * 0.5f);
+    draw->AddRect(pos, ImVec2(pos.x + width, pos.y + height),
+        theme::col(theme::strokeColor), height * 0.5f, 0, 1.f);
+    const float half = width * 0.5f;
+    const float thumbX = animate(ImGui::GetID("thumb"), current == 0 ? 0.f : 1.f, 16.f);
+    const ImVec2 tmin(pos.x + 3.f + thumbX * (half - 3.f), pos.y + 3.f);
+    const ImVec2 tmax(tmin.x + half - 3.f, pos.y + height - 3.f);
+    draw->AddRectFilled(tmin, tmax, theme::col(theme::accentDim(), 1.f), (height - 6.f) * 0.5f);
+    draw->AddRect(tmin, tmax, theme::col(theme::accentLine(), 0.8f), (height - 6.f) * 0.5f, 0, 1.f);
+    int clicked = -1;
+    for (int i = 0; i < 2; ++i) {
+        const char* label = i == 0 ? left : right;
+        const ImVec2 ipos(pos.x + i * half, pos.y);
+        ImGui::SetCursorScreenPos(ipos);
+        ImGui::PushID(i);
+        ImGui::InvisibleButton("##seg", ImVec2(half, height));
+        const bool hov = ImGui::IsItemHovered();
+        if (ImGui::IsItemClicked()) clicked = i;
+        ImGui::PopID();
+        const ImVec2 ts = textSize(theme::smallFont, 14.f, label);
+        const bool active = current == i;
+        const ImVec4 col = active ? theme::textColor
+            : lerpColor(theme::mutedText, theme::textColor, hov ? 0.7f : 0.f);
+        text(draw, theme::smallFont, 14.f,
+            ImVec2(ipos.x + (half - ts.x) * 0.5f, ipos.y + (height - ts.y) * 0.5f), col, label);
+    }
+    ImGui::PopID();
+    return clicked;
 }
 
 // ---- compatibility: animated tab row (1.6 style) ----------------------------
