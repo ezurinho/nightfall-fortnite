@@ -601,6 +601,12 @@ the public dump's routine: every UTF-16 unit except the last has a repeating `(i
 | `--no-console` | hide the console window |
 | `--capturable` | keep the overlay in screen captures (diagnostics only) |
 | `--solid` | fill the overlay (diagnostics only) |
+| `--preset NAME` | apply a preset (`legit`, `legit+`, `semi-rage`, `rage`), save it and exit (1.1) |
+| `--export-profile FILE` | write the settings bundle to a file and exit (1.12) |
+| `--import-profile FILE` | load a profile bundle into `offsets.json` and exit (1.12) |
+| `--verify-update` | check, download and SHA-256 verify the latest exe without writing (1.3) |
+| `--info` | print the live state as JSON (read-only, for scripts) |
+| `--auto` | full auto for this run: wait for Fortnite, attach, show the overlay (1.23) |
 
 ## Build and tests
 
