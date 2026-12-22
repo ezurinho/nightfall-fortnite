@@ -184,6 +184,19 @@ struct Settings {
     std::atomic<bool> healthBar{ true };
     std::atomic<bool> shieldBar{ true };
     std::atomic<bool> overshieldBar{ true };
+    // 1.73: target info labels, loot category filters, radar loot and
+    // per-feature visibility gates.
+    std::atomic<bool> showPlatform{ true };
+    std::atomic<bool> showKills{ false };
+    std::atomic<bool> showWeapon{ false };
+    std::atomic<bool> aimVisibleOnly{ false };
+    std::atomic<bool> triggerVisibleOnly{ false };
+    std::atomic<bool> lootWeapons{ true };
+    std::atomic<bool> lootAmmo{ true };
+    std::atomic<bool> lootHeals{ true };
+    std::atomic<bool> lootMaterials{ true };
+    std::atomic<bool> lootOther{ true };
+    std::atomic<bool> radarLoot{ false };
 };
 
 // 1.7: serializes read-modify-write access to offsets.json between the overlay

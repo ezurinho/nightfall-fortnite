@@ -1,5 +1,34 @@
 # nightfall changelog
 
+## 1.73 - player info, loot filters, radar loot and visibility gates
+
+- ESP info line: each player can show platform (PC / PS / XB / SW / MOB / MAC),
+  kills and the held weapon name. One compact line above the name, also shown
+  in the target HUD chip and in the Visuals live preview. Three toggles in
+  Advanced > Visuals > PLAYER INFO. Platform is on by default; kills and weapon
+  are off by default.
+- Player info offsets: `player.Platform` (FString at 0x408),
+  `player.KillScore` (int32 at 0x1018) and the weapon chain
+  `weapon.CurrentWeapon` 0x9F8 -> `weapon.WeaponData` 0x6C0 ->
+  `weapon.ItemName` 0x38 (FText). The FText reader tries the FString at +0x8,
+  +0x28 and +0x30 and keeps the first clean text. Old offsets.json files without
+  these keys do no extra reads and the info line stays hidden.
+- Loot category filters: weapons, ammo, heals, materials and other. Five toggles
+  in Advanced > Visuals > LOOT CATEGORIES, applied to loot ESP and radar loot.
+- Radar loot blips: small rarity-colored diamonds for nearby loot on the radar.
+  Toggle in Advanced > Radar > Loot blips. Loot is read when loot ESP or radar
+  loot is on.
+- Separate visible-only gates: aim and trigger each have their own visible-only
+  toggle in Advanced > Aimbot. The global Visible only filter still applies to
+  both.
+- Triggerbot multi-point: the trigger now tests the chosen hitbox plus head,
+  neck, spine and pelvis and fires when any of them is on the crosshair.
+- `--info` adds `platform`, `kills`, `weapon` and `has_platform`,
+  `has_kills`, `has_weapon` per player.
+- Preview tool: the ESP scene shows the info line, extra loot types and a
+  tighter radar with loot blips.
+- Version 1.73 everywhere; 6105 checks.
+
 ## 1.72 - menu polish, menu scale, search box fix
 
 - Menu look: deeper theme surfaces, new 12 / 18 / 24 px fonts, softer

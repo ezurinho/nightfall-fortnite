@@ -218,6 +218,36 @@ inline std::string decryptName(const std::vector<uint16_t>& chars, int length)
     return out;
 }
 
+// 1.73: plain UTF-16 -> UTF-8 for platform strings, FText and item names.
+inline std::string utf16ToUtf8(const std::vector<uint16_t>& chars, size_t maxChars = 64)
+{
+    std::string out;
+    const size_t limit = std::min(chars.size(), maxChars);
+    out.reserve(limit);
+    for (size_t i = 0; i < limit; ++i) {
+        const uint16_t c = chars[i];
+        if (c == 0) break;
+        if (c >= 32 && c < 127) out.push_back(static_cast<char>(c));
+        else if (c >= 0x80 && c <= 0x7FF) {
+            out.push_back(static_cast<char>(0xC0 | (c >> 6)));
+            out.push_back(static_cast<char>(0x80 | (c & 0x3F)));
+        } else if (c > 0x7FF) {
+            out.push_back(static_cast<char>(0xE0 | (c >> 12)));
+            out.push_back(static_cast<char>(0x80 | ((c >> 6) & 0x3F)));
+            out.push_back(static_cast<char>(0x80 | (c & 0x3F)));
+        }
+    }
+    return out;
+}
+
+inline bool textLooksValid(const std::string& s)
+{
+    if (s.empty() || s.size() > 64) return false;
+    for (unsigned char c : s)
+        if (c < 0x20 || c == 0x7F) return false;
+    return true;
+}
+
 // ---- offsets ----------------------------------------------------------------
 
 inline uintptr_t jsonHex(const nlohmann::json& section, const char* key, uintptr_t fallback)
@@ -270,6 +300,7 @@ struct Offsets {
     uintptr_t localPlayers = 0, playerController = 0, localPawn = 0, playerState = 0;
     uintptr_t pawnPrivate = 0, mesh = 0, teamIndex = 0, playerName = 0;
     uintptr_t bIsDying = 0, bIsDBNO = 0, bIsABot = 0, platform = 0;
+    uintptr_t killScore = 0; // 1.73: AFortPlayerStateAthena::KillScore (int32)
     uintptr_t botMask = 0x08; // 44.x bIsABot is a bitfield byte (old dump mask 0x8)
     uintptr_t spectators = 0, spectatorArray = 0x48; // 1.11: local pawn spectator list
     // 1.71: optional vitals on the PlayerState (AFortPlayerStateZone). 0 = off.
@@ -280,6 +311,8 @@ struct Offsets {
 
     // aim
     uintptr_t targetedFortPawn = 0, locationUnderReticle = 0;
+    // 1.73: held weapon name: pawn -> CurrentWeapon -> WeaponData -> ItemName (FText).
+    uintptr_t weaponCurrent = 0, weaponData = 0, weaponItemName = 0;
     // 1.11: world loot ESP
     uintptr_t lootPickupDef = 0, rarityIndex = 0;
 
@@ -356,6 +389,7 @@ struct Offsets {
             if (loadedMask > 0 && loadedMask <= 0xFF) botMask = loadedMask;
         }
         platform = jsonHex(p, "Platform", platform);
+        killScore = jsonHex(p, "KillScore", killScore);
         spectators = jsonHex(p, "Spectators", spectators);
         spectatorArray = jsonHex(p, "SpectatorArray", spectatorArray);
         health = jsonHex(p, "Health", health);
@@ -370,6 +404,11 @@ struct Offsets {
         const auto& a = j.contains("aim") ? j["aim"] : nlohmann::json::object();
         targetedFortPawn = jsonHex(a, "TargetedFortPawn", targetedFortPawn);
         locationUnderReticle = jsonHex(a, "LocationUnderReticle", locationUnderReticle);
+
+        const auto& w = j.contains("weapon") ? j["weapon"] : nlohmann::json::object();
+        weaponCurrent = jsonHex(w, "CurrentWeapon", weaponCurrent);
+        weaponData = jsonHex(w, "WeaponData", weaponData);
+        weaponItemName = jsonHex(w, "ItemName", weaponItemName);
 
         const auto& b = j.contains("bones") ? j["bones"] : nlohmann::json::object();
         boneHead = jsonInt(b, "head", boneHead);
@@ -434,6 +473,23 @@ enum BoneSlot : int {
     kBoneSlots
 };
 
+// 1.73: triggerbot tests several bones: the chosen hitbox first, then head,
+// neck, spine and pelvis. Returns the number of slots written (always 4).
+inline int triggerBoneSlots(int hitbox, int out[4])
+{
+    const int chosen = hitbox == 1 ? kBoneNeck : (hitbox == 2 ? kBoneSpine : kBoneHead);
+    const int order[4] = { chosen, kBoneHead, kBoneNeck, kBoneSpine };
+    int n = 0;
+    for (int i = 0; i < 4; ++i) {
+        bool dup = false;
+        for (int j = 0; j < n; ++j)
+            if (out[j] == order[i]) dup = true;
+        if (!dup) out[n++] = order[i];
+    }
+    out[n++] = kBonePelvis;
+    return n;
+}
+
 struct Player {
     uintptr_t state = 0;
     uintptr_t pawn = 0;
@@ -454,6 +510,13 @@ struct Player {
     bool hasBone[kBoneSlots]{};
     double distance = 0.0; // metres
     int spectators = -1; // 1.11: local pawn spectator count (-1 = offset missing)
+    // 1.73: optional target info from the PlayerState and held weapon.
+    std::string platform;
+    int kills = 0;
+    std::string weapon;
+    bool hasPlatform = false;
+    bool hasKills = false;
+    bool hasWeapon = false;
     // 1.71: optional vitals from the PlayerState (AFortPlayerStateZone).
     float health = 0.f, maxHealth = 0.f;
     float shield = 0.f, maxShield = 0.f;
@@ -589,7 +652,7 @@ public:
         return true;
     }
 
-    bool readPlayers(std::vector<Player>& out, const Camera& cam) const
+    bool readPlayers(std::vector<Player>& out, const Camera& cam, bool readWeapon = true) const
     {
         out.clear();
         if (!wraith::Process::plausible(gameState_)) return false;
@@ -639,6 +702,35 @@ public:
             p.dbno = pm_.readOr<uint8_t>(statePtr + off_.bIsDBNO, 0) != 0;
             p.name = readName(statePtr);
             p.spectators = localSpectators;
+
+            // 1.73: optional platform string, kill score and held weapon.
+            if (off_.platform != 0) {
+                const std::string plat = readFString(statePtr + off_.platform);
+                if (!plat.empty()) {
+                    p.platform = plat;
+                    p.hasPlatform = true;
+                }
+            }
+            if (off_.killScore != 0) {
+                const int32_t ks = pm_.readOr<int32_t>(statePtr + off_.killScore, -1);
+                if (ks >= 0 && ks <= 100000) {
+                    p.kills = ks;
+                    p.hasKills = true;
+                }
+            }
+            if (readWeapon && off_.weaponCurrent != 0 && off_.weaponData != 0 && off_.weaponItemName != 0) {
+                const uintptr_t weapon = pm_.readOr<uintptr_t>(p.pawn + off_.weaponCurrent, 0);
+                if (wraith::Process::plausible(weapon)) {
+                    const uintptr_t weaponDataPtr = pm_.readOr<uintptr_t>(weapon + off_.weaponData, 0);
+                    if (wraith::Process::plausible(weaponDataPtr)) {
+                        const std::string wname = readFText(weaponDataPtr + off_.weaponItemName);
+                        if (!wname.empty()) {
+                            p.weapon = wname;
+                            p.hasWeapon = true;
+                        }
+                    }
+                }
+            }
 
             // 1.71: optional vitals on the PlayerState. Offsets default to 0,
             // so an old offsets.json does no extra reads and the bars stay off.
@@ -781,6 +873,33 @@ private:
                 localPawn_ = pm_.readOr<uintptr_t>(controller_ + off_.localPawn, 0);
         }
         return wraith::Process::plausible(world_);
+    }
+
+    // 1.73: plain FString (data ptr at +0, count at +8) for the platform field.
+    std::string readFString(uintptr_t addr) const
+    {
+        uintptr_t data = 0;
+        int32_t count = 0;
+        if (!pm_.readT(addr, data) || !pm_.readT(addr + 8, count)) return {};
+        if (!wraith::Process::plausible(data) || count <= 0 || count > 64) return {};
+        std::vector<uint16_t> chars(static_cast<size_t>(count));
+        if (!pm_.read(data, chars.data(), chars.size() * sizeof(uint16_t))) return {};
+        const std::string out = utf16ToUtf8(chars, 64);
+        return textLooksValid(out) ? out : std::string{};
+    }
+
+    // 1.73: FText (pointer to FTextData, then an FString). Stock UE5 keeps the
+    // FString at +0x8; some builds place it at +0x28 or +0x30. Try each and
+    // keep the first one that reads as clean text.
+    std::string readFText(uintptr_t addr) const
+    {
+        uintptr_t data = 0;
+        if (!pm_.readT(addr, data) || !wraith::Process::plausible(data)) return {};
+        for (uintptr_t off : { uintptr_t(0x8), uintptr_t(0x28), uintptr_t(0x30) }) {
+            const std::string s = readFString(data + off);
+            if (!s.empty()) return s;
+        }
+        return {};
     }
 
     // 1.11: reads a TArray<FString>-like item name (data ptr + count at +0x08).

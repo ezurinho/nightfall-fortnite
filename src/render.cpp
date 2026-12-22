@@ -470,6 +470,10 @@ std::string snapshotState()
     j["lootDistance"] = gSet.lootDistance.load(); j["dimHidden"] = gSet.dimHidden.load();
     j["healthBar"] = gSet.healthBar.load(); j["shieldBar"] = gSet.shieldBar.load();
     j["overshieldBar"] = gSet.overshieldBar.load(); // 1.71
+    j["showPlatform"] = gSet.showPlatform.load(); j["showKills"] = gSet.showKills.load(); j["showWeapon"] = gSet.showWeapon.load(); // 1.73
+    j["aimVisibleOnly"] = gSet.aimVisibleOnly.load(); j["triggerVisibleOnly"] = gSet.triggerVisibleOnly.load();
+    j["lootWeapons"] = gSet.lootWeapons.load(); j["lootAmmo"] = gSet.lootAmmo.load(); j["lootHeals"] = gSet.lootHeals.load();
+    j["lootMaterials"] = gSet.lootMaterials.load(); j["lootOther"] = gSet.lootOther.load(); j["radarLoot"] = gSet.radarLoot.load();
     return j.dump();
 }
 
@@ -550,6 +554,10 @@ void applySnapshotState(const std::string& state)
     flag("lootDistance", gSet.lootDistance); flag("dimHidden", gSet.dimHidden);
     flag("healthBar", gSet.healthBar); flag("shieldBar", gSet.shieldBar);
     flag("overshieldBar", gSet.overshieldBar); // 1.71
+    flag("showPlatform", gSet.showPlatform); flag("showKills", gSet.showKills); flag("showWeapon", gSet.showWeapon); // 1.73
+    flag("aimVisibleOnly", gSet.aimVisibleOnly); flag("triggerVisibleOnly", gSet.triggerVisibleOnly);
+    flag("lootWeapons", gSet.lootWeapons); flag("lootAmmo", gSet.lootAmmo); flag("lootHeals", gSet.lootHeals);
+    flag("lootMaterials", gSet.lootMaterials); flag("lootOther", gSet.lootOther); flag("radarLoot", gSet.radarLoot);
 }
 
 // Undo stack (pure logic in undostack.hpp so it is unit tested).
@@ -832,16 +840,20 @@ void drawHud(const State& state)
         std::string targetName;
         double targetDistance = 0.0;
         bool locked = false;
+        std::string targetInfo;
         for (const auto& p : state.players) {
             if (!p.self && p.pawn == lockedPawn) {
                 targetName = p.name;
                 targetDistance = p.distance;
                 locked = true;
+                targetInfo = nf::playerInfoText(p.platform, p.hasPlatform, p.kills, p.hasKills,
+                    p.weapon, p.hasWeapon, gSet.showPlatform.load(), gSet.showKills.load(), gSet.showWeapon.load()); // 1.73
                 break;
             }
         }
         std::string badge = nf::targetBadge(targetName, targetDistance, locked);
         if (locked) badge += nf::lockAgeSuffix(gLockStartMs.load(), static_cast<long long>(GetTickCount64())); // 1.47
+        if (locked && !targetInfo.empty()) badge += "  " + targetInfo; // 1.73
         if (!badge.empty()) {
             const ImVec2 bs = widgets::textSize(theme::smallFont, 14.f, badge.c_str());
             const float bw = bs.x + 40.f, bh = 26.f;
@@ -1273,6 +1285,26 @@ void drawEsp()
             }
         }
 
+        if (gSet.showPlatform.load() || gSet.showKills.load() || gSet.showWeapon.load()) {
+            // 1.73: compact info line above the name: platform, kills, weapon.
+            const std::string info = nf::playerInfoText(p.platform, p.hasPlatform, p.kills, p.hasKills,
+                p.weapon, p.hasWeapon, gSet.showPlatform.load(), gSet.showKills.load(), gSet.showWeapon.load());
+            if (!info.empty()) {
+                const ImVec2 isz = widgets::textSize(theme::tinyFont, 12.f, info.c_str());
+                const float ix = nf::clampCenteredTextX(rx, isz.x, display.x, 6.f);
+                float iy = top - isz.y - 3.f;
+                if (gSet.names.load()) iy -= 19.f;
+                if (gSet.badges.load() && (p.bot || p.dbno)) iy -= 15.f;
+                if (gSet.textPill.load()) {
+                    float pr[4];
+                    nf::textPillBounds(ix, iy, isz.x, isz.y, 2.f, pr);
+                    draw->AddRectFilled(ImVec2(pr[0], pr[1]), ImVec2(pr[2], pr[3]), IM_COL32(0, 0, 0, 120), 3.f);
+                }
+                widgets::text(draw, theme::tinyFont, 12.f, ImVec2(ix, iy + 1.f), IM_COL32(0, 0, 0, 190), info.c_str());
+                widgets::text(draw, theme::tinyFont, 12.f, ImVec2(ix, iy), color, info.c_str());
+            }
+        }
+
         if (gSet.distance.load()) {
             char text[48]{};
             std::snprintf(text, sizeof(text), "%.0f m", p.distance);
@@ -1319,6 +1351,9 @@ void drawLoot()
         // 1.69: rarity and loot range filters.
         if (!nf::lootVisible(item.rarity, item.distance, minRarity, lootMaxDist)) continue;
         if (!nf::passesDistanceFilter(item.distance, gSet.minDistance.load())) continue;
+        // 1.73: loot category filters (weapons, ammo, heals, materials, other).
+        if (!nf::lootCategoryVisible(nf::lootCategory(item.name), gSet.lootWeapons.load(), gSet.lootAmmo.load(),
+                gSet.lootHeals.load(), gSet.lootMaterials.load(), gSet.lootOther.load())) continue;
         float sx = 0.f, sy = 0.f;
         if (!nf::worldToScreen(st.camera, item.location, width, height, sx, sy)) continue;
         if (sx < -40.f || sy < -40.f || sx > display.x + 40.f || sy > display.y + 40.f) continue;
@@ -1478,6 +1513,33 @@ void drawRadarAt(ImDrawList* draw, const ImVec2& center, float radius, float ran
         }
     } else {
         gTrails.clear();
+    }
+
+    // 1.73: loot blips — small rarity-colored diamonds for nearby loot.
+    if (gSet.radarLoot.load() && !st.loot.empty()) {
+        const int minRarity = gSet.lootMinRarity.load();
+        const float lootMaxDist = gSet.lootMaxDistance.load();
+        for (const auto& item : st.loot) {
+            if (!nf::lootVisible(item.rarity, item.distance, minRarity, lootMaxDist)) continue;
+            if (!nf::passesDistanceFilter(item.distance, gSet.minDistance.load())) continue;
+            if (!nf::lootCategoryVisible(nf::lootCategory(item.name), gSet.lootWeapons.load(), gSet.lootAmmo.load(),
+                    gSet.lootHeals.load(), gSet.lootMaterials.load(), gSet.lootOther.load())) continue;
+            const nf::Vec3 delta = item.location - origin;
+            const nf::RadarBlip blip = nf::radarBlipWorld(
+                static_cast<float>(delta.x), static_cast<float>(delta.y), yawDeg, range, northUp);
+            if (blip.onEdge) continue;
+            const ImVec2 at(center.x + blip.x * radius, center.y - blip.y * radius);
+            int r = 0, g = 0, b = 0;
+            nf::rarityColor(item.rarity, r, g, b);
+            const float d = 2.6f;
+            const ImVec2 pts[4] = { ImVec2(at.x, at.y - d), ImVec2(at.x + d, at.y),
+                ImVec2(at.x, at.y + d), ImVec2(at.x - d, at.y) };
+            draw->AddConvexPolyFilled(pts, 4, IM_COL32(0, 0, 0, 160));
+            const float d2 = d - 0.9f;
+            const ImVec2 pts2[4] = { ImVec2(at.x, at.y - d2), ImVec2(at.x + d2, at.y),
+                ImVec2(at.x, at.y + d2), ImVec2(at.x - d2, at.y) };
+            draw->AddConvexPolyFilled(pts2, 4, IM_COL32(r, g, b, 235));
+        }
     }
 
     const bool pulseOn = gSet.radarPulse.load();
@@ -1708,6 +1770,24 @@ void drawEspPreviewPanel(ImDrawList* draw, const ImVec2& pos, float width)
         widgets::text(draw, theme::smallFont, 14.f, ImVec2(nx, ny + 1.f), ImVec4(0.f, 0.f, 0.f, 0.75f), name);
         widgets::text(draw, theme::smallFont, 14.f, ImVec2(nx, ny), textCol, name);
     }
+    {
+        // 1.73: sample info line (platform, kills, held weapon) in the preview.
+        const std::string info = nf::playerInfoText("Windows", true, 5, true, "Assault_Rifle", true,
+            gSet.showPlatform.load(), gSet.showKills.load(), gSet.showWeapon.load());
+        if (!info.empty()) {
+            const ImVec2 isz = widgets::textSize(theme::tinyFont, 12.f, info.c_str());
+            const float ix = cx - isz.x * 0.5f;
+            const float iy = top - isz.y - (gSet.names.load() ? 22.f : 3.f);
+            if (gSet.textPill.load()) {
+                float pr[4];
+                nf::textPillBounds(ix, iy, isz.x, isz.y, 2.f, pr);
+                draw->AddRectFilled(ImVec2(pr[0], pr[1]), ImVec2(pr[2], pr[3]), IM_COL32(0, 0, 0, 120), 3.f);
+            }
+            const ImVec4 infoCol = ImGui::ColorConvertU32ToFloat4(color);
+            widgets::text(draw, theme::tinyFont, 12.f, ImVec2(ix, iy + 1.f), ImVec4(0.f, 0.f, 0.f, 0.75f), info.c_str());
+            widgets::text(draw, theme::tinyFont, 12.f, ImVec2(ix, iy), infoCol, info.c_str());
+        }
+    }
     if (gSet.distance.load()) {
         const char* dist = "42 m";
         const ImVec2 ts = widgets::textSize(theme::tinyFont, 12.f, dist);
@@ -1760,6 +1840,20 @@ State previewRadarState()
         p.root = { dists[i] * 100.0 * std::cos(a), dists[i] * 100.0 * std::sin(a), 0.0 };
         p.name = "player";
         fake.players.push_back(p);
+    }
+    // 1.73: sample loot so the radar preview shows loot blips when enabled.
+    const double lootBearings[] = { 40.0, -70.0, 160.0, -150.0 };
+    const double lootDists[] = { 22.0, 48.0, 74.0, 110.0 };
+    const char* lootNames[] = { "Ranger Assault Rifle", "Ammo: Shells", "Shield Potion", "Wood" };
+    for (int i = 0; i < 4; ++i) {
+        nf::LootItem item;
+        item.actor = 500 + static_cast<uintptr_t>(i);
+        item.name = lootNames[i];
+        item.rarity = i;
+        item.distance = lootDists[i];
+        const double a = lootBearings[i] * 3.14159265 / 180.0;
+        item.location = { lootDists[i] * 100.0 * std::cos(a), lootDists[i] * 100.0 * std::sin(a), 0.0 };
+        fake.loot.push_back(item);
     }
     return fake;
 }
@@ -2268,6 +2362,10 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
                         "Blue shield bar next to the health bar (needs player.Shield offsets)"); // 1.71
                     toggle("overbar", "Overshield bar", gSet.overshieldBar,
                         "Purple overshield bar next to the shield bar"); // 1.71
+                    widgets::sectionLabel("PLAYER INFO"); // 1.73
+                    toggle("showplat", "Platform", gSet.showPlatform, "Show PC / PS / XB / SW on the info line");
+                    toggle("showkills", "Kills", gSet.showKills, "Show the player's kill count on the info line");
+                    toggle("showweapon", "Held weapon", gSet.showWeapon, "Show the weapon the player is holding (needs weapon offsets)");
                 }
                 widgets::sectionLabel("LINES");
                 toggle("snaplines", "Snaplines", gSet.snaplines, "Line to each visible player");
@@ -2327,6 +2425,12 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
                             "Hide loot farther than this"))
                         gSet.lootMaxDistance = lootRange;
                     toggle("lootdist", "Loot distance label", gSet.lootDistance, "Show metres next to each loot item");
+                    widgets::sectionLabel("LOOT CATEGORIES"); // 1.73
+                    toggle("lootwep", "Weapons", gSet.lootWeapons, "Show weapon pickups");
+                    toggle("lootammo", "Ammo", gSet.lootAmmo, "Show ammo pickups");
+                    toggle("lootheal", "Heals", gSet.lootHeals, "Show healing items");
+                    toggle("lootmat", "Materials", gSet.lootMaterials, "Show wood, stone and metal");
+                    toggle("lootother", "Other", gSet.lootOther, "Show everything else");
                 }
                 if (advOnly())
                     toggle("specalert", "Spectator alert", gSet.spectatorAlert, "Flash an eyes chip when someone starts watching"); // 1.34
@@ -2443,6 +2547,8 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
                 if (advOnly()) {
                     toggle("aimtoggle", "Aim toggle (latch)", gSet.aimToggle,
                         "Press the aim key once to latch aim on, again to release");
+                    toggle("aimvis", "Visible only (aim)", gSet.aimVisibleOnly,
+                        "Aim only at players the visibility check marks as visible"); // 1.73
                 }
                 toggle("fovcircle", "FOV circle", gSet.fovCircle,
                     advOnly() ? "Aim radius + off-screen FOV arrows" : "Aim radius circle around the crosshair");
@@ -2527,6 +2633,8 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
                         "Fire only while aim is active (key held or latched)");
                     toggle("trigHuman", "Humanize trigger", gSet.triggerHumanize,
                         "Randomized click delay and hold time");
+                    toggle("trigvis", "Visible only (trigger)", gSet.triggerVisibleOnly,
+                        "Fire only at players the visibility check marks as visible"); // 1.73
                     widgets::sectionLabel("TIMING");
                 } else {
                     widgets::sectionLabel("RANGE");
@@ -2563,6 +2671,8 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
                         "Dim blips for players outside the camera view so far/off-screen reads differently");
                     toggle("radarpulse", "Nearest enemy pulse", gSet.radarPulse,
                         "Pulsing ring around the nearest enemy blip (visual only)");
+                    toggle("radarloot", "Loot blips", gSet.radarLoot,
+                        "Small rarity-colored dots for nearby loot"); // 1.73
                 }
                 if (advOnly()) {
                     widgets::sectionLabel("STYLE");

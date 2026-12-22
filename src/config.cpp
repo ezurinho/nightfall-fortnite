@@ -286,6 +286,18 @@ void loadSettings(const nlohmann::json& j)
     gSet.healthBar = jsonBool(s, "health_bar", gSet.healthBar.load());
     gSet.shieldBar = jsonBool(s, "shield_bar", gSet.shieldBar.load());
     gSet.overshieldBar = jsonBool(s, "overshield_bar", gSet.overshieldBar.load());
+    // 1.73: target info labels, loot category filters, radar loot and visibility gates.
+    gSet.showPlatform = jsonBool(s, "show_platform", gSet.showPlatform.load());
+    gSet.showKills = jsonBool(s, "show_kills", gSet.showKills.load());
+    gSet.showWeapon = jsonBool(s, "show_weapon", gSet.showWeapon.load());
+    gSet.aimVisibleOnly = jsonBool(s, "aim_visible_only", gSet.aimVisibleOnly.load());
+    gSet.triggerVisibleOnly = jsonBool(s, "trigger_visible_only", gSet.triggerVisibleOnly.load());
+    gSet.lootWeapons = jsonBool(s, "loot_weapons", gSet.lootWeapons.load());
+    gSet.lootAmmo = jsonBool(s, "loot_ammo", gSet.lootAmmo.load());
+    gSet.lootHeals = jsonBool(s, "loot_heals", gSet.lootHeals.load());
+    gSet.lootMaterials = jsonBool(s, "loot_materials", gSet.lootMaterials.load());
+    gSet.lootOther = jsonBool(s, "loot_other", gSet.lootOther.load());
+    gSet.radarLoot = jsonBool(s, "radar_loot", gSet.radarLoot.load());
     app::gMenuScale = clampInt(static_cast<int>(jsonFloat(s, "menu_scale", static_cast<float>(app::gMenuScale.load()))), 80, 140);
     if (s.contains("name_filter") && s["name_filter"].is_string()) {
         const std::string f = s["name_filter"].get<std::string>();
@@ -369,6 +381,10 @@ void resetSettingsDefaults()
     gSet.lootMinRarity = 0; gSet.lootMaxDistance = 250.f; gSet.lootDistance = true;
     gSet.dimHidden = true;
     gSet.healthBar = true; gSet.shieldBar = true; gSet.overshieldBar = true;
+    gSet.showPlatform = true; gSet.showKills = false; gSet.showWeapon = false;
+    gSet.aimVisibleOnly = false; gSet.triggerVisibleOnly = false;
+    gSet.lootWeapons = true; gSet.lootAmmo = true; gSet.lootHeals = true;
+    gSet.lootMaterials = true; gSet.lootOther = true; gSet.radarLoot = false;
     app::gMenuScale = 100;
     for (int i = 0; i < 32; ++i) gSet.nameFilter[i].store(0);
 }
@@ -497,6 +513,17 @@ bool saveSettings(const std::string& path)
         { "health_bar", gSet.healthBar.load() },
         { "shield_bar", gSet.shieldBar.load() },
         { "overshield_bar", gSet.overshieldBar.load() },
+        { "show_platform", gSet.showPlatform.load() },
+        { "show_kills", gSet.showKills.load() },
+        { "show_weapon", gSet.showWeapon.load() },
+        { "aim_visible_only", gSet.aimVisibleOnly.load() },
+        { "trigger_visible_only", gSet.triggerVisibleOnly.load() },
+        { "loot_weapons", gSet.lootWeapons.load() },
+        { "loot_ammo", gSet.lootAmmo.load() },
+        { "loot_heals", gSet.lootHeals.load() },
+        { "loot_materials", gSet.lootMaterials.load() },
+        { "loot_other", gSet.lootOther.load() },
+        { "radar_loot", gSet.radarLoot.load() },
         { "menu_scale", app::gMenuScale.load() },
         { "name_filter", std::string(gSet.nameFilter[0].load() == 0 ? "" : nameFilterString()) }
     };
@@ -548,6 +575,12 @@ std::string stateJson(const State& state, const std::string& offsetsBuild)
         pj["has_health"] = p.hasHealth;
         pj["has_shield"] = p.hasShield;
         pj["has_overshield"] = p.hasOvershield;
+        pj["platform"] = p.platform;
+        pj["kills"] = p.kills;
+        pj["weapon"] = p.weapon;
+        pj["has_platform"] = p.hasPlatform;
+        pj["has_kills"] = p.hasKills;
+        pj["has_weapon"] = p.hasWeapon;
         j["players"].push_back(pj);
     }
     j["loot"] = state.loot.size();
@@ -644,6 +677,17 @@ std::string exportProfileJson()
         { "health_bar", gSet.healthBar.load() },
         { "shield_bar", gSet.shieldBar.load() },
         { "overshield_bar", gSet.overshieldBar.load() },
+        { "show_platform", gSet.showPlatform.load() },
+        { "show_kills", gSet.showKills.load() },
+        { "show_weapon", gSet.showWeapon.load() },
+        { "aim_visible_only", gSet.aimVisibleOnly.load() },
+        { "trigger_visible_only", gSet.triggerVisibleOnly.load() },
+        { "loot_weapons", gSet.lootWeapons.load() },
+        { "loot_ammo", gSet.lootAmmo.load() },
+        { "loot_heals", gSet.lootHeals.load() },
+        { "loot_materials", gSet.lootMaterials.load() },
+        { "loot_other", gSet.lootOther.load() },
+        { "radar_loot", gSet.radarLoot.load() },
         { "menu_scale", app::gMenuScale.load() },
         { "name_filter", std::string(gSet.nameFilter[0].load() == 0 ? "" : nameFilterString()) }
     };

@@ -448,8 +448,15 @@ Nightfall 1.72 reads the health, shield and overshield fields when the optional
 `player.Health`, `player.MaxHealth`, `player.Shield`, `player.MaxShield`,
 `player.Overshield` and `player.MaxOvershield` keys are in `offsets.json`. They
 are read from the PlayerState (`AFortPlayerStateZone`). Missing keys mean no
-extra reads and the bars stay hidden. `KillScore`, `HabaneroComponent` and
-`bIsCrouched` are still not parsed.
+extra reads and the bars stay hidden.
+
+Nightfall 1.73 also reads `player.Platform` (FString at `0x408`),
+`player.KillScore` (int32 at `0x1018`) and the held weapon chain
+`weapon.CurrentWeapon` `0x9F8` -> `weapon.WeaponData` `0x6C0` ->
+`weapon.ItemName` `0x38` (FText). The FText reader tries the FString at
+`+0x8`, `+0x28` and `+0x30` and keeps the first clean text. Missing keys
+mean no extra reads and the info line stays hidden. `HabaneroComponent` and
+`bIsCrouched` are still not parsed. The FText layout is not verified live.
 
 ### 5.3 Loot containers / pickups
 

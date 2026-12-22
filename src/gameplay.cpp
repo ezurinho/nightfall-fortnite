@@ -22,9 +22,9 @@ State readState(nf::Game& game)
     st.localPawn = game.localPawn();
     st.gameState = game.gameState();
     st.camera = game.readCamera();
-    st.listOk = game.readPlayers(st.players, st.camera);
+    st.listOk = game.readPlayers(st.players, st.camera, gSet.showWeapon.load());
     st.listCount = static_cast<int>(st.players.size());
-    if (gSet.lootEsp.load()) game.readLoot(st.loot, st.camera);
+    if (gSet.lootEsp.load() || gSet.radarLoot.load()) game.readLoot(st.loot, st.camera);
     return st;
 }
 
@@ -93,11 +93,11 @@ int localTeam(const std::vector<nf::Player>& players)
     return -1;
 }
 
-bool aimCandidate(const nf::Player& p, int myTeam)
+bool aimCandidate(const nf::Player& p, int myTeam, bool featureVisibleOnly)
 {
     if (p.self || p.dying || p.dbno) return false;
     if (!gSet.showBots.load() && p.bot) return false;
-    if (gSet.visibleOnly.load() && !p.visible) return false;
+    if (!nf::passesVisibilityGate(p.visible, gSet.visibleOnly.load(), featureVisibleOnly)) return false;
     if (gSet.teamCheck.load() && myTeam >= 0 && p.team == myTeam) return false;
     if (gSet.maxDistance.load() > 0.f && p.distance > gSet.maxDistance.load()) return false;
     if (!nf::passesDistanceFilter(p.distance, gSet.minDistance.load())) return false;
@@ -274,7 +274,7 @@ void aimStep(nf::Game& game, const nf::Camera& cam, uintptr_t mePawn,
     float bestX = 0.f, bestY = 0.f;
 
     for (const auto& p : players) {
-        if (!aimCandidate(p, myTeam)) continue;
+        if (!aimCandidate(p, myTeam, gSet.aimVisibleOnly.load())) continue;
         nf::Vec3 point{};
         if (!aimPoint(p, hitbox, point)) continue;
 
@@ -443,18 +443,31 @@ void triggerStep(const nf::Camera& cam, uintptr_t mePawn,
 
     const nf::Player* hit = nullptr;
     float bestD2 = radius * radius;
+    int slots[4] = { 0, 0, 0, 0 };
+    const int slotCount = nf::triggerBoneSlots(hitbox, slots);
     for (const auto& p : players) {
-        if (!aimCandidate(p, myTeam)) continue;
-        nf::Vec3 point{};
-        if (!aimPoint(p, hitbox, point)) continue;
-        float sx = 0.f, sy = 0.f;
-        if (!nf::worldToScreen(cam, point, width, height, sx, sy)) continue;
-        const float dx = sx - cx;
-        const float dy = sy - cy;
-        const float d2 = dx * dx + dy * dy;
-        if (d2 <= bestD2) {
-            bestD2 = d2;
-            hit = &p;
+        if (!aimCandidate(p, myTeam, gSet.triggerVisibleOnly.load())) continue;
+        // 1.73: test several bones so a shot fires when any of them is on the
+        // crosshair, not only the single aim bone.
+        for (int i = 0; i < slotCount; ++i) {
+            const int slot = slots[i];
+            nf::Vec3 point{};
+            if (slot >= 0 && slot < nf::kBoneSlots && p.hasBone[slot]) {
+                point = p.bones[slot];
+            } else if (slot == nf::kBoneHead && p.hasHead) {
+                point = p.head;
+            } else {
+                continue;
+            }
+            float sx = 0.f, sy = 0.f;
+            if (!nf::worldToScreen(cam, point, width, height, sx, sy)) continue;
+            const float dx = sx - cx;
+            const float dy = sy - cy;
+            const float d2 = dx * dx + dy * dy;
+            if (d2 <= bestD2) {
+                bestD2 = d2;
+                hit = &p;
+            }
         }
     }
 
