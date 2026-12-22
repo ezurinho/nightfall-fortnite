@@ -190,4 +190,15 @@ inline std::string hudUptimeText(unsigned long long elapsedMs)
     return std::string(text);
 }
 
+// 1.57: local clock for the HUD strip, " | 14:05" in 24-hour form. Invalid
+// hours/minutes (a failed local time read hands -1 through) return empty
+// instead of a fake clock.
+inline std::string hudClockText(int hour24, int minute)
+{
+    if (hour24 < 0 || hour24 > 23 || minute < 0 || minute > 59) return "";
+    char text[16]{};
+    std::snprintf(text, sizeof(text), " | %02d:%02d", hour24, minute);
+    return std::string(text);
+}
+
 } // namespace nf
