@@ -75,6 +75,17 @@ constexpr uintptr_t kSelfBones = 0x24000;
 constexpr uintptr_t kEnemyBones = 0x28000;
 constexpr uintptr_t kScratch = 0x2C000;
 constexpr uintptr_t kMagic = 0x2D000;
+// 1.73: platform text, kill score and held weapon chain.
+constexpr uintptr_t kSelfPlatformText = 0x2E000;
+constexpr uintptr_t kEnemyPlatformText = 0x2E100;
+constexpr uintptr_t kWeapon = 0x2F000;
+constexpr uintptr_t kWeaponData = 0x30000;
+constexpr uintptr_t kWeaponTextData = 0x31000;
+constexpr uintptr_t kWeaponText = 0x32000;
+constexpr uintptr_t kEnemyWeapon = 0x33000;
+constexpr uintptr_t kEnemyWeaponData = 0x34000;
+constexpr uintptr_t kEnemyWeaponTextData = 0x35000;
+constexpr uintptr_t kEnemyWeaponText = 0x36000;
 
 // Offsets used by the fake graph. They are small and spaced so no two fields
 // of the same object overlap.
@@ -116,6 +127,11 @@ constexpr uintptr_t oShield = 0x518;
 constexpr uintptr_t oMaxShield = 0x51C;
 constexpr uintptr_t oOvershield = 0x520;
 constexpr uintptr_t oMaxOvershield = 0x524;
+constexpr uintptr_t oPlatform = 0x528;
+constexpr uintptr_t oKillScore = 0x538;
+constexpr uintptr_t oWeaponCurrent = 0x540;
+constexpr uintptr_t oWeaponData = 0x548;
+constexpr uintptr_t oWeaponItemName = 0x550;
 constexpr uintptr_t oRotationB = 0x20;
 constexpr uintptr_t oRotationC = 0x1D0;
 
@@ -180,6 +196,15 @@ inline void putTransform(uint8_t* r, uintptr_t at, double tx, double ty, double 
     t.tz = tz;
     t.sx = t.sy = t.sz = 1.0;
     std::memcpy(r + at, &t, sizeof(t));
+}
+
+// 1.73: inline FString field (data pointer at +0, count at +8) with UTF-16 text.
+inline void putInlineFString(uint8_t* r, uintptr_t base, uintptr_t field, uintptr_t text, const std::string& value)
+{
+    putPtr(r, field + 0, base + text);
+    putI32(r, field + 8, static_cast<int32_t>(value.size()));
+    for (size_t i = 0; i < value.size(); ++i)
+        putU16(r, text + static_cast<uintptr_t>(i) * 2, static_cast<uint16_t>(value[i]));
 }
 
 inline void putFString(uint8_t* r, uintptr_t base, uintptr_t holder, uintptr_t text, const std::string& value)
@@ -282,6 +307,13 @@ inline void buildGraph(uint8_t* r)
     putF32(r, kLocalState + oMaxShield, 100.f);
     putF32(r, kLocalState + oOvershield, 25.f);
     putF32(r, kLocalState + oMaxOvershield, 50.f);
+    // 1.73: platform, kill score and held weapon on the self player.
+    putInlineFString(r, b, kLocalState + oPlatform, kSelfPlatformText, "Windows");
+    putI32(r, kLocalState + oKillScore, 7);
+    putPtr(r, kLocalPawn + oWeaponCurrent, b + kWeapon);
+    putPtr(r, kWeapon + oWeaponData, b + kWeaponData);
+    putPtr(r, kWeaponData + oWeaponItemName, b + kWeaponTextData);
+    putInlineFString(r, b, kWeaponTextData + 0x8, kWeaponText, "Assault_Rifle");
     putPtr(r, kLocalPawn + oMesh, b + kSelfMesh);
     putPtr(r, kLocalPawn + oRootComponent, b + kSelfRoot);
     putTransform(r, kSelfMesh + oComponentToWorld, 1000.0, 2000.0, 300.0);
@@ -303,6 +335,13 @@ inline void buildGraph(uint8_t* r)
     putF32(r, kEnemyState + oMaxShield, 100.f);
     putF32(r, kEnemyState + oOvershield, 0.f);
     putF32(r, kEnemyState + oMaxOvershield, 50.f);
+    // 1.73: platform, kill score and held weapon on the enemy player.
+    putInlineFString(r, b, kEnemyState + oPlatform, kEnemyPlatformText, "PS5");
+    putI32(r, kEnemyState + oKillScore, 3);
+    putPtr(r, kEnemyPawn + oWeaponCurrent, b + kEnemyWeapon);
+    putPtr(r, kEnemyWeapon + oWeaponData, b + kEnemyWeaponData);
+    putPtr(r, kEnemyWeaponData + oWeaponItemName, b + kEnemyWeaponTextData);
+    putInlineFString(r, b, kEnemyWeaponTextData + 0x8, kEnemyWeaponText, "Pump_Shotgun");
     putPtr(r, kEnemyPawn + oMesh, b + kEnemyMesh);
     putPtr(r, kEnemyPawn + oRootComponent, b + kEnemyRoot);
     putTransform(r, kEnemyMesh + oComponentToWorld, 1500.0, 2000.0, 300.0);
@@ -322,6 +361,8 @@ inline void buildGraph(uint8_t* r)
     putF32(r, kAltState + oMaxHealth, 100.f);
     putF32(r, kAltState + oShield, 25.f);
     putF32(r, kAltState + oMaxShield, 50.f);
+    // 1.73: invalid kill score and no weapon on the alt player.
+    putI32(r, kAltState + oKillScore, -1);
     putPtr(r, kAltPawn + oMesh, b + kAltMesh);
     putPtr(r, kAltPawn + oRootComponent, b + kAltRoot);
     putTransform(r, kAltMesh + oComponentToWorld, 1000.0, 2400.0, 300.0);

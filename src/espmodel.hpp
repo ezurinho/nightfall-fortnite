@@ -7,6 +7,7 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
+#include <cstring>
 #include <string>
 #include <vector>
 
@@ -1375,6 +1376,144 @@ inline bool menuCompact(float windowWidth)
 inline float menuContentPadding(float windowWidth)
 {
     return windowWidth < 760.f ? 16.f : 22.f;
+}
+
+// ===== 1.73: player info labels, loot categories, visibility gate =====
+
+inline std::string lowerAscii(const std::string& s)
+{
+    std::string out = s;
+    for (char& c : out)
+        if (c >= 'A' && c <= 'Z') c = static_cast<char>(c - 'A' + 'a');
+    return out;
+}
+
+inline bool containsNoCase(const std::string& haystack, const char* needle)
+{
+    if (!needle || !*needle) return false;
+    return lowerAscii(haystack).find(lowerAscii(needle)) != std::string::npos;
+}
+
+// Short platform label for the ESP info line: PC, PS, XB, SW, MOB or MAC.
+// Unknown strings return empty so the line stays clean.
+inline std::string platformShortName(const std::string& raw)
+{
+    const std::string s = lowerAscii(raw);
+    if (s.empty()) return {};
+    if (s.find("windows") != std::string::npos || s == "win" || s == "pc") return "PC";
+    if (s.find("wingdk") != std::string::npos || s.find("xbox") != std::string::npos
+        || s.find("xsx") != std::string::npos || s.find("xb1") != std::string::npos || s == "xb") return "XB";
+    if (s.find("ps5") != std::string::npos || s.find("ps4") != std::string::npos
+        || s.find("playstation") != std::string::npos || s == "psn" || s == "ps") return "PS";
+    if (s.find("switch") != std::string::npos || s == "nx") return "SW";
+    if (s.find("android") != std::string::npos || s.find("ios") != std::string::npos
+        || s.find("mobile") != std::string::npos) return "MOB";
+    if (s.find("mac") != std::string::npos) return "MAC";
+    return {};
+}
+
+// Short held-weapon label: strips class prefixes, turns underscores into
+// spaces, collapses spaces and clips to maxLen.
+inline std::string weaponShortName(const std::string& raw, size_t maxLen = 18)
+{
+    std::string s = raw;
+    static const char* kPrefixes[] = { "Default__", "BP_", "WID_", "Athena_", "Weapon_", "Item_", "Pickup_" };
+    bool changed = true;
+    while (changed) {
+        changed = false;
+        for (const char* p : kPrefixes) {
+            const size_t n = std::strlen(p);
+            if (s.size() >= n && lowerAscii(s.substr(0, n)) == lowerAscii(p)) {
+                s.erase(0, n);
+                changed = true;
+            }
+        }
+    }
+    for (char& c : s)
+        if (c == '_') c = ' ';
+    std::string out;
+    bool prevSpace = true;
+    for (char c : s) {
+        if (c == ' ' || c == '\t') {
+            if (!prevSpace) { out.push_back(' '); prevSpace = true; }
+        } else {
+            out.push_back(c);
+            prevSpace = false;
+        }
+    }
+    while (!out.empty() && out.back() == ' ') out.pop_back();
+    if (out.size() > maxLen) out.resize(maxLen);
+    return out;
+}
+
+// One compact ESP info line: "PC · 5 kills · Ranger AR". Missing or disabled
+// parts are skipped. Uses the Latin-1 middle dot the font already has.
+inline std::string playerInfoText(const std::string& platform, bool hasPlatform, int kills, bool hasKills,
+    const std::string& weapon, bool hasWeapon, bool showPlatform, bool showKills, bool showWeapon)
+{
+    std::string out;
+    const auto add = [&](const std::string& part) {
+        if (part.empty()) return;
+        if (!out.empty()) out += " \u00b7 ";
+        out += part;
+    };
+    if (showPlatform && hasPlatform) add(platformShortName(platform));
+    if (showKills && hasKills && kills >= 0)
+        add(std::to_string(kills) + (kills == 1 ? " kill" : " kills"));
+    if (showWeapon && hasWeapon) add(weaponShortName(weapon, 18));
+    return out;
+}
+
+enum class LootCategory { Weapon = 0, Ammo = 1, Heal = 2, Material = 3, Other = 4 };
+
+// Classifies a loot label by common item words. The order matters: ammo and
+// heals win over the weapon words, so "Ammo: Shells" and "Shield Potion" do
+// not fall into the weapon bucket.
+inline LootCategory lootCategory(const std::string& raw)
+{
+    const std::string s = lowerAscii(raw);
+    if (s.empty()) return LootCategory::Other;
+    if (containsNoCase(s, "ammo") || containsNoCase(s, "shells") || containsNoCase(s, "bullets")
+        || containsNoCase(s, "rockets") || containsNoCase(s, "grenades")) return LootCategory::Ammo;
+    if (containsNoCase(s, "shield potion") || containsNoCase(s, "med kit") || containsNoCase(s, "medkit")
+        || containsNoCase(s, "bandage") || containsNoCase(s, "chug") || containsNoCase(s, "slurp")
+        || containsNoCase(s, "heal") || containsNoCase(s, "health") || containsNoCase(s, "potion")
+        || containsNoCase(s, "splash") || containsNoCase(s, "juice") || containsNoCase(s, "apple")
+        || containsNoCase(s, "med")) return LootCategory::Heal;
+    if (containsNoCase(s, "wood") || containsNoCase(s, "stone") || containsNoCase(s, "metal")
+        || containsNoCase(s, "brick") || containsNoCase(s, "material") || containsNoCase(s, "resource"))
+        return LootCategory::Material;
+    if (containsNoCase(s, "rifle") || containsNoCase(s, "shotgun") || containsNoCase(s, "smg")
+        || containsNoCase(s, "pistol") || containsNoCase(s, "sniper") || containsNoCase(s, "revolver")
+        || containsNoCase(s, "bow") || containsNoCase(s, "pickaxe") || containsNoCase(s, "harvest")
+        || containsNoCase(s, "sword") || containsNoCase(s, "blade") || containsNoCase(s, "launcher")
+        || containsNoCase(s, "rpg") || containsNoCase(s, "grenade") || containsNoCase(s, "weapon")
+        || containsNoCase(s, "gun") || containsNoCase(s, "dmr") || containsNoCase(s, "cannon")
+        || containsNoCase(s, "grappler") || containsNoCase(s, "scar") || containsNoCase(s, "pump")
+        || containsNoCase(s, "tac") || containsNoCase(s, "burst") || containsNoCase(s, "heavy")
+        || containsNoCase(s, "drum") || containsNoCase(s, "lever") || containsNoCase(s, "charge")
+        || containsNoCase(s, "hunting") || containsNoCase(s, "thermal") || containsNoCase(s, "scoped")
+        || containsNoCase(s, "suppressed") || containsNoCase(s, "infantry") || containsNoCase(s, "sidearm")
+        || containsNoCase(s, "hand cannon") || containsNoCase(s, "machine")) return LootCategory::Weapon;
+    return LootCategory::Other;
+}
+
+inline bool lootCategoryVisible(LootCategory cat, bool weapons, bool ammo, bool heals, bool materials, bool other)
+{
+    switch (cat) {
+    case LootCategory::Weapon: return weapons;
+    case LootCategory::Ammo: return ammo;
+    case LootCategory::Heal: return heals;
+    case LootCategory::Material: return materials;
+    default: return other;
+    }
+}
+
+// Visibility gate for aim and trigger: the global visible-only filter and the
+// per-feature filter both hide players the render check marks as hidden.
+inline bool passesVisibilityGate(bool visible, bool visibleOnly, bool featureVisibleOnly)
+{
+    return visible || (!visibleOnly && !featureVisibleOnly);
 }
 
 } // namespace nf
