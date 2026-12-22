@@ -71,6 +71,8 @@ int main(int argc, char** argv)
     app::loadSettings(cfg);
     app::gSet.rgbAccent = false; // 1.67: keep the theme accent steady in screenshots
     app::gSet.onboardingDone = true; // 1.20: wizard is opt-in for previews (NF_PREVIEW_WIZARD)
+    app::gSet.showKills = true; app::gSet.showWeapon = true; // 1.73: show the full info line in previews
+    app::gSet.radarLoot = true; // 1.73: show loot blips in the radar preview
     app::setOffsetsStatus("offsets up to date (" + offsets.build + ")");
     app::gMenuPageOverride = -1;
 
@@ -551,6 +553,9 @@ int main(int argc, char** argv)
         app::gSet.teamCheck = true; app::gSet.showBots = true; app::gSet.showDbno = true;
         app::gSet.advancedView = false; app::gSet.onboardingDone = true;
         app::gSet.zenHud = false;
+        app::gSet.showPlatform = true; app::gSet.showKills = true; app::gSet.showWeapon = true; // 1.73
+        app::gSet.radarLoot = true;
+        app::gSet.radarRange = 30.f; // 1.73: tighter radar so blips and loot dots spread out
         {
             std::lock_guard<std::mutex> lock(app::gSnapshot.mtx);
             auto& st = app::gSnapshot.state;
@@ -564,12 +569,13 @@ int main(int argc, char** argv)
             self.root = { 0.0, 0.0, -90.0 }; self.head = { 0.0, 0.0, 80.0 };
             self.name = "you"; self.spectators = 1;
             st.players.push_back(self);
-            struct Fake { double depth, lateral; const char* name; int team; double dist; bool locked; float hp, sh, os; };
+            struct Fake { double depth, lateral; const char* name; int team; double dist; bool locked; float hp, sh, os;
+                const char* platform; int kills; const char* weapon; };
             const Fake fakes[] = {
-                { 620.0, -130.0, "Ttv_SweatyBuilder", 1, 6.4, true, 100.f, 50.f, 25.f },
-                { 980.0, 210.0, "xX_Sniper_Xx", 1, 10.2, false, 35.f, 0.f, 0.f },
-                { 1500.0, -520.0, "Bot_42", 1, 15.6, false, 75.f, 25.f, 0.f },
-                { 760.0, 60.0, "RampKing99", 1, 7.8, false, 20.f, 100.f, 0.f },
+                { 620.0, -130.0, "Ttv_SweatyBuilder", 1, 6.4, true, 100.f, 50.f, 25.f, "Windows", 7, "Assault_Rifle" },
+                { 980.0, 210.0, "xX_Sniper_Xx", 1, 10.2, false, 35.f, 0.f, 0.f, "PS5", 3, "Sniper_Rifle" },
+                { 1500.0, -520.0, "Bot_42", 1, 15.6, false, 75.f, 25.f, 0.f, "XboxSeriesX", 0, "Pump_Shotgun" },
+                { 760.0, 60.0, "RampKing99", 1, 7.8, false, 20.f, 100.f, 0.f, "Switch", 2, "SMG" },
             };
             uintptr_t pawnId = 0x1000;
             for (const auto& f : fakes) {
@@ -579,6 +585,9 @@ int main(int argc, char** argv)
                 p.hasHealth = true; p.health = f.hp; p.maxHealth = 100.f;
                 p.hasShield = true; p.shield = f.sh; p.maxShield = 100.f;
                 p.hasOvershield = true; p.overshield = f.os; p.maxOvershield = 50.f;
+                p.hasPlatform = true; p.platform = f.platform; // 1.73
+                p.hasKills = true; p.kills = f.kills;
+                p.hasWeapon = true; p.weapon = f.weapon;
                 p.root = { f.depth, f.lateral, -90.0 };
                 p.head = { f.depth, f.lateral, 80.0 };
                 auto bone = [&](int slot, double dz, double dl) {
@@ -610,6 +619,8 @@ int main(int argc, char** argv)
                 { 0x2001, "Assault Rifle", { 520.0, 140.0, -80.0 }, 5.4, 3 },
                 { 0x2002, "Shield Potion", { 700.0, -220.0, -80.0 }, 7.4, 2 },
                 { 0x2003, "Gold Scar", { 1150.0, 60.0, -80.0 }, 11.5, 4 },
+                { 0x2004, "Ammo: Shells", { 420.0, -90.0, -80.0 }, 4.3, 1 },
+                { 0x2005, "Wood", { 860.0, 300.0, -80.0 }, 9.1, 0 },
             };
             for (const auto& it : items) st.loot.push_back(it);
         }

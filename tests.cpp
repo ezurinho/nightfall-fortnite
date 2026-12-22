@@ -195,6 +195,12 @@ static void testOffsets(const std::string& path)
         CHECK(off.maxShield == 0xDA8u);
         CHECK(off.overshield == 0xDACu);
         CHECK(off.maxOvershield == 0xDB0u);
+        // 1.73: platform, kill score and held weapon offsets.
+        CHECK(off.platform == 0x408u);
+        CHECK(off.killScore == 0x1018u);
+        CHECK(off.weaponCurrent == 0x9F8u);
+        CHECK(off.weaponData == 0x6C0u);
+        CHECK(off.weaponItemName == 0x38u);
     }
 
     // A file without the world chain keys is rejected with a clear message.
@@ -502,7 +508,7 @@ static void testOffsetsFeed()
 static void testSelfUpdate()
 {
     using namespace app;
-            CHECK(std::string(versionString()) == "1.72");
+            CHECK(std::string(versionString()) == "1.73");
     // 1.10: Simple / Advanced view defaults to Simple and round-trips through config.
     CHECK(app::gSet.advancedView.load() == false);
     // 1.16: null bullet fallback helper + null_aim_fallback persistence.
@@ -768,7 +774,7 @@ static void testSelfUpdate()
         bool parsed = true;
         try { profile = nlohmann::json::parse(profileText); } catch (...) { parsed = false; }
         CHECK(parsed);
-        CHECK(profile.contains("version") && profile["version"] == "1.72");
+        CHECK(profile.contains("version") && profile["version"] == "1.73");
         CHECK(profile.contains("preset"));
         CHECK(profile.contains("settings") && profile["settings"].is_object());
         CHECK(profile["settings"].contains("aim_fov"));
@@ -2860,6 +2866,205 @@ static void testRound16_72()
     }
 }
 
+static void testRound17_73()
+{
+    using namespace nf;
+    using namespace app;
+    // 1.73: platform short names.
+    {
+        CHECK(platformShortName("Windows") == "PC");
+        CHECK(platformShortName("WIN") == "PC");
+        CHECK(platformShortName("pc") == "PC");
+        CHECK(platformShortName("PS5") == "PS");
+        CHECK(platformShortName("PlayStation") == "PS");
+        CHECK(platformShortName("PSN") == "PS");
+        CHECK(platformShortName("XboxSeriesX") == "XB");
+        CHECK(platformShortName("WINGDK") == "XB");
+        CHECK(platformShortName("Switch") == "SW");
+        CHECK(platformShortName("Android") == "MOB");
+        CHECK(platformShortName("iOS") == "MOB");
+        CHECK(platformShortName("Mac") == "MAC");
+        CHECK(platformShortName("Linux").empty());
+        CHECK(platformShortName("").empty());
+    }
+    // 1.73: weapon short names.
+    {
+        CHECK(weaponShortName("Default__Assault_Rifle") == "Assault Rifle");
+        CHECK(weaponShortName("BP_Pump_Shotgun") == "Pump Shotgun");
+        CHECK(weaponShortName("WID_SMG") == "SMG");
+        CHECK(weaponShortName("Weapon_Assault_Rifle") == "Assault Rifle");
+        CHECK(weaponShortName("Athena_Assault_Rifle") == "Assault Rifle");
+        CHECK(weaponShortName("Item_Shield_Potion") == "Shield Potion");
+        CHECK(weaponShortName("Pickup_Wood") == "Wood");
+        CHECK(weaponShortName("  many___spaces  ") == "many spaces");
+        CHECK(weaponShortName("") == "");
+        CHECK(weaponShortName("___") == "");
+        CHECK(weaponShortName("Very_Long_Weapon_Name_Here", 10) == "Very Long ");
+        CHECK(weaponShortName("Assault_Rifle", 5) == "Assau");
+    }
+    // 1.73: info line.
+    {
+        CHECK(playerInfoText("Windows", true, 7, true, "Assault_Rifle", true, true, true, true)
+            == "PC \u00b7 7 kills \u00b7 Assault Rifle");
+        CHECK(playerInfoText("Windows", true, 1, true, "Assault_Rifle", true, true, true, true)
+            == "PC \u00b7 1 kill \u00b7 Assault Rifle");
+        CHECK(playerInfoText("Windows", true, 0, true, "Assault_Rifle", true, true, true, true)
+            == "PC \u00b7 0 kills \u00b7 Assault Rifle");
+        CHECK(playerInfoText("Windows", true, 7, true, "Assault_Rifle", true, true, false, false) == "PC");
+        CHECK(playerInfoText("Windows", true, 7, true, "Assault_Rifle", true, false, true, false) == "7 kills");
+        CHECK(playerInfoText("Windows", true, 7, true, "Assault_Rifle", true, false, false, true) == "Assault Rifle");
+        CHECK(playerInfoText("Windows", false, 7, true, "Assault_Rifle", true, true, true, true) == "7 kills \u00b7 Assault Rifle");
+        CHECK(playerInfoText("Windows", true, 7, false, "Assault_Rifle", true, true, true, true) == "PC \u00b7 Assault Rifle");
+        CHECK(playerInfoText("Windows", true, 7, true, "Assault_Rifle", false, true, true, true) == "PC \u00b7 7 kills");
+        CHECK(playerInfoText("Linux", true, -1, true, "", true, true, true, true).empty());
+        CHECK(playerInfoText("Windows", true, 7, true, "Assault_Rifle", true, false, false, false).empty());
+    }
+    // 1.73: loot categories.
+    {
+        CHECK(lootCategory("Assault Rifle") == LootCategory::Weapon);
+        CHECK(lootCategory("Gold Scar") == LootCategory::Weapon);
+        CHECK(lootCategory("Pump Shotgun") == LootCategory::Weapon);
+        CHECK(lootCategory("Ammo: Shells") == LootCategory::Ammo);
+        CHECK(lootCategory("Rockets") == LootCategory::Ammo);
+        CHECK(lootCategory("Shield Potion") == LootCategory::Heal);
+        CHECK(lootCategory("Med Kit") == LootCategory::Heal);
+        CHECK(lootCategory("Slurp Juice") == LootCategory::Heal);
+        CHECK(lootCategory("Wood") == LootCategory::Material);
+        CHECK(lootCategory("Stone") == LootCategory::Material);
+        CHECK(lootCategory("Metal") == LootCategory::Material);
+        CHECK(lootCategory("Random Thing") == LootCategory::Other);
+        CHECK(lootCategory("") == LootCategory::Other);
+        CHECK(lootCategoryVisible(LootCategory::Weapon, true, false, false, false, false));
+        CHECK(!lootCategoryVisible(LootCategory::Weapon, false, true, true, true, true));
+        CHECK(lootCategoryVisible(LootCategory::Ammo, false, true, false, false, false));
+        CHECK(lootCategoryVisible(LootCategory::Heal, false, false, true, false, false));
+        CHECK(lootCategoryVisible(LootCategory::Material, false, false, false, true, false));
+        CHECK(lootCategoryVisible(LootCategory::Other, false, false, false, false, true));
+        CHECK(!lootCategoryVisible(LootCategory::Other, true, true, true, true, false));
+    }
+    // 1.73: visibility gate for aim and trigger.
+    {
+        CHECK(passesVisibilityGate(true, false, false));
+        CHECK(passesVisibilityGate(true, true, true));
+        CHECK(passesVisibilityGate(false, false, false));
+        CHECK(!passesVisibilityGate(false, true, false));
+        CHECK(!passesVisibilityGate(false, false, true));
+        CHECK(!passesVisibilityGate(false, true, true));
+    }
+    // 1.73: trigger multi-bone order.
+    {
+        int slots[4] = { -1, -1, -1, -1 };
+        CHECK(triggerBoneSlots(0, slots) == 4);
+        CHECK(slots[0] == kBoneHead && slots[1] == kBoneNeck && slots[2] == kBoneSpine && slots[3] == kBonePelvis);
+        CHECK(triggerBoneSlots(1, slots) == 4);
+        CHECK(slots[0] == kBoneNeck && slots[1] == kBoneHead && slots[2] == kBoneSpine && slots[3] == kBonePelvis);
+        CHECK(triggerBoneSlots(2, slots) == 4);
+        CHECK(slots[0] == kBoneSpine && slots[1] == kBoneHead && slots[2] == kBoneNeck && slots[3] == kBonePelvis);
+        CHECK(triggerBoneSlots(9, slots) == 4);
+        CHECK(slots[0] == kBoneHead && slots[3] == kBonePelvis);
+    }
+    // 1.73: new settings round-trip, defaults and save to offsets.json.
+    {
+        resetSettingsDefaults();
+        CHECK(gSet.showPlatform.load() == true);
+        CHECK(gSet.showKills.load() == false);
+        CHECK(gSet.showWeapon.load() == false);
+        CHECK(gSet.aimVisibleOnly.load() == false);
+        CHECK(gSet.triggerVisibleOnly.load() == false);
+        CHECK(gSet.lootWeapons.load() && gSet.lootAmmo.load() && gSet.lootHeals.load()
+            && gSet.lootMaterials.load() && gSet.lootOther.load());
+        CHECK(gSet.radarLoot.load() == false);
+        gSet.showPlatform = false;
+        gSet.showKills = true;
+        gSet.showWeapon = true;
+        gSet.aimVisibleOnly = true;
+        gSet.triggerVisibleOnly = true;
+        gSet.lootWeapons = false;
+        gSet.lootAmmo = false;
+        gSet.lootHeals = false;
+        gSet.lootMaterials = false;
+        gSet.lootOther = false;
+        gSet.radarLoot = true;
+        const std::string bundle = exportProfileJson();
+        const nlohmann::json parsed = nlohmann::json::parse(bundle);
+        CHECK(parsed["settings"].contains("show_platform") && parsed["settings"]["show_platform"] == false);
+        CHECK(parsed["settings"].contains("show_kills") && parsed["settings"]["show_kills"] == true);
+        CHECK(parsed["settings"].contains("show_weapon") && parsed["settings"]["show_weapon"] == true);
+        CHECK(parsed["settings"].contains("aim_visible_only") && parsed["settings"]["aim_visible_only"] == true);
+        CHECK(parsed["settings"].contains("trigger_visible_only") && parsed["settings"]["trigger_visible_only"] == true);
+        CHECK(parsed["settings"].contains("loot_weapons") && parsed["settings"]["loot_weapons"] == false);
+        CHECK(parsed["settings"].contains("loot_ammo") && parsed["settings"]["loot_ammo"] == false);
+        CHECK(parsed["settings"].contains("loot_heals") && parsed["settings"]["loot_heals"] == false);
+        CHECK(parsed["settings"].contains("loot_materials") && parsed["settings"]["loot_materials"] == false);
+        CHECK(parsed["settings"].contains("loot_other") && parsed["settings"]["loot_other"] == false);
+        CHECK(parsed["settings"].contains("radar_loot") && parsed["settings"]["radar_loot"] == true);
+        resetSettingsDefaults();
+        CHECK(gSet.showPlatform.load() == true && gSet.showKills.load() == false && gSet.showWeapon.load() == false);
+        CHECK(gSet.radarLoot.load() == false);
+        std::string error;
+        CHECK(importProfileJsonText(bundle, error));
+        CHECK(gSet.showPlatform.load() == false && gSet.showKills.load() == true && gSet.showWeapon.load() == true);
+        CHECK(gSet.aimVisibleOnly.load() == true && gSet.triggerVisibleOnly.load() == true);
+        CHECK(!gSet.lootWeapons.load() && !gSet.lootAmmo.load() && !gSet.lootHeals.load()
+            && !gSet.lootMaterials.load() && !gSet.lootOther.load());
+        CHECK(gSet.radarLoot.load() == true);
+        loadSettings(nlohmann::json::parse(R"({"settings":{"show_platform":true,"show_kills":false,"show_weapon":true,"aim_visible_only":true,"trigger_visible_only":false,"loot_weapons":false,"loot_ammo":true,"loot_heals":false,"loot_materials":true,"loot_other":false,"radar_loot":true}})"));
+        CHECK(gSet.showPlatform.load() == true && gSet.showKills.load() == false && gSet.showWeapon.load() == true);
+        CHECK(gSet.aimVisibleOnly.load() == true && gSet.triggerVisibleOnly.load() == false);
+        CHECK(!gSet.lootWeapons.load() && gSet.lootAmmo.load() && !gSet.lootHeals.load()
+            && gSet.lootMaterials.load() && !gSet.lootOther.load());
+        CHECK(gSet.radarLoot.load() == true);
+
+        std::error_code ec;
+        const std::filesystem::path savePath = std::filesystem::temp_directory_path(ec)
+            / ("nightfall-info-test-" + std::to_string(GetCurrentProcessId()) + ".json");
+        {
+            std::ofstream out(savePath, std::ios::binary | std::ios::trunc);
+            out << "{\"meta\":{\"build\":\"test\"},\"settings\":{}}\n";
+        }
+        resetSettingsDefaults();
+        gSet.showKills = true;
+        gSet.showWeapon = true;
+        gSet.radarLoot = true;
+        gSet.lootAmmo = false;
+        gSet.aimVisibleOnly = true;
+        CHECK(saveSettings(savePath.string()));
+        nlohmann::json saved;
+        {
+            std::ifstream in(savePath, std::ios::binary);
+            in >> saved;
+        }
+        CHECK(saved["settings"].contains("show_kills") && saved["settings"]["show_kills"] == true);
+        CHECK(saved["settings"].contains("show_weapon") && saved["settings"]["show_weapon"] == true);
+        CHECK(saved["settings"].contains("radar_loot") && saved["settings"]["radar_loot"] == true);
+        CHECK(saved["settings"].contains("loot_ammo") && saved["settings"]["loot_ammo"] == false);
+        CHECK(saved["settings"].contains("aim_visible_only") && saved["settings"]["aim_visible_only"] == true);
+        resetSettingsDefaults();
+        loadSettings(saved);
+        CHECK(gSet.showKills.load() == true && gSet.showWeapon.load() == true && gSet.radarLoot.load() == true);
+        CHECK(!gSet.lootAmmo.load() && gSet.aimVisibleOnly.load() == true);
+        std::filesystem::remove(savePath, ec);
+        resetSettingsDefaults();
+    }
+    // 1.73: --info JSON carries platform, kills and weapon.
+    {
+        State st;
+        Player p;
+        p.name = "A";
+        p.platform = "Windows"; p.hasPlatform = true;
+        p.kills = 7; p.hasKills = true;
+        p.weapon = "Assault_Rifle"; p.hasWeapon = true;
+        st.players.push_back(p);
+        const nlohmann::json j = nlohmann::json::parse(stateJson(st, "test"));
+        CHECK(j["players"][0]["platform"] == "Windows");
+        CHECK(j["players"][0]["kills"] == 7);
+        CHECK(j["players"][0]["weapon"] == "Assault_Rifle");
+        CHECK(j["players"][0]["has_platform"] == true);
+        CHECK(j["players"][0]["has_kills"] == true);
+        CHECK(j["players"][0]["has_weapon"] == true);
+    }
+}
+
 static std::string fixtureReadFile(const std::wstring& path)
 {
     std::ifstream in(path, std::ios::binary);
@@ -3019,6 +3224,11 @@ static void testProcessFixture()
     off.maxShield = oMaxShield;
     off.overshield = oOvershield;
     off.maxOvershield = oMaxOvershield;
+    off.platform = oPlatform;
+    off.killScore = oKillScore;
+    off.weaponCurrent = oWeaponCurrent;
+    off.weaponData = oWeaponData;
+    off.weaponItemName = oWeaponItemName;
     off.boneStride = kBoneStride;
     off.boneCount = kBoneCount;
     off.boneTranslation = kBoneTranslation;
@@ -3080,6 +3290,10 @@ static void testProcessFixture()
         CHECK_NEAR(self->maxShield, 100.f, 1e-5f);
         CHECK_NEAR(self->overshield, 25.f, 1e-5f);
         CHECK_NEAR(self->maxOvershield, 50.f, 1e-5f);
+        // 1.73: platform, kills and held weapon.
+        CHECK(self->hasPlatform && self->platform == "Windows");
+        CHECK(self->hasKills && self->kills == 7);
+        CHECK(self->hasWeapon && self->weapon == "Assault_Rifle");
     }
     if (enemy) {
         CHECK(enemy->team == 2);
@@ -3098,6 +3312,9 @@ static void testProcessFixture()
         CHECK_NEAR(enemy->maxShield, 100.f, 1e-5f);
         CHECK_NEAR(enemy->overshield, 0.f, 1e-5f);
         CHECK_NEAR(enemy->maxOvershield, 50.f, 1e-5f);
+        CHECK(enemy->hasPlatform && enemy->platform == "PS5");
+        CHECK(enemy->hasKills && enemy->kills == 3);
+        CHECK(enemy->hasWeapon && enemy->weapon == "Pump_Shotgun");
     }
     if (alt) {
         CHECK(alt->dying && !alt->bot && !alt->dbno);
@@ -3113,6 +3330,9 @@ static void testProcessFixture()
         CHECK_NEAR(alt->health, 75.f, 1e-5f);
         CHECK_NEAR(alt->shield, 25.f, 1e-5f);
         CHECK_NEAR(alt->maxShield, 50.f, 1e-5f);
+        CHECK(!alt->hasPlatform && alt->platform.empty());
+        CHECK(!alt->hasKills && alt->kills == 0);
+        CHECK(!alt->hasWeapon && alt->weapon.empty());
     }
 
     // 1.71: without the optional vitals offsets no extra reads happen and the
@@ -3129,6 +3349,31 @@ static void testProcessFixture()
         for (const auto& p : plain)
             CHECK(!p.hasHealth && !p.hasShield && !p.hasOvershield);
         game.setOffsets(off);
+    }
+
+    // 1.73: without the optional info offsets no extra reads happen.
+    {
+        nf::Offsets noInfo = off;
+        noInfo.platform = 0; noInfo.killScore = 0;
+        noInfo.weaponCurrent = 0; noInfo.weaponData = 0; noInfo.weaponItemName = 0;
+        game.setOffsets(noInfo);
+        std::vector<nf::Player> plain;
+        CHECK(game.readPlayers(plain, cam));
+        CHECK(plain.size() == 3);
+        for (const auto& p : plain)
+            CHECK(!p.hasPlatform && !p.hasKills && !p.hasWeapon);
+        game.setOffsets(off);
+    }
+
+    // 1.73: readWeapon=false skips the weapon chain but keeps platform and kills.
+    {
+        std::vector<nf::Player> noWeapon;
+        CHECK(game.readPlayers(noWeapon, cam, false));
+        CHECK(noWeapon.size() == 3);
+        for (const auto& p : noWeapon) {
+            CHECK(!p.hasWeapon);
+            if (p.name == "Me") CHECK(p.hasPlatform && p.hasKills && p.kills == 7);
+        }
     }
 
     std::vector<nf::LootItem> loot;
@@ -3208,6 +3453,7 @@ int main(int argc, char** argv)
     testRound14_69();
     testRound15_71();
     testRound16_72();
+    testRound17_73();
     // 1.70: offsets refresh schedule while waiting for the game.
     {
         CHECK(!nf::offsetsRefreshDue(0, false));

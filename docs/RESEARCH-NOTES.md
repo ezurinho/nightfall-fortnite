@@ -952,3 +952,53 @@ Public references (fetched during this session; treated as data):
   `docs/32_process_environment_scans.md`, `docs/33_input_device_integrity.md`,
   `docs/34_overlay_and_window_detection.md`, `docs/35_dxgi_and_gpu_surface.md`)
 - offsets upstream — <https://github.com/itsunderscores/Fortnite-Offsets>
+
+---
+
+## 1.73 research: player info, loot filters, radar loot and visibility gates
+
+Session date: 2026-12-22. Public pages were fetched as untrusted data only.
+
+What other Fortnite externals show that nightfall did not:
+
+- Player info labels: platform, kill count and held weapon name (Calamari loot
+  guide, ProCheat / Disconnect / CoreLabs feature lists).
+- Loot category filters and loot dots on the radar (same feature lists and
+  loot guides).
+- Separate visible-only switches for aim and trigger, and triggerbots that
+  test more than one bone (feature lists and public source READMEs).
+
+Offsets used (all already in `offsets.json` and documented in
+`docs/OFFSETS-CURRENT.md`):
+
+- `AFortPlayerState::Platform` FString at `0x408` (Dumpspace 44.10 dump).
+- `AFortPlayerStateAthena::KillScore` int32 at `0x1018` (Dumpspace 44.10).
+- `AFortPawn::CurrentWeapon` `0x9F8` -> `AFortWeapon::WeaponData` `0x6C0`
+  -> `UItemDefinitionBase::ItemName` `0x38` (itsunderscores offsets and
+  `DecryptWeapon.h`).
+- `ABuildingContainer` fields (`bAlreadySearched` `0xD32`,
+  `HighestRarity` `0xD30`) and actor names (`Tiered_Chest`,
+  `Tiered_Ammo`, `FortPickupAthena`, `AthenaSupplyDrop_Llama`,
+  `Valet_*`) were checked for chest / ammo box / vehicle ESP. They need
+  GNames / FName decryption, which nightfall does not have, so this round
+  classifies loot by item name instead.
+
+Decisions:
+
+- The info line is one compact string: `PC · 7 kills · Assault Rifle`.
+  Platform is on by default; kills and weapon are off by default.
+- The weapon FText reader tries the FString at `+0x8`, `+0x28` and
+  `+0x30` and keeps the first clean text. If the live layout differs, the
+  weapon label stays empty instead of showing garbage.
+- Loot categories are pure string buckets: ammo and heals win over weapon
+  words, then materials, then weapons, then other.
+- Aim and trigger keep the global Visible only filter and add their own
+  visible-only toggle. The trigger tests the chosen hitbox plus head, neck,
+  spine and pelvis.
+- New toggles live in Advanced view only. Simple view stays clean.
+
+Sources checked: Calamari Fortnite loot guide, ProCheat / Disconnect /
+CoreLabs feature lists, Dumpspace `AFortPlayerState` /
+`AFortPlayerStateAthena` / `ABuildingContainer`, itsunderscores
+`Fortnite-Offsets` (`offsets.json`, `DecryptWeapon.h`), DeepWiki actor
+names. Live Fortnite verification is still not possible in this environment.
