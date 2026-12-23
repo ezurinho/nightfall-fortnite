@@ -1495,3 +1495,48 @@ Calamari Fortnite External and radar guide pages, Zenith Fortnite page,
 ExeEdge Fortnite External page, EldroMods SMBIOS Fortnite docs, Spectra DMA
 page, Solar Services and Elys feature lists, and the existing 44.10 SDK data.
 Live Fortnite verification is still not possible in this environment.
+
+## 1.82 research: radar pack, crosshair snaplines, box thickness
+
+What was still missing after 1.81:
+
+- Radar had blips, loot/container dots, smart markers and grid, but no
+  distance labels, blip size control or backdrop opacity control.
+- Snaplines had three anchors (bottom, corner, top) but no crosshair anchor
+  from the screen centre.
+- Box outline width was fixed; public tools list box thickness.
+
+Research findings:
+
+- Calamari, fcheats, Pasteboard disconnect, Kronix, Code-Engine, CoreLabs and
+  Felonious Funnery list radar distance labels, blip size and background
+  opacity settings.
+- Madium, Elys and Kronix list snaplines with a Crosshair origin.
+- Spectra and Calamari list box thickness.
+- Weapon rarity / tier ESP is not viable from the current SDK: the item
+  definition DisplayTier at offset 0x296 is EFortDisplayTier (handmade /
+  copper / silver ...), not EFortRarity. Rank ESP still lacks a simple field
+  in the 44.10 dump. View-direction needs player rotation. Reload / ammo bars
+  need magazine size. Square radar layout and health bars on the right side
+  were skipped to keep the round small and clear.
+
+Decisions:
+
+- Radar distance labels: off by default. Labels show rounded metres next to
+  each player blip, try ten positions around the blip, stay inside the radar
+  disc and skip a spot that overlaps another label.
+- Radar blip size scales from 50% to 200% (default 100%). The same scale
+  applies to player blips, locked diamond, pulse ring and off-camera markers.
+- Radar background opacity scales the three backdrop layers from 30% to 100%
+  (default 100%), so the old look does not change.
+- Crosshair snapline anchor is style 3 in the dropdown. It starts at screen
+  centre and is covered by the existing width and outline draw path.
+- Box thickness slider goes 1-4 px (default 1.8 px). It drives normal boxes,
+  3D cage edges and preview boxes; locked targets keep a slightly thicker line.
+- All new settings round-trip through save/load, profile export/import and the
+  undo snapshot. 1.82 adds no new memory offsets.
+
+Sources checked: Calamari Fortnite External, fcheats, Pasteboard disconnect,
+Kronix, Code-Engine, CoreLabs, Felonious Funnery, Madium, Elys, Spectra and
+the existing 44.10 SDK data. Live Fortnite verification is still not possible
+in this environment.

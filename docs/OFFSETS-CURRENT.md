@@ -965,3 +965,19 @@ feature lists, Calamari Fortnite External and radar guide pages, Zenith
 Fortnite page, ExeEdge Fortnite External page, EldroMods SMBIOS Fortnite docs,
 Spectra DMA page, public feature lists and the existing 44.10 SDK data. Live
 Fortnite verification is still not possible in this environment.
+
+---
+
+## 14. 1.82 notes (2026-12-23)
+
+No new memory offsets were added in 1.82. Radar distance labels, blip size,
+background opacity, box thickness and the crosshair snapline anchor use local
+settings and existing render paths: `radar_distance`, `radar_blip_pct`,
+`radar_opacity`, `box_thickness` and `snapline_style` value 3. Distance labels
+read the existing `p.distance` value. Old offsets.json files keep working with
+no extra reads.
+
+Sources checked this round: public Fortnite feature pages (Calamari, fcheats,
+Pasteboard disconnect, Kronix, Code-Engine, CoreLabs, Felonious Funnery,
+Madium, Elys, Spectra) and the existing 44.10 SDK data. Live Fortnite
+verification is still not possible in this environment.

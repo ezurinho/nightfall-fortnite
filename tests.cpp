@@ -559,7 +559,7 @@ static void testOffsetsFeed()
 static void testSelfUpdate()
 {
     using namespace app;
-            CHECK(std::string(versionString()) == "1.81");
+            CHECK(std::string(versionString()) == "1.82");
     // 1.10: Simple / Advanced view defaults to Simple and round-trips through config.
     CHECK(app::gSet.advancedView.load() == false);
     // 1.16: null bullet fallback helper + null_aim_fallback persistence.
@@ -825,7 +825,7 @@ static void testSelfUpdate()
         bool parsed = true;
         try { profile = nlohmann::json::parse(profileText); } catch (...) { parsed = false; }
         CHECK(parsed);
-        CHECK(profile.contains("version") && profile["version"] == "1.81");
+        CHECK(profile.contains("version") && profile["version"] == "1.82");
         CHECK(profile.contains("preset"));
         CHECK(profile.contains("settings") && profile["settings"].is_object());
         CHECK(profile["settings"].contains("aim_fov"));
@@ -4550,6 +4550,94 @@ static void testRound24_81()
     }
 }
 
+static void testRound25_82()
+{
+    using namespace nf;
+    using namespace app;
+    // 1.82: radar blip scale and backdrop opacity helpers.
+    {
+        CHECK(radarBlipScale(100) == 1.f);
+        CHECK(radarBlipScale(50) == 0.5f);
+        CHECK(radarBlipScale(200) == 2.f);
+        CHECK(radarBlipScale(0) == 0.5f);
+        CHECK(radarBlipScale(-20) == 0.5f);
+        CHECK(radarBlipScale(300) == 2.f);
+        CHECK(radarBackdropAlpha(178, 100) == 178);
+        CHECK(radarBackdropAlpha(178, 50) == 89);
+        CHECK(radarBackdropAlpha(178, 30) == 53);
+        CHECK(radarBackdropAlpha(178, 0) == 53);
+        CHECK(radarBackdropAlpha(178, 200) == 178);
+        CHECK(radarBackdropAlpha(70, 50) == 35);
+        CHECK(radarBackdropAlpha(0, 100) == 0);
+        CHECK(radarBackdropAlpha(255, 50) == 128);
+        CHECK(radarBackdropAlpha(300, 100) == 255);
+        CHECK(radarBackdropAlpha(-10, 100) == 0);
+    }
+    // 1.82: box thickness clamp and bad input fallback.
+    {
+        CHECK(boxThicknessClamp(1.8f) == 1.8f);
+        CHECK(boxThicknessClamp(0.2f) == 1.f);
+        CHECK(boxThicknessClamp(9.f) == 4.f);
+        CHECK(boxThicknessClamp(std::nanf("")) == 1.8f);
+        CHECK(boxThicknessClamp(std::numeric_limits<float>::infinity()) == 1.8f);
+    }
+    // 1.82: new settings defaults, round-trip, clamp and save.
+    {
+        resetSettingsDefaults();
+        CHECK(gSet.boxThickness.load() == 1.8f);
+        CHECK(!gSet.radarDistance.load() && gSet.radarBlipPct.load() == 100 && gSet.radarOpacity.load() == 100);
+        gSet.boxThickness = 2.5f;
+        gSet.radarDistance = true;
+        gSet.radarBlipPct = 150;
+        gSet.radarOpacity = 70;
+        const std::string bundle = exportProfileJson();
+        const nlohmann::json parsed = nlohmann::json::parse(bundle);
+        CHECK(parsed["settings"]["box_thickness"] == 2.5f);
+        CHECK(parsed["settings"]["radar_distance"] == true);
+        CHECK(parsed["settings"]["radar_blip_pct"] == 150);
+        CHECK(parsed["settings"]["radar_opacity"] == 70);
+        resetSettingsDefaults();
+        CHECK(!gSet.radarDistance.load());
+        std::string error;
+        CHECK(importProfileJsonText(bundle, error));
+        CHECK(gSet.boxThickness.load() == 2.5f);
+        CHECK(gSet.radarDistance.load() && gSet.radarBlipPct.load() == 150 && gSet.radarOpacity.load() == 70);
+        loadSettings(nlohmann::json::parse(R"({"settings":{"box_thickness":99,"radar_blip_pct":10,"radar_opacity":5}})"));
+        CHECK(gSet.boxThickness.load() == 4.f && gSet.radarBlipPct.load() == 50 && gSet.radarOpacity.load() == 30);
+        loadSettings(nlohmann::json::parse(R"({"settings":{"box_thickness":0.1,"radar_blip_pct":999,"radar_opacity":999}})"));
+        CHECK(gSet.boxThickness.load() == 1.f && gSet.radarBlipPct.load() == 200 && gSet.radarOpacity.load() == 100);
+        std::error_code ec;
+        const std::filesystem::path savePath = std::filesystem::temp_directory_path(ec)
+            / ("nightfall-182-test-" + std::to_string(GetCurrentProcessId()) + ".json");
+        {
+            std::ofstream out(savePath, std::ios::binary | std::ios::trunc);
+            const std::string init = "{\"meta\":{\"build\":\"test\"},\"settings\":{}}\n";
+            out.write(init.data(), static_cast<std::streamsize>(init.size()));
+        }
+        resetSettingsDefaults();
+        gSet.boxThickness = 3.f;
+        gSet.radarDistance = true;
+        gSet.radarBlipPct = 180;
+        gSet.radarOpacity = 60;
+        CHECK(saveSettings(savePath.string()));
+        nlohmann::json saved;
+        {
+            std::ifstream in(savePath, std::ios::binary);
+            in >> saved;
+        }
+        CHECK(saved["settings"]["box_thickness"] == 3.f);
+        CHECK(saved["settings"]["radar_distance"] == true);
+        CHECK(saved["settings"]["radar_blip_pct"] == 180);
+        CHECK(saved["settings"]["radar_opacity"] == 60);
+        resetSettingsDefaults();
+        loadSettings(saved);
+        CHECK(gSet.boxThickness.load() == 3.f && gSet.radarDistance.load());
+        CHECK(gSet.radarBlipPct.load() == 180 && gSet.radarOpacity.load() == 60);
+        std::filesystem::remove(savePath, ec);
+        resetSettingsDefaults();
+    }
+}
+
 static std::string fixtureReadFile(const std::wstring& path)
 {
     std::ifstream in(path, std::ios::binary);
@@ -5130,6 +5218,7 @@ int main(int argc, char** argv)
     testRound22_79();
     testRound23_80();
     testRound24_81();
+    testRound25_82();
     // 1.70: offsets refresh schedule while waiting for the game.
     {
         CHECK(!nf::offsetsRefreshDue(0, false));
@@ -5172,13 +5261,14 @@ int main(int argc, char** argv)
     // 1.27: snapline styles + FPS sparkline.
     {
         using namespace nf;
-        CHECK(snaplineStyleCount() == 3);
+        CHECK(snaplineStyleCount() == 4);
         CHECK(std::string(snaplineStyleName(0)) == "Bottom");
         CHECK(std::string(snaplineStyleName(1)) == "Corner");
         CHECK(std::string(snaplineStyleName(2)) == "Top");
+        CHECK(std::string(snaplineStyleName(3)) == "Crosshair");
         CHECK(std::string(snaplineStyleName(7)) == "Bottom");
-        CHECK(snaplineStyleValid(0) && snaplineStyleValid(2));
-        CHECK(!snaplineStyleValid(-1) && !snaplineStyleValid(3));
+        CHECK(snaplineStyleValid(0) && snaplineStyleValid(2) && snaplineStyleValid(3));
+        CHECK(!snaplineStyleValid(-1) && !snaplineStyleValid(4));
         FpsSparkline spark;
         CHECK(!spark.push(std::numeric_limits<float>::quiet_NaN()));
         CHECK(!spark.push(-1.f));

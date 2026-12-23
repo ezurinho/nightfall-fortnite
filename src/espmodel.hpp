@@ -465,6 +465,25 @@ inline int radarBlipSize(double distance, double range, int base = 3)
     return size < 2 ? 2 : (size > 5 ? 5 : size);
 }
 
+// 1.82: radar blip size scale from a percent setting (50-200%), pure.
+inline float radarBlipScale(int pct)
+{
+    const int clamped = pct < 50 ? 50 : (pct > 200 ? 200 : pct);
+    return static_cast<float>(clamped) / 100.f;
+}
+
+// 1.82: radar backdrop alpha scaled by opacity percent (30-100%), pure.
+inline int radarBackdropAlpha(int baseAlpha, int opacityPct)
+{
+    if (baseAlpha < 0) baseAlpha = 0;
+    if (baseAlpha > 255) baseAlpha = 255;
+    const int clamped = opacityPct < 30 ? 30 : (opacityPct > 100 ? 100 : opacityPct);
+    const int out = static_cast<int>(std::lround(static_cast<double>(baseAlpha) * clamped / 100.0));
+    if (out < 0) return 0;
+    if (out > 255) return 255;
+    return out;
+}
+
 // 1.17: pulse phase for the nearest enemy blip ring. t in seconds; true during
 // the first 35% of each period (default 1200 ms). Bad input (NaN / period <= 0)
 // is inactive so the ring never flickers on garbage.
@@ -804,6 +823,15 @@ inline int boxFillAlpha(int fillPct)
     return 15 + (105 * clamped) / 100;
 }
 
+// 1.82: box line thickness clamp (1-4 px); bad input falls back to 1.8.
+inline float boxThicknessClamp(float px)
+{
+    if (!std::isfinite(px)) return 1.8f;
+    if (px < 1.f) return 1.f;
+    if (px > 4.f) return 4.f;
+    return px;
+}
+
 // 1.36: skeleton line width in px: percent of the 1.3 px base, clamped to
 // [50, 300] and to a sane [0.5, 5] window.
 inline float skeletonLineWidth(int widthPct)
@@ -1038,13 +1066,14 @@ inline bool resolveBindConflict(int* binds, int count, int slot, int vk)
 }
 
 // 1.27: snapline anchor styles: 0 bottom-centre (classic), 1 bottom-left
-// screen corner, 2 top-centre (dropdown).
-inline int snaplineStyleCount() { return 3; }
+// screen corner, 2 top-centre, 3 crosshair (screen centre); dropdown.
+inline int snaplineStyleCount() { return 4; }
 inline const char* snaplineStyleName(int style)
 {
     switch (style) {
     case 1: return "Corner";
     case 2: return "Top";
+    case 3: return "Crosshair";
     default: return "Bottom";
     }
 }
