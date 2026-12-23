@@ -887,6 +887,49 @@ inline AimPriority aimPriorityNext(int current)
     return static_cast<AimPriority>(next > 2 ? 0 : next);
 }
 
+// 1.78: per-weapon aim tuning. The profile index matches LootWeaponClass
+// (0 rifle, 1 shotgun, 2 SMG, 3 pistol, 4 sniper, 5 other).
+struct AimTuning {
+    float fov = 140.f;
+    float smooth = 8.f;
+    int hitbox = 0;
+    bool prediction = true;
+};
+
+inline AimTuning resolveAimTuning(bool useProfiles, int profileIndex, float globalFov,
+    float globalSmooth, int globalHitbox, bool globalPrediction, float profileFov,
+    float profileSmooth, int profileHitbox)
+{
+    AimTuning t{ globalFov, globalSmooth, globalHitbox, globalPrediction };
+    if (!useProfiles || profileIndex < 0 || profileIndex > 5) return t;
+    if (std::isfinite(profileFov) && profileFov >= 10.f && profileFov <= 600.f) t.fov = profileFov;
+    if (std::isfinite(profileSmooth) && profileSmooth >= 1.f && profileSmooth <= 30.f) t.smooth = profileSmooth;
+    if (profileHitbox >= 0 && profileHitbox <= 2) t.hitbox = profileHitbox;
+    return t;
+}
+
+// 1.78: radar corner placement. 0 bottom-left, 1 bottom-right, 2 top-left,
+// 3 top-right. Returns the radar center for a display size and radius.
+struct RadarCenter {
+    float x = 0.f;
+    float y = 0.f;
+};
+
+inline RadarCenter radarCenter(float width, float height, float radius, int corner, float margin = 24.f)
+{
+    const bool right = corner == 1 || corner == 3;
+    const bool top = corner == 2 || corner == 3;
+    return { right ? width - margin - radius : margin + radius,
+        top ? margin + radius : height - margin - radius };
+}
+
+// 1.78: half length of a radar grid line at fraction f of the radius.
+inline float radarGridSpan(float f)
+{
+    if (f <= -1.f || f >= 1.f) return 0.f;
+    return std::sqrt(1.f - f * f);
+}
+
 // 1.30: preset cycle for the hotkey: 0 Legit -> 1 Legit+ -> 2 Semi-rage ->
 // 3 Rage -> back to 0. Current comes from detectPreset (-1 = custom) and a
 // custom config restarts at Legit.
@@ -1478,8 +1521,10 @@ inline std::string playerInfoText(const std::string& platform, bool hasPlatform,
 
 // 1.75: compact player state flags for the info line and nearby list.
 // 1.76: adds driving and storm flags. 1.77: adds redeploy and jetpack flags.
+// 1.78: adds talking and reboot flags.
 inline std::string playerStateText(bool crouched, bool sliding, bool targeting, bool skydiving, bool parachute,
-    bool show = true, bool driving = false, bool inStorm = false, bool redeploy = false, bool jetpack = false)
+    bool show = true, bool driving = false, bool inStorm = false, bool redeploy = false, bool jetpack = false,
+    bool talking = false, bool rebooting = false)
 {
     if (!show) return {};
     std::string out;
@@ -1496,6 +1541,8 @@ inline std::string playerStateText(bool crouched, bool sliding, bool targeting, 
     if (inStorm) add("storm");
     if (redeploy) add("redeploy");
     if (jetpack) add("jetpack");
+    if (talking) add("talking");
+    if (rebooting) add("reboot");
     return out;
 }
 
@@ -1584,6 +1631,12 @@ inline LootWeaponClass lootWeaponClass(const std::string& raw)
     return LootWeaponClass::Other;
 }
 
+// 1.78: profile index for the per-weapon aim tuning.
+inline int aimProfileIndex(const std::string& weapon)
+{
+    return static_cast<int>(lootWeaponClass(weapon));
+}
+
 inline bool lootWeaponClassVisible(LootWeaponClass cls, bool rifles, bool shotguns, bool smgs,
     bool pistols, bool snipers, bool other)
 {
@@ -1651,8 +1704,9 @@ struct LootFilter {
     }
 };
 
-// 1.77: world containers and spectator list entries.
-enum class ContainerKind { Chest = 0, AmmoBox, Llama, SupplyDrop, Vehicle, Generic };
+// 1.77: world containers and spectator list entries. 1.78: vending machines,
+// campfires, nitro barrels and ascender ziplines.
+enum class ContainerKind { Chest = 0, AmmoBox, Llama, SupplyDrop, Vehicle, Vending, Campfire, NitroBarrel, Zipline, Generic };
 
 struct Spectator {
     std::string name;
@@ -1660,9 +1714,10 @@ struct Spectator {
     bool hasPlatform = false;
 };
 
-// 1.77: container ESP filters (kind and range).
+// 1.77: container ESP filters (kind and range). 1.78: new world kinds.
 struct ContainerFilter {
     bool chests = true, ammo = true, llamas = true, supply = true, vehicles = true;
+    bool vending = true, campfires = true, barrels = true, ziplines = true;
     float maxDistance = 200.f;
 
     bool passes(ContainerKind kind, double distance) const
@@ -1675,7 +1730,11 @@ struct ContainerFilter {
         case ContainerKind::Llama: return llamas;
         case ContainerKind::SupplyDrop: return supply;
         case ContainerKind::Vehicle: return vehicles;
-        default: return chests || ammo || llamas || supply || vehicles;
+        case ContainerKind::Vending: return vending;
+        case ContainerKind::Campfire: return campfires;
+        case ContainerKind::NitroBarrel: return barrels;
+        case ContainerKind::Zipline: return ziplines;
+        default: return chests || ammo || llamas || supply || vehicles || vending || campfires || barrels || ziplines;
         }
     }
 };

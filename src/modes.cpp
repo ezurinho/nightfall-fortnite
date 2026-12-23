@@ -106,7 +106,8 @@ void printState(const State& state)
             vitals += buf;
         }
         std::string flags = nf::playerStateText(p.crouched, p.sliding, p.targeting,
-            p.skydiving, p.parachute, true, p.driving, p.inStorm, p.redeploy, p.jetpack);
+            p.skydiving, p.parachute, true, p.driving, p.inStorm, p.redeploy, p.jetpack,
+            p.talking, p.rebooting);
         if (!flags.empty()) flags = "  " + flags;
         std::string lvl;
         if (p.hasLevel) lvl = "  Lv " + std::to_string(p.level);

@@ -875,3 +875,39 @@ Class names used by the container walk: `Tiered_Chest`, `Tiered_Ammo`,
 fixture tests prove the decoder against encoded entries and the actor walk
 against a fake graph; a live `--verify` is still needed to confirm the class
 names and FText layout.
+
+---
+
+## 10. 1.78 additions (2026-12-23)
+
+Sources checked this round:
+
+- **Vespra public SDK API** (`https://vespra.space/api/sdk/v1/`, build
+  `++Fortnite+Release-44.10-CL-61568780`): `/resolve?keys=...` for the talking,
+  reboot and vehicle occupancy fields and masks.
+- **44.10 SDK export** (`sdk.json`): class names for the new container kinds
+  (`ABuildingProp_VendingMachine`, `ABuildingGameplayActorCampFire`,
+  `ABuildingGameplayActorNitroBarrel`, `AFortAscenderZipline`) and the weapon
+  projectile fields.
+- **itsunderscores `offsets.h`** and public feature pages (Calamari, Zenith,
+  Aware, Arcane, LEX V2) for the feature set: per-weapon aim profiles,
+  projectile lead, radar grid / corners and trigger safety toggles.
+
+| Key | 44.10 value | Source / note |
+|---|---|---|
+| `player.bIsTalking` | `0x11F8` | Vespra `AFortPlayerStateAthena::bIsTalking` offset 4600 |
+| `player.bActiveBeingRebooted` | `0x14D0` | Vespra `AFortPlayerStateAthena::bActiveBeingRebooted` offset 5328 |
+| `vehicle.HasDriver` / `HasDriverMask` | `0x88A` / `0x40` | Vespra `AFortAthenaVehicle::bHasDriver` offset 2186, mask 64 |
+| `vehicle.HasPassengers` / `HasPassengersMask` | `0x88A` / `0x80` | Vespra `AFortAthenaVehicle::bHasPassengers` offset 2186, mask 128 |
+| `weapon.ProjectileSpeed` | `0x2608` | Existing key; projectile speed in cm/s |
+| `weapon.ProjectileGravity` | `0x260C` | Existing key; gravity scale, 1.0 = 980 cm/s^2 |
+
+New container class names: `VendingMachine`, `CampFire`, `NitroBarrel`,
+`AscenderZipline`. The vehicle occupancy bits are optional keys; old
+offsets.json files leave `(occupied)` off. The talking and reboot flags are
+optional keys too; missing keys do no extra reads and the flags stay off.
+
+**Still unverified live:** the new offsets and class names come from public
+44.10 sources but were not checked against a running Fortnite client. The
+fixture tests prove the reader against a fake graph; a live `--verify` is
+still needed to confirm the fields and class names.

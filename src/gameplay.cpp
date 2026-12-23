@@ -25,7 +25,8 @@ State readState(nf::Game& game, bool fullInfo)
     // 1.75: the Advanced Info page nearby list always shows weapon and ammo,
     // so read the weapon chain there too (not only when the ESP toggles are on).
     const bool readWeapon = fullInfo || gSet.showWeapon.load() || gSet.showAmmo.load()
-        || gSet.advancedView.load();
+        || gSet.advancedView.load() || gSet.aimWeaponProfiles.load() || gSet.aimProjectile.load()
+        || gSet.triggerScopedOnly.load();
     st.listOk = game.readPlayers(st.players, st.camera, readWeapon);
     st.listCount = static_cast<int>(st.players.size());
     if (gSet.lootEsp.load() || gSet.radarLoot.load() || gSet.containerEsp.load() || gSet.radarContainers.load())
@@ -98,6 +99,24 @@ int localTeam(const std::vector<nf::Player>& players)
     for (const auto& p : players)
         if (p.self) return p.team;
     return -1;
+}
+
+const nf::Player* selfPlayer(const std::vector<nf::Player>& players)
+{
+    for (const auto& p : players)
+        if (p.self) return &p;
+    return nullptr;
+}
+
+// 1.78: resolve the aim tuning for the local player's held weapon.
+nf::AimTuning currentAimTuning(const std::vector<nf::Player>& players)
+{
+    const nf::Player* self = selfPlayer(players);
+    const int idx = self && self->hasWeapon ? nf::aimProfileIndex(self->weapon) : 5;
+    const auto& prof = gSet.aimProfiles[idx < 0 || idx > 5 ? 5 : idx];
+    return nf::resolveAimTuning(gSet.aimWeaponProfiles.load(), idx,
+        gSet.aimFov.load(), gSet.aimSmooth.load(), gSet.aimHitbox.load(),
+        gSet.aimPrediction.load(), prof.fov.load(), prof.smooth.load(), prof.hitbox.load());
 }
 
 bool aimCandidate(const nf::Player& p, int myTeam, bool featureVisibleOnly)
@@ -184,9 +203,9 @@ struct VelTable {
 };
 
 // Leads a moving target by a small human-scale time that grows with distance.
-nf::Vec3 applyLead(const nf::Vec3& point, const nf::Vec3& velocity, double distanceM)
+nf::Vec3 applyLead(const nf::Vec3& point, const nf::Vec3& velocity, double distanceM, bool prediction)
 {
-    if (!gSet.aimPrediction.load()) return point;
+    if (!prediction) return point;
     const double t = std::clamp(distanceM / 60.0, 0.0, 1.0);
     const double lead = 0.09 * (0.5 + 0.5 * t);
     nf::Vec3 out{ point.x + velocity.x * lead, point.y + velocity.y * lead,
@@ -271,8 +290,12 @@ void aimStep(nf::Game& game, const nf::Camera& cam, uintptr_t mePawn,
     const float cx = width * 0.5f;
     const float cy = height * 0.5f;
     const int myTeam = localTeam(players);
-    const int hitbox = gSet.aimHitbox.load();
-    const float fovPx = gSet.aimFov.load();
+    const nf::AimTuning tuning = currentAimTuning(players);
+    const nf::Player* self = selfPlayer(players);
+    const bool useProjectile = gSet.aimProjectile.load() && self && self->hasProjectile
+        && self->projectileSpeed > 0.f;
+    const int hitbox = tuning.hitbox;
+    const float fovPx = tuning.fov;
     const float sticky = gSet.aimSticky.load();
     const ULONGLONG now = GetTickCount64();
 
@@ -289,7 +312,10 @@ void aimStep(nf::Game& game, const nf::Camera& cam, uintptr_t mePawn,
         // targets still has a valid lead on the first tick. 1.66: when the head
         // was not read, track the aimed bone instead of the zero-initialized head.
         const nf::Vec3 velocity = state.vel.track(p.pawn, nf::aimTrackPoint(p.hasHead, p.head, point), now);
-        const nf::Vec3 aimed = applyLead(point, velocity, p.distance);
+        const nf::Vec3 aimed = useProjectile
+            ? nf::projectileLead(point, tuning.prediction ? velocity : nf::Vec3{},
+                p.distance, self->projectileSpeed, self->projectileGravity)
+            : applyLead(point, velocity, p.distance, tuning.prediction);
 
         float sx = 0.f, sy = 0.f;
         if (!nf::worldToScreen(cam, aimed, width, height, sx, sy)) continue;
@@ -357,7 +383,7 @@ void aimStep(nf::Game& game, const nf::Camera& cam, uintptr_t mePawn,
 
     // 1.25: the smoothing percent scales the effective smoothing constant and
     // the error itself decays with an eased tail so the last pixels settle.
-    float smooth = std::max(1.f, gSet.aimSmooth.load());
+    float smooth = std::max(1.f, tuning.smooth);
     const float curveF = nf::aimSmoothFactor(static_cast<float>(gSet.aimSmoothPercent.load()));
     smooth *= (1.f + curveF);
     float easedX = errX, easedY = errY;
@@ -415,9 +441,12 @@ void triggerStep(const nf::Camera& cam, uintptr_t mePawn,
         trig.lastShot = now;
     }
 
+    const nf::Player* self = selfPlayer(players);
+    const bool scopedOk = !gSet.triggerScopedOnly.load() || (self && self->targeting);
     const bool active = gSet.triggerbot.load() && !gMenuOpen.load() && !gPanic.load() && cam.valid
         && gameForeground()
         && keyDown(gSet.triggerKey.load())
+        && scopedOk
         && (!gSet.triggerRequireAim.load() || aimIsActive());
     if (!active) {
         trig.pending = false;
@@ -430,6 +459,11 @@ void triggerStep(const nf::Camera& cam, uintptr_t mePawn,
         return;
     }
     if (trig.holding) return;
+    if (gSet.triggerNeverWhileLmb.load() && gSet.triggerKey.load() != VK_LBUTTON && keyDown(VK_LBUTTON)) {
+        trig.pending = false;
+        trig.target = 0;
+        return;
+    }
     if (now - trig.lastShot < 60) return;
     // 1.39: tap mode — after a shot the trigger re-arms only once the
     // crosshair leaves a target, and not before the tap cadence elapses.
@@ -446,12 +480,18 @@ void triggerStep(const nf::Camera& cam, uintptr_t mePawn,
     const float cy = height * 0.5f;
     const float radius = gSet.triggerRadius.load();
     const int myTeam = localTeam(players);
-    const int hitbox = gSet.aimHitbox.load();
+    const nf::AimTuning tuning = currentAimTuning(players);
 
     const nf::Player* hit = nullptr;
     float bestD2 = radius * radius;
     int slots[4] = { 0, 0, 0, 0 };
-    const int slotCount = nf::triggerBoneSlots(hitbox, slots);
+    int slotCount = 0;
+    if (gSet.triggerHeadOnly.load()) {
+        slots[0] = nf::kBoneHead;
+        slotCount = 1;
+    } else {
+        slotCount = nf::triggerBoneSlots(tuning.hitbox, slots);
+    }
     for (const auto& p : players) {
         if (!aimCandidate(p, myTeam, gSet.triggerVisibleOnly.load())) continue;
         // 1.73: test several bones so a shot fires when any of them is on the

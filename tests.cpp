@@ -559,7 +559,7 @@ static void testOffsetsFeed()
 static void testSelfUpdate()
 {
     using namespace app;
-            CHECK(std::string(versionString()) == "1.77");
+            CHECK(std::string(versionString()) == "1.78");
     // 1.10: Simple / Advanced view defaults to Simple and round-trips through config.
     CHECK(app::gSet.advancedView.load() == false);
     // 1.16: null bullet fallback helper + null_aim_fallback persistence.
@@ -825,7 +825,7 @@ static void testSelfUpdate()
         bool parsed = true;
         try { profile = nlohmann::json::parse(profileText); } catch (...) { parsed = false; }
         CHECK(parsed);
-        CHECK(profile.contains("version") && profile["version"] == "1.77");
+        CHECK(profile.contains("version") && profile["version"] == "1.78");
         CHECK(profile.contains("preset"));
         CHECK(profile.contains("settings") && profile["settings"].is_object());
         CHECK(profile["settings"].contains("aim_fov"));
@@ -3971,6 +3971,182 @@ static void testRound20_76()
     }
 }
 
+static void testRound21_78()
+{
+    using namespace nf;
+    using namespace app;
+    // 1.78: per-weapon aim profiles.
+    {
+        CHECK(aimProfileIndex("Assault_Rifle") == 0);
+        CHECK(aimProfileIndex("Pump_Shotgun") == 1);
+        CHECK(aimProfileIndex("SMG") == 2);
+        CHECK(aimProfileIndex("Pistol") == 3);
+        CHECK(aimProfileIndex("Sniper_Rifle") == 4);
+        CHECK(aimProfileIndex("") == 5);
+        CHECK(aimProfileIndex("Rocket_Launcher") == 5);
+        const AimTuning off = resolveAimTuning(false, 0, 140.f, 8.f, 0, true, 55.f, 3.f, 2);
+        CHECK(off.fov == 140.f && off.smooth == 8.f && off.hitbox == 0 && off.prediction);
+        const AimTuning on = resolveAimTuning(true, 4, 140.f, 8.f, 0, true, 55.f, 3.f, 2);
+        CHECK(on.fov == 55.f && on.smooth == 3.f && on.hitbox == 2 && on.prediction);
+        const AimTuning bad = resolveAimTuning(true, 1, 140.f, 8.f, 0, false, -1.f, 99.f, 9);
+        CHECK(bad.fov == 140.f && bad.smooth == 8.f && bad.hitbox == 0 && !bad.prediction);
+        const AimTuning badIdx = resolveAimTuning(true, 9, 140.f, 8.f, 0, true, 55.f, 3.f, 2);
+        CHECK(badIdx.fov == 140.f && badIdx.smooth == 8.f && badIdx.hitbox == 0);
+    }
+    // 1.78: projectile lead and bullet drop.
+    {
+        const Vec3 p{ 0.0, 0.0, 0.0 };
+        const Vec3 v{ 100.0, 0.0, 0.0 };
+        const Vec3 lead = projectileLead(p, v, 100.0, 60000.f, 3.5f);
+        CHECK_NEAR(lead.x, 100.0 * (10000.0 / 60000.0), 1e-6);
+        CHECK_NEAR(lead.y, 0.0, 1e-9);
+        CHECK_NEAR(lead.z, 0.5 * 3.5 * 980.0 * (10000.0 / 60000.0) * (10000.0 / 60000.0), 1e-4);
+        const Vec3 flat = projectileLead(p, v, 100.0, 60000.f, 0.f);
+        CHECK_NEAR(flat.z, 0.0, 1e-9);
+        const Vec3 noSpeed = projectileLead(p, v, 100.0, 0.f, 3.5f);
+        CHECK(noSpeed.x == 0.0 && noSpeed.y == 0.0 && noSpeed.z == 0.0);
+        const Vec3 capped = projectileLead(p, v, 100000.0, 1.f, 0.f);
+        CHECK_NEAR(capped.x, 200.0, 1e-6); // time capped at 2 s
+    }
+    // 1.78: radar corner placement and grid span.
+    {
+        const RadarCenter bl = radarCenter(1920.f, 1080.f, 85.f, 0);
+        CHECK(bl.x == 109.f && bl.y == 1080.f - 24.f - 85.f);
+        const RadarCenter br = radarCenter(1920.f, 1080.f, 85.f, 1);
+        CHECK(br.x == 1920.f - 24.f - 85.f && br.y == 1080.f - 24.f - 85.f);
+        const RadarCenter tl = radarCenter(1920.f, 1080.f, 85.f, 2);
+        CHECK(tl.x == 109.f && tl.y == 109.f);
+        const RadarCenter tr = radarCenter(1920.f, 1080.f, 85.f, 3);
+        CHECK(tr.x == 1920.f - 24.f - 85.f && tr.y == 109.f);
+        CHECK_NEAR(radarGridSpan(0.f), 1.f, 1e-6);
+        CHECK_NEAR(radarGridSpan(0.5f), 0.8660254f, 1e-5f);
+        CHECK(radarGridSpan(1.f) == 0.f && radarGridSpan(-1.f) == 0.f);
+    }
+    // 1.78: new container kinds and filter.
+    {
+        std::string label;
+        CHECK(containerKindFromClass("ABuildingProp_VendingMachine_C", "", label) == ContainerKind::Vending && label == "Vending");
+        CHECK(containerKindFromClass("ABuildingGameplayActorCampFire_C", "", label) == ContainerKind::Campfire && label == "Campfire");
+        CHECK(containerKindFromClass("ABuildingGameplayActorNitroBarrel_C", "", label) == ContainerKind::NitroBarrel && label == "Nitro Barrel");
+        CHECK(containerKindFromClass("AFortAscenderZipline_C", "", label) == ContainerKind::Zipline && label == "Zipline");
+        CHECK(isContainerClass("ABuildingProp_VendingMachine_C"));
+        CHECK(isContainerClass("ABuildingGameplayActorCampFire_C"));
+        CHECK(isContainerClass("ABuildingGameplayActorNitroBarrel_C"));
+        CHECK(isContainerClass("AFortAscenderZipline_C"));
+        ContainerFilter f;
+        CHECK(f.passes(ContainerKind::Vending, 10.0) && f.passes(ContainerKind::Campfire, 10.0));
+        CHECK(f.passes(ContainerKind::NitroBarrel, 10.0) && f.passes(ContainerKind::Zipline, 10.0));
+        f.vending = false; f.campfires = false; f.barrels = false; f.ziplines = false;
+        CHECK(!f.passes(ContainerKind::Vending, 10.0) && !f.passes(ContainerKind::Campfire, 10.0));
+        CHECK(!f.passes(ContainerKind::NitroBarrel, 10.0) && !f.passes(ContainerKind::Zipline, 10.0));
+        CHECK(f.passes(ContainerKind::Chest, 10.0));
+    }
+    // 1.78: talking and reboot flags.
+    {
+        CHECK(playerStateText(false, false, false, false, false, true, false, false, false, false, true, false) == "talking");
+        CHECK(playerStateText(false, false, false, false, false, true, false, false, false, false, false, true) == "reboot");
+        CHECK(playerStateText(false, false, false, false, false, true, false, false, false, false, true, true)
+            == "talking \u00b7 reboot");
+        CHECK(playerStateText(false, false, false, false, false, false, false, false, false, false, true, true).empty());
+    }
+    // 1.78: new settings defaults, round-trip and save.
+    {
+        resetSettingsDefaults();
+        CHECK(!gSet.aimWeaponProfiles.load() && !gSet.aimProjectile.load());
+        for (int i = 0; i < 6; ++i) {
+            CHECK(gSet.aimProfiles[i].fov.load() == 140.f);
+            CHECK(gSet.aimProfiles[i].smooth.load() == 8.f);
+            CHECK(gSet.aimProfiles[i].hitbox.load() == 0);
+        }
+        CHECK(!gSet.triggerScopedOnly.load() && !gSet.triggerHeadOnly.load() && gSet.triggerNeverWhileLmb.load());
+        CHECK(gSet.containerVending.load() && gSet.containerCampfires.load()
+            && gSet.containerBarrels.load() && gSet.containerZiplines.load());
+        CHECK(!gSet.radarGrid.load() && gSet.radarCorner.load() == 0);
+        gSet.aimWeaponProfiles = true;
+        gSet.aimProjectile = true;
+        gSet.aimProfiles[2].fov = 222.f;
+        gSet.aimProfiles[2].smooth = 5.5f;
+        gSet.aimProfiles[2].hitbox = 2;
+        gSet.triggerScopedOnly = true;
+        gSet.triggerHeadOnly = true;
+        gSet.triggerNeverWhileLmb = false;
+        gSet.containerVending = false;
+        gSet.containerCampfires = false;
+        gSet.containerBarrels = false;
+        gSet.containerZiplines = false;
+        gSet.radarGrid = true;
+        gSet.radarCorner = 3;
+        const std::string bundle = exportProfileJson();
+        const nlohmann::json parsed = nlohmann::json::parse(bundle);
+        CHECK(parsed["settings"]["aim_weapon_profiles"] == true);
+        CHECK(parsed["settings"]["aim_projectile"] == true);
+        CHECK(parsed["settings"]["aim_profile_2_fov"] == 222.f);
+        CHECK(parsed["settings"]["aim_profile_2_smooth"] == 5.5f);
+        CHECK(parsed["settings"]["aim_profile_2_hitbox"] == 2);
+        CHECK(parsed["settings"]["trigger_scoped_only"] == true);
+        CHECK(parsed["settings"]["trigger_head_only"] == true);
+        CHECK(parsed["settings"]["trigger_never_lmb"] == false);
+        CHECK(parsed["settings"]["container_vending"] == false);
+        CHECK(parsed["settings"]["container_campfires"] == false);
+        CHECK(parsed["settings"]["container_barrels"] == false);
+        CHECK(parsed["settings"]["container_ziplines"] == false);
+        CHECK(parsed["settings"]["radar_grid"] == true);
+        CHECK(parsed["settings"]["radar_corner"] == 3);
+        resetSettingsDefaults();
+        CHECK(!gSet.aimWeaponProfiles.load() && gSet.aimProfiles[2].fov.load() == 140.f);
+        std::string error;
+        CHECK(importProfileJsonText(bundle, error));
+        CHECK(gSet.aimWeaponProfiles.load() && gSet.aimProjectile.load());
+        CHECK(gSet.aimProfiles[2].fov.load() == 222.f && gSet.aimProfiles[2].smooth.load() == 5.5f);
+        CHECK(gSet.aimProfiles[2].hitbox.load() == 2);
+        CHECK(gSet.triggerScopedOnly.load() && gSet.triggerHeadOnly.load() && !gSet.triggerNeverWhileLmb.load());
+        CHECK(!gSet.containerVending.load() && !gSet.containerCampfires.load());
+        CHECK(!gSet.containerBarrels.load() && !gSet.containerZiplines.load());
+        CHECK(gSet.radarGrid.load() && gSet.radarCorner.load() == 3);
+        std::error_code ec;
+        const std::filesystem::path savePath = std::filesystem::temp_directory_path(ec)
+            / ("nightfall-178-test-" + std::to_string(GetCurrentProcessId()) + ".json");
+        {
+            std::ofstream out(savePath, std::ios::binary | std::ios::trunc);
+            out << "{\"meta\":{\"build\":\"test\"},\"settings\":{}}\n";
+        }
+        resetSettingsDefaults();
+        gSet.aimWeaponProfiles = true;
+        gSet.aimProfiles[4].fov = 333.f;
+        gSet.radarCorner = 2;
+        CHECK(saveSettings(savePath.string()));
+        nlohmann::json saved;
+        {
+            std::ifstream in(savePath, std::ios::binary);
+            in >> saved;
+        }
+        CHECK(saved["settings"]["aim_weapon_profiles"] == true);
+        CHECK(saved["settings"]["aim_profile_4_fov"] == 333.f);
+        CHECK(saved["settings"]["radar_corner"] == 2);
+        resetSettingsDefaults();
+        loadSettings(saved);
+        CHECK(gSet.aimWeaponProfiles.load() && gSet.aimProfiles[4].fov.load() == 333.f);
+        CHECK(gSet.radarCorner.load() == 2);
+        std::filesystem::remove(savePath, ec);
+        resetSettingsDefaults();
+    }
+    // 1.78: --info JSON carries talking, reboot and projectile fields.
+    {
+        State st;
+        Player p;
+        p.name = "A";
+        p.talking = true; p.rebooting = true;
+        p.hasProjectile = true; p.projectileSpeed = 60000.f; p.projectileGravity = 3.5f;
+        st.players.push_back(p);
+        const nlohmann::json j = nlohmann::json::parse(stateJson(st, "test"));
+        CHECK(j["players"][0]["talking"] == true);
+        CHECK(j["players"][0]["rebooting"] == true);
+        CHECK(j["players"][0]["has_projectile"] == true);
+        CHECK(j["players"][0]["projectile_speed"] == 60000.f);
+        CHECK(j["players"][0]["projectile_gravity"] == 3.5f);
+    }
+}
+
 static std::string fixtureReadFile(const std::wstring& path)
 {
     std::ifstream in(path, std::ios::binary);
@@ -4138,6 +4314,14 @@ static void testProcessFixture()
     off.redeployMask = 0x04;
     off.bIsUsingJetpack = oIsJetpack;
     off.jetpackMask = 0x40;
+    off.bIsTalking = oIsTalking; // 1.78
+    off.bActiveBeingRebooted = oIsRebooting;
+    off.vehicleHasDriver = oVehicleFlags;
+    off.vehicleHasDriverMask = 0x40;
+    off.vehicleHasPassengers = oVehicleFlags;
+    off.vehicleHasPassengersMask = 0x80;
+    off.weaponProjectileSpeed = oWeaponProjectileSpeed;
+    off.weaponProjectileGravity = oWeaponProjectileGravity;
     off.health = oHealth;
     off.maxHealth = oMaxHealth;
     off.shield = oShield;
@@ -4244,6 +4428,9 @@ static void testProcessFixture()
         CHECK(self->hasLevel && self->level == 42); // 1.76
         CHECK(!self->driving && !self->inStorm); // 1.76
         CHECK(!self->redeploy && !self->jetpack); // 1.77
+        CHECK(!self->talking && !self->rebooting); // 1.78
+        CHECK(self->hasProjectile && self->projectileSpeed == 60000.f); // 1.78
+        CHECK_NEAR(self->projectileGravity, 3.5f, 1e-5f);
         CHECK(self->hasWeapon && self->weapon == "Assault_Rifle");
         CHECK(self->hasAmmo && self->ammo == 24 && !self->reloading);
         CHECK(!self->crouched && !self->sliding && !self->targeting && !self->skydiving && !self->parachute);
@@ -4270,6 +4457,7 @@ static void testProcessFixture()
         CHECK(enemy->hasLevel && enemy->level == 7); // 1.76
         CHECK(enemy->driving && enemy->inStorm); // 1.76
         CHECK(enemy->redeploy && enemy->jetpack); // 1.77
+        CHECK(enemy->talking && !enemy->rebooting); // 1.78
         CHECK(enemy->hasWeapon && enemy->weapon == "Pump_Shotgun");
         CHECK(enemy->hasAmmo && enemy->ammo == 5 && enemy->reloading);
         CHECK(enemy->crouched && enemy->sliding && enemy->targeting && enemy->skydiving && enemy->parachute);
@@ -4293,6 +4481,8 @@ static void testProcessFixture()
         CHECK(!alt->hasLevel && alt->level == 0); // 1.76: negative level rejected
         CHECK(!alt->driving && !alt->inStorm); // 1.76
         CHECK(!alt->redeploy && !alt->jetpack); // 1.77
+        CHECK(!alt->talking && alt->rebooting); // 1.78
+        CHECK(!alt->hasProjectile && alt->projectileSpeed == 0.f);
         CHECK(!alt->hasWeapon && alt->weapon.empty());
         CHECK(!alt->hasAmmo && alt->ammo == 0 && !alt->reloading);
         CHECK(!alt->crouched && !alt->sliding && !alt->targeting && !alt->skydiving && !alt->parachute);
@@ -4320,6 +4510,8 @@ static void testProcessFixture()
         noInfo.platform = 0; noInfo.killScore = 0;
         noInfo.seasonLevel = 0; noInfo.currentVehicle = 0; noInfo.bIsInAnyStorm = 0;
         noInfo.bInGliderRedeploy = 0; noInfo.bIsUsingJetpack = 0;
+        noInfo.bIsTalking = 0; noInfo.bActiveBeingRebooted = 0; // 1.78
+        noInfo.weaponProjectileSpeed = 0; noInfo.weaponProjectileGravity = 0;
         noInfo.weaponCurrent = 0; noInfo.weaponData = 0; noInfo.weaponItemName = 0;
         noInfo.weaponAmmo = 0; noInfo.weaponReloading = 0;
         noInfo.bIsCrouched = 0; noInfo.bIsSliding = 0; noInfo.bIsSkydiving = 0;
@@ -4332,7 +4524,8 @@ static void testProcessFixture()
         for (const auto& p : plain)
             CHECK(!p.hasPlatform && !p.hasKills && !p.hasLevel && !p.hasWeapon && !p.hasAmmo
                 && !p.crouched && !p.sliding && !p.targeting && !p.skydiving && !p.parachute
-                && !p.driving && !p.inStorm && !p.redeploy && !p.jetpack);
+                && !p.driving && !p.inStorm && !p.redeploy && !p.jetpack
+                && !p.talking && !p.rebooting && !p.hasProjectile);
         nf::SafeZone noZone;
         CHECK(!game.readZone(noZone));
         CHECK(!noZone.valid);
@@ -4414,14 +4607,22 @@ static void testProcessFixture()
         std::vector<nf::ContainerItem> containers;
         CHECK(game.readWorld(worldLoot, containers, cam));
         CHECK(worldLoot.size() == 1);
-        CHECK(containers.size() == 5);
+        CHECK(containers.size() == 9);
         int chests = 0, ammo = 0, supply = 0, vehicles = 0;
+        int vending = 0, campfires = 0, barrels = 0, ziplines = 0;
         bool sawSearched = false, sawEffect = false;
         for (const auto& c : containers) {
             if (c.kind == nf::ContainerKind::Chest) { ++chests; CHECK(c.label == "Chest"); }
             if (c.kind == nf::ContainerKind::AmmoBox) { ++ammo; CHECK(c.label == "Ammo Box"); }
             if (c.kind == nf::ContainerKind::SupplyDrop) { ++supply; CHECK(c.label == "Supply Drop"); }
-            if (c.kind == nf::ContainerKind::Vehicle) { ++vehicles; CHECK(c.label == "Car"); }
+            if (c.kind == nf::ContainerKind::Vehicle) {
+                ++vehicles; CHECK(c.label == "Car");
+                CHECK(c.occupied); // 1.78: driver bit
+            }
+            if (c.kind == nf::ContainerKind::Vending) { ++vending; CHECK(c.label == "Vending"); } // 1.78
+            if (c.kind == nf::ContainerKind::Campfire) { ++campfires; CHECK(c.label == "Campfire"); }
+            if (c.kind == nf::ContainerKind::NitroBarrel) { ++barrels; CHECK(c.label == "Nitro Barrel"); }
+            if (c.kind == nf::ContainerKind::Zipline) { ++ziplines; CHECK(c.label == "Zipline"); }
             if (c.actor == region + kChestSearchedActor) sawSearched = true;
             if (c.actor == region + kPickupEffectActor) sawEffect = true;
             if (c.actor == region + kChestActor) {
@@ -4436,6 +4637,7 @@ static void testProcessFixture()
         CHECK(ammo == 1);
         CHECK(supply == 1);
         CHECK(vehicles == 1);
+        CHECK(vending == 1 && campfires == 1 && barrels == 1 && ziplines == 1); // 1.78
         CHECK(!sawSearched && !sawEffect);
     }
 
@@ -4521,6 +4723,7 @@ int main(int argc, char** argv)
     testRound18_74();
     testRound19_75();
     testRound20_76();
+    testRound21_78();
     // 1.70: offsets refresh schedule while waiting for the game.
     {
         CHECK(!nf::offsetsRefreshDue(0, false));

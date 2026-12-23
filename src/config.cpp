@@ -187,6 +187,18 @@ void loadSettings(const nlohmann::json& j)
     gSet.aimHitbox = clampInt(jsonInt(s, "aim_hitbox", gSet.aimHitbox.load()), 0, 2);
     gSet.aimPrediction = jsonBool(s, "aim_prediction", gSet.aimPrediction.load());
     gSet.aimSticky = clampFloat(jsonFloat(s, "aim_sticky", gSet.aimSticky.load()), 0.f, 400.f);
+    // 1.78: per-weapon aim profiles and projectile lead.
+    gSet.aimWeaponProfiles = jsonBool(s, "aim_weapon_profiles", gSet.aimWeaponProfiles.load());
+    gSet.aimProjectile = jsonBool(s, "aim_projectile", gSet.aimProjectile.load());
+    for (int i = 0; i < 6; ++i) {
+        const std::string p = "aim_profile_" + std::to_string(i) + "_";
+        gSet.aimProfiles[i].fov = clampFloat(jsonFloat(s, (p + "fov").c_str(),
+            gSet.aimProfiles[i].fov.load()), 10.f, 600.f);
+        gSet.aimProfiles[i].smooth = clampFloat(jsonFloat(s, (p + "smooth").c_str(),
+            gSet.aimProfiles[i].smooth.load()), 1.f, 30.f);
+        gSet.aimProfiles[i].hitbox = clampInt(jsonInt(s, (p + "hitbox").c_str(),
+            gSet.aimProfiles[i].hitbox.load()), 0, 2);
+    }
     gSet.triggerHumanize = jsonBool(s, "trigger_humanize", gSet.triggerHumanize.load());
     gSet.triggerHoldMs = clampInt(jsonInt(s, "trigger_hold_ms", gSet.triggerHoldMs.load()), 15, 300);
     gSet.panicKey = clampInt(jsonInt(s, "panic_key", gSet.panicKey.load()), 1, 255);
@@ -257,6 +269,9 @@ void loadSettings(const nlohmann::json& j)
     gSet.hudStrip = jsonBool(s, "hud_strip", gSet.hudStrip.load());
     gSet.aimToggle = jsonBool(s, "aim_toggle", gSet.aimToggle.load());
     gSet.triggerRequireAim = jsonBool(s, "trigger_require_aim", gSet.triggerRequireAim.load());
+    gSet.triggerScopedOnly = jsonBool(s, "trigger_scoped_only", gSet.triggerScopedOnly.load()); // 1.78
+    gSet.triggerHeadOnly = jsonBool(s, "trigger_head_only", gSet.triggerHeadOnly.load()); // 1.78
+    gSet.triggerNeverWhileLmb = jsonBool(s, "trigger_never_lmb", gSet.triggerNeverWhileLmb.load()); // 1.78
     gSet.headDot = jsonBool(s, "head_dot", gSet.headDot.load());
     gSet.espToggleKey = clampInt(jsonInt(s, "esp_toggle_key", gSet.espToggleKey.load()), 1, 255);
     gSet.aimBotToggleKey = clampInt(jsonInt(s, "aim_toggle_key", gSet.aimBotToggleKey.load()), 1, 255);
@@ -278,6 +293,8 @@ void loadSettings(const nlohmann::json& j)
     // 1.69: radar compass, north-up mode, loot filters, hidden player tint.
     gSet.radarCompass = jsonBool(s, "radar_compass", gSet.radarCompass.load());
     gSet.radarNorthUp = jsonBool(s, "radar_north_up", gSet.radarNorthUp.load());
+    gSet.radarGrid = jsonBool(s, "radar_grid", gSet.radarGrid.load()); // 1.78
+    gSet.radarCorner = clampInt(jsonInt(s, "radar_corner", gSet.radarCorner.load()), 0, 3); // 1.78
     gSet.lootMinRarity = clampInt(jsonInt(s, "loot_min_rarity", gSet.lootMinRarity.load()), 0, 5);
     gSet.lootMaxDistance = clampFloat(jsonFloat(s, "loot_max_distance", gSet.lootMaxDistance.load()), 20.f, 500.f);
     gSet.lootDistance = jsonBool(s, "loot_distance", gSet.lootDistance.load());
@@ -324,6 +341,10 @@ void loadSettings(const nlohmann::json& j)
     gSet.containerLlamas = jsonBool(s, "container_llamas", gSet.containerLlamas.load());
     gSet.containerSupply = jsonBool(s, "container_supply", gSet.containerSupply.load());
     gSet.containerVehicles = jsonBool(s, "container_vehicles", gSet.containerVehicles.load());
+    gSet.containerVending = jsonBool(s, "container_vending", gSet.containerVending.load()); // 1.78
+    gSet.containerCampfires = jsonBool(s, "container_campfires", gSet.containerCampfires.load()); // 1.78
+    gSet.containerBarrels = jsonBool(s, "container_barrels", gSet.containerBarrels.load()); // 1.78
+    gSet.containerZiplines = jsonBool(s, "container_ziplines", gSet.containerZiplines.load()); // 1.78
     gSet.containerRange = clampFloat(jsonFloat(s, "container_range", gSet.containerRange.load()), 20.f, 500.f);
     gSet.containerDistance = jsonBool(s, "container_distance", gSet.containerDistance.load());
     gSet.radarContainers = jsonBool(s, "radar_containers", gSet.radarContainers.load());
@@ -368,6 +389,13 @@ void resetSettingsDefaults()
     gSet.radarSize = 170.f; gSet.radarRange = 150.f; gSet.fovCircle = true; gSet.fovArrows = true;
     gSet.hud = true; gSet.humanize = true; gSet.humanizeJitter = 0.45f; gSet.humanizeCurve = 1;
     gSet.aimReactionMs = 110; gSet.aimHitbox = 0; gSet.aimPrediction = true; gSet.aimSticky = 120.f;
+    gSet.aimWeaponProfiles = false; gSet.aimProjectile = false; // 1.78
+    for (int i = 0; i < 6; ++i) {
+        gSet.aimProfiles[i].fov = 140.f;
+        gSet.aimProfiles[i].smooth = 8.f;
+        gSet.aimProfiles[i].hitbox = 0;
+    }
+    gSet.triggerScopedOnly = false; gSet.triggerHeadOnly = false; gSet.triggerNeverWhileLmb = true; // 1.78
     gSet.triggerHumanize = true; gSet.triggerHoldMs = 45; gSet.panicKey = VK_END; gSet.aimToggle = false;
     gSet.panicDisableKey = VK_F12; gSet.fpsCap = 60; gSet.renderScale = 100;
     // 1.25: crosshair, smoothing, sound, strip defaults.
@@ -407,6 +435,7 @@ void resetSettingsDefaults()
     gSet.reduceMotion = false;
     gSet.onboardingDone = false;
     gSet.radarCompass = true; gSet.radarNorthUp = false;
+    gSet.radarGrid = false; gSet.radarCorner = 0; // 1.78
     gSet.lootMinRarity = 0; gSet.lootMaxDistance = 250.f; gSet.lootDistance = true;
     gSet.dimHidden = true;
     gSet.healthBar = true; gSet.shieldBar = true; gSet.overshieldBar = true;
@@ -423,6 +452,8 @@ void resetSettingsDefaults()
     gSet.lootAmmoShells = true; gSet.lootAmmoRockets = true; gSet.lootAmmoOther = true;
     gSet.containerEsp = false; gSet.containerChests = true; gSet.containerAmmo = true;
     gSet.containerLlamas = true; gSet.containerSupply = true; gSet.containerVehicles = true;
+    gSet.containerVending = true; gSet.containerCampfires = true; gSet.containerBarrels = true;
+    gSet.containerZiplines = true; // 1.78
     gSet.containerRange = 200.f; gSet.containerDistance = true; gSet.radarContainers = false;
     app::gMenuScale = 100;
     for (int i = 0; i < 32; ++i) gSet.nameFilter[i].store(0);
@@ -589,8 +620,25 @@ bool saveSettings(const std::string& path)
         { "container_distance", gSet.containerDistance.load() },
         { "radar_containers", gSet.radarContainers.load() },
         { "menu_scale", app::gMenuScale.load() },
-        { "name_filter", std::string(gSet.nameFilter[0].load() == 0 ? "" : nameFilterString()) }
+        { "name_filter", std::string(gSet.nameFilter[0].load() == 0 ? "" : nameFilterString()) },
+        { "aim_weapon_profiles", gSet.aimWeaponProfiles.load() }, // 1.78
+        { "aim_projectile", gSet.aimProjectile.load() },
+        { "trigger_scoped_only", gSet.triggerScopedOnly.load() },
+        { "trigger_head_only", gSet.triggerHeadOnly.load() },
+        { "trigger_never_lmb", gSet.triggerNeverWhileLmb.load() },
+        { "container_vending", gSet.containerVending.load() },
+        { "container_campfires", gSet.containerCampfires.load() },
+        { "container_barrels", gSet.containerBarrels.load() },
+        { "container_ziplines", gSet.containerZiplines.load() },
+        { "radar_grid", gSet.radarGrid.load() },
+        { "radar_corner", gSet.radarCorner.load() }
     };
+    for (int i = 0; i < 6; ++i) {
+        const std::string p = "aim_profile_" + std::to_string(i) + "_";
+        j["settings"][p + "fov"] = gSet.aimProfiles[i].fov.load();
+        j["settings"][p + "smooth"] = gSet.aimProfiles[i].smooth.load();
+        j["settings"][p + "hitbox"] = gSet.aimProfiles[i].hitbox.load();
+    }
 
     j["ui"] = { { "advanced", gSet.advancedView.load() } };
 
@@ -659,6 +707,11 @@ std::string stateJson(const State& state, const std::string& offsetsBuild)
         pj["in_storm"] = p.inStorm;
         pj["redeploy"] = p.redeploy;
         pj["jetpack"] = p.jetpack;
+        pj["talking"] = p.talking; // 1.78
+        pj["rebooting"] = p.rebooting;
+        pj["projectile_speed"] = p.projectileSpeed;
+        pj["projectile_gravity"] = p.projectileGravity;
+        pj["has_projectile"] = p.hasProjectile;
         j["players"].push_back(pj);
     }
     j["loot"] = state.loot.size();
@@ -833,8 +886,25 @@ std::string exportProfileJson()
         { "container_distance", gSet.containerDistance.load() },
         { "radar_containers", gSet.radarContainers.load() },
         { "menu_scale", app::gMenuScale.load() },
-        { "name_filter", std::string(gSet.nameFilter[0].load() == 0 ? "" : nameFilterString()) }
+        { "name_filter", std::string(gSet.nameFilter[0].load() == 0 ? "" : nameFilterString()) },
+        { "aim_weapon_profiles", gSet.aimWeaponProfiles.load() }, // 1.78
+        { "aim_projectile", gSet.aimProjectile.load() },
+        { "trigger_scoped_only", gSet.triggerScopedOnly.load() },
+        { "trigger_head_only", gSet.triggerHeadOnly.load() },
+        { "trigger_never_lmb", gSet.triggerNeverWhileLmb.load() },
+        { "container_vending", gSet.containerVending.load() },
+        { "container_campfires", gSet.containerCampfires.load() },
+        { "container_barrels", gSet.containerBarrels.load() },
+        { "container_ziplines", gSet.containerZiplines.load() },
+        { "radar_grid", gSet.radarGrid.load() },
+        { "radar_corner", gSet.radarCorner.load() }
     };
+    for (int i = 0; i < 6; ++i) {
+        const std::string p = "aim_profile_" + std::to_string(i) + "_";
+        j["settings"][p + "fov"] = gSet.aimProfiles[i].fov.load();
+        j["settings"][p + "smooth"] = gSet.aimProfiles[i].smooth.load();
+        j["settings"][p + "hitbox"] = gSet.aimProfiles[i].hitbox.load();
+    }
     return j.dump(2) + "\n";
 }
 
