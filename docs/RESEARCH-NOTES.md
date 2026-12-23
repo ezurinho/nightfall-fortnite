@@ -1270,3 +1270,65 @@ Sources checked: Vespra SDK API (`/api/sdk/v1/`, `/decryptions/fname`,
 `dllmain.cpp`, itsunderscores 44.10 SDK export, kittyhook FNamePool constants
 (cross-check for `gnames 0x1C603B00` and header constants). Live Fortnite
 verification is still not possible in this environment.
+
+## 1.78 research: aim profiles, projectile lead, world radar, trigger safety
+
+What was still missing or weak after 1.77:
+
+- The aimbot had one global FOV, smooth and hitbox for every weapon. Public
+  Fortnite tools split aim settings by weapon class (rifle, shotgun, SMG,
+  pistol, sniper, other).
+- Aim prediction only used target velocity. Projectile weapons also need
+  travel time and bullet drop from the weapon projectile speed and gravity.
+- Container ESP covered chests, ammo boxes, supply llamas, supply drops and
+  vehicles, but not vending machines, campfires, nitro barrels or ziplines.
+  Vehicles had no occupied label.
+- The radar had rings and a compass but no grid and no corner placement.
+- The triggerbot had no scoped-only, head-only or never-while-LMB safety
+  toggles.
+- Player state flags had no talking or reboot flags.
+
+Research findings:
+
+- Public feature pages (Calamari, Zenith, Aware, Arcane, LEX V2) list
+  per-weapon aim profiles, projectile prediction, radar grid / corner
+  placement and trigger safety toggles. The 44.10 SDK export (`sdk.json`)
+  has the class names `ABuildingProp_VendingMachine`,
+  `ABuildingGameplayActorCampFire`, `ABuildingGameplayActorNitroBarrel` and
+  `AFortAscenderZipline`, plus the weapon projectile fields.
+- Vespra `/resolve` gives `AFortPlayerStateAthena::bIsTalking` at `0x11F8`
+  (4600), `bActiveBeingRebooted` at `0x14D0` (5328),
+  `AFortAthenaVehicle::bHasDriver` at `0x88A` (2186) mask `0x40` and
+  `bHasPassengers` at `0x88A` mask `0x80`.
+- itsunderscores `offsets.h` confirms the weapon projectile keys already in
+  `offsets.json`: `ProjectileSpeed` `0x2608` and `ProjectileGravity` `0x260C`.
+
+Decisions:
+
+- Aim profiles use the same six classes as the loot weapon filter (rifle,
+  shotgun, SMG, pistol, sniper, other). The profile stores FOV, smooth and
+  hitbox; invalid values fall back to the global setting. The toggle is off
+  by default.
+- Projectile lead uses `t = distance / speed` (capped at 2 s) and adds
+  `0.5 * gravityScale * 980 * t^2` to the aim point height. It runs only when
+  the held weapon has projectile data and the toggle is on.
+- Container ESP adds vending machines, campfires, nitro barrels and ziplines
+  with their own toggles (on by default when Container ESP is on). Vehicles
+  read the driver and passenger bits and add `(occupied)` to the label.
+- Radar grid draws faint lines at 25%, 50% and 75% of the radius, clipped to
+  the disc. Corner placement moves the radar to any of the four corners.
+- Trigger safety adds scoped-only, head-only and never-while-LMB toggles.
+  Never-while-LMB is on by default.
+- Talking and reboot are optional bitfield keys; missing keys do no extra
+  reads and the flags stay off.
+
+Still skipped: rank ESP (no simple rank field in the 44.10
+`AFortPlayerStateAthena` dump), animal ESP (no verified class names), and live
+verification of the new offsets and class names. The fixture tests prove the
+reader against a fake graph; a live `--verify` is still needed.
+
+Sources checked: Vespra SDK API (`/api/sdk/v1/`, `/resolve`), 44.10 SDK export
+(`sdk.json`), itsunderscores `offsets.h`, public feature pages (Calamari,
+Zenith, Aware, Arcane, LEX V2), and public Fortnite external repos
+(Popstar-Fortnite-External, imp1338/Fortnite-External). Live Fortnite
+verification is still not possible in this environment.
