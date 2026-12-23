@@ -559,7 +559,7 @@ static void testOffsetsFeed()
 static void testSelfUpdate()
 {
     using namespace app;
-            CHECK(std::string(versionString()) == "1.80");
+            CHECK(std::string(versionString()) == "1.81");
     // 1.10: Simple / Advanced view defaults to Simple and round-trips through config.
     CHECK(app::gSet.advancedView.load() == false);
     // 1.16: null bullet fallback helper + null_aim_fallback persistence.
@@ -825,7 +825,7 @@ static void testSelfUpdate()
         bool parsed = true;
         try { profile = nlohmann::json::parse(profileText); } catch (...) { parsed = false; }
         CHECK(parsed);
-        CHECK(profile.contains("version") && profile["version"] == "1.80");
+        CHECK(profile.contains("version") && profile["version"] == "1.81");
         CHECK(profile.contains("preset"));
         CHECK(profile.contains("settings") && profile["settings"].is_object());
         CHECK(profile["settings"].contains("aim_fov"));
@@ -4436,6 +4436,120 @@ static void testRound23_80()
     }
 }
 
+static void testRound24_81()
+{
+    using namespace nf;
+    using namespace app;
+    // 1.81: health numbers on the info line.
+    {
+        CHECK(playerVitalsText(true, 75.f, true, 50.f) == "75 HP \u00b7 50 SH");
+        CHECK(playerVitalsText(true, 75.f, true, 50.f, false).empty());
+        CHECK(playerVitalsText(true, 100.f, false, 0.f) == "100 HP");
+        CHECK(playerVitalsText(false, 0.f, true, 0.f) == "0 SH");
+        CHECK(playerVitalsText(false, 0.f, false, 0.f).empty());
+        CHECK(playerVitalsText(true, 74.6f, false, 0.f) == "75 HP");
+        CHECK(playerVitalsText(true, -5.f, false, 0.f) == "0 HP");
+        CHECK(playerVitalsText(true, 1200.f, false, 0.f) == "999 HP");
+        CHECK(playerVitalsText(true, std::nanf(""), false, 0.f) == "0 HP");
+    }
+    // 1.81: loot FOV screen circle check.
+    {
+        CHECK(lootInFov(100.f, 100.f, 100.f, 100.f, 50.f, true));
+        CHECK(lootInFov(150.f, 100.f, 100.f, 100.f, 50.f, true));
+        CHECK(!lootInFov(151.f, 100.f, 100.f, 100.f, 50.f, true));
+        CHECK(lootInFov(500.f, 500.f, 100.f, 100.f, 50.f, false));
+        CHECK(lootInFov(500.f, 500.f, 100.f, 100.f, 0.f, true));
+        CHECK(lootInFov(std::nanf(""), 100.f, 100.f, 100.f, 50.f, true));
+    }
+    // 1.81: target line and off-screen arrow radius.
+    {
+        const TargetLine line = targetLineTo(10.f, 20.f, 30.f, 40.f, true, true);
+        CHECK(line.visible);
+        CHECK(line.x0 == 10.f && line.y0 == 20.f && line.x1 == 30.f && line.y1 == 40.f);
+        CHECK(!targetLineTo(10.f, 20.f, 30.f, 40.f, false, true).visible);
+        CHECK(!targetLineTo(10.f, 20.f, 30.f, 40.f, true, false).visible);
+        CHECK(!targetLineTo(std::nanf(""), 20.f, 30.f, 40.f, true, true).visible);
+        CHECK(fovArrowRadiusFor(0.f, 180.f) == 180.f);
+        CHECK(fovArrowRadiusFor(0.f, 30.f) == 140.f);
+        CHECK(fovArrowRadiusFor(0.f, std::nanf("")) == 140.f);
+        CHECK(fovArrowRadiusFor(250.f, 180.f) == 250.f);
+        CHECK(fovArrowRadiusFor(-5.f, 180.f) == 180.f);
+    }
+    // 1.81: new settings defaults, round-trip, clamp and save.
+    {
+        resetSettingsDefaults();
+        CHECK(!gSet.lootFov.load() && gSet.lootFovRadius.load() == 300.f && gSet.lootFovCircle.load());
+        CHECK(!gSet.lootDotMode.load() && gSet.lootDotSize.load() == 3.f);
+        CHECK(!gSet.targetLine.load() && !gSet.showVitalsText.load());
+        CHECK(gSet.fovArrowRadius.load() == 0.f && gSet.fovArrowSize.load() == 7.f
+            && !gSet.fovArrowDistance.load());
+        gSet.lootFov = true;
+        gSet.lootFovRadius = 420.f;
+        gSet.lootFovCircle = false;
+        gSet.lootDotMode = true;
+        gSet.lootDotSize = 5.f;
+        gSet.targetLine = true;
+        gSet.showVitalsText = true;
+        gSet.fovArrowRadius = 240.f;
+        gSet.fovArrowSize = 10.f;
+        gSet.fovArrowDistance = true;
+        const std::string bundle = exportProfileJson();
+        const nlohmann::json parsed = nlohmann::json::parse(bundle);
+        CHECK(parsed["settings"]["loot_fov"] == true);
+        CHECK(parsed["settings"]["loot_fov_radius"] == 420.f);
+        CHECK(parsed["settings"]["loot_fov_circle"] == false);
+        CHECK(parsed["settings"]["loot_dot_mode"] == true);
+        CHECK(parsed["settings"]["loot_dot_size"] == 5.f);
+        CHECK(parsed["settings"]["target_line"] == true);
+        CHECK(parsed["settings"]["show_vitals_text"] == true);
+        CHECK(parsed["settings"]["fov_arrow_radius"] == 240.f);
+        CHECK(parsed["settings"]["fov_arrow_size"] == 10.f);
+        CHECK(parsed["settings"]["fov_arrow_distance"] == true);
+        resetSettingsDefaults();
+        CHECK(!gSet.lootFov.load() && !gSet.targetLine.load() && !gSet.showVitalsText.load());
+        std::string error;
+        CHECK(importProfileJsonText(bundle, error));
+        CHECK(gSet.lootFov.load() && gSet.lootFovRadius.load() == 420.f && !gSet.lootFovCircle.load());
+        CHECK(gSet.lootDotMode.load() && gSet.lootDotSize.load() == 5.f);
+        CHECK(gSet.targetLine.load() && gSet.showVitalsText.load());
+        CHECK(gSet.fovArrowRadius.load() == 240.f && gSet.fovArrowSize.load() == 10.f
+            && gSet.fovArrowDistance.load());
+        loadSettings(nlohmann::json::parse(R"({"settings":{"loot_fov_radius":9999,"loot_dot_size":1,"fov_arrow_radius":999,"fov_arrow_size":1}})"));
+        CHECK(gSet.lootFovRadius.load() == 900.f && gSet.lootDotSize.load() == 2.f);
+        CHECK(gSet.fovArrowRadius.load() == 600.f && gSet.fovArrowSize.load() == 4.f);
+        std::error_code ec;
+        const std::filesystem::path savePath = std::filesystem::temp_directory_path(ec)
+            / ("nightfall-181-test-" + std::to_string(GetCurrentProcessId()) + ".json");
+        {
+            std::ofstream out(savePath, std::ios::binary | std::ios::trunc);
+            out << "{\"meta\":{\"build\":\"test\"},\"settings\":{}}\n";
+        }
+        resetSettingsDefaults();
+        gSet.lootFov = true;
+        gSet.lootFovRadius = 350.f;
+        gSet.targetLine = true;
+        gSet.showVitalsText = true;
+        gSet.fovArrowSize = 12.f;
+        CHECK(saveSettings(savePath.string()));
+        nlohmann::json saved;
+        {
+            std::ifstream in(savePath, std::ios::binary);
+            in >> saved;
+        }
+        CHECK(saved["settings"]["loot_fov"] == true);
+        CHECK(saved["settings"]["loot_fov_radius"] == 350.f);
+        CHECK(saved["settings"]["target_line"] == true);
+        CHECK(saved["settings"]["show_vitals_text"] == true);
+        CHECK(saved["settings"]["fov_arrow_size"] == 12.f);
+        resetSettingsDefaults();
+        loadSettings(saved);
+        CHECK(gSet.lootFov.load() && gSet.lootFovRadius.load() == 350.f);
+        CHECK(gSet.targetLine.load() && gSet.showVitalsText.load() && gSet.fovArrowSize.load() == 12.f);
+        std::filesystem::remove(savePath, ec);
+        resetSettingsDefaults();
+    }
+}
+
 static std::string fixtureReadFile(const std::wstring& path)
 {
     std::ifstream in(path, std::ios::binary);
@@ -5015,6 +5129,7 @@ int main(int argc, char** argv)
     testRound21_78();
     testRound22_79();
     testRound23_80();
+    testRound24_81();
     // 1.70: offsets refresh schedule while waiting for the game.
     {
         CHECK(!nf::offsetsRefreshDue(0, false));

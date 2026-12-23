@@ -332,6 +332,16 @@ void loadSettings(const nlohmann::json& j)
     gSet.smartHealthThreshold = clampInt(jsonInt(s, "smart_health_threshold", gSet.smartHealthThreshold.load()), 0, 100);
     gSet.smartShieldThreshold = clampInt(jsonInt(s, "smart_shield_threshold", gSet.smartShieldThreshold.load()), 0, 100);
     gSet.lootAdsHide = jsonBool(s, "loot_ads_hide", gSet.lootAdsHide.load());
+    // 1.81: loot FOV, dot mode, target line and off-screen arrow tuning.
+    gSet.lootFov = jsonBool(s, "loot_fov", gSet.lootFov.load());
+    gSet.lootFovRadius = clampFloat(jsonFloat(s, "loot_fov_radius", gSet.lootFovRadius.load()), 60.f, 900.f);
+    gSet.lootFovCircle = jsonBool(s, "loot_fov_circle", gSet.lootFovCircle.load());
+    gSet.lootDotMode = jsonBool(s, "loot_dot_mode", gSet.lootDotMode.load());
+    gSet.lootDotSize = clampFloat(jsonFloat(s, "loot_dot_size", gSet.lootDotSize.load()), 2.f, 8.f);
+    gSet.targetLine = jsonBool(s, "target_line", gSet.targetLine.load());
+    gSet.fovArrowRadius = clampFloat(jsonFloat(s, "fov_arrow_radius", gSet.fovArrowRadius.load()), 0.f, 600.f);
+    gSet.fovArrowSize = clampFloat(jsonFloat(s, "fov_arrow_size", gSet.fovArrowSize.load()), 4.f, 16.f);
+    gSet.fovArrowDistance = jsonBool(s, "fov_arrow_distance", gSet.fovArrowDistance.load());
     gSet.radarLoot = jsonBool(s, "radar_loot", gSet.radarLoot.load());
     // 1.74: ammo / reload label and storm circle.
     gSet.showAmmo = jsonBool(s, "show_ammo", gSet.showAmmo.load());
@@ -340,6 +350,7 @@ void loadSettings(const nlohmann::json& j)
     gSet.showState = jsonBool(s, "show_state", gSet.showState.load());
     // 1.76: player level and loot weapon type filters.
     gSet.showTeam = jsonBool(s, "show_team", gSet.showTeam.load()); // 1.80: team ID
+    gSet.showVitalsText = jsonBool(s, "show_vitals_text", gSet.showVitalsText.load()); // 1.81: health numbers
     gSet.showLevel = jsonBool(s, "show_level", gSet.showLevel.load());
     gSet.lootRifles = jsonBool(s, "loot_rifles", gSet.lootRifles.load());
     gSet.lootShotguns = jsonBool(s, "loot_shotguns", gSet.lootShotguns.load());
@@ -468,9 +479,14 @@ void resetSettingsDefaults()
     gSet.lootThrowables = true; gSet.lootConsumables = true; gSet.lootTraps = true; // 1.80
     gSet.smartHeals = false; gSet.smartHealthThreshold = 75; gSet.smartShieldThreshold = 75;
     gSet.lootAdsHide = false;
+    gSet.lootFov = false; gSet.lootFovRadius = 300.f; gSet.lootFovCircle = true; // 1.81
+    gSet.lootDotMode = false; gSet.lootDotSize = 3.f;
+    gSet.targetLine = false; gSet.fovArrowRadius = 0.f; gSet.fovArrowSize = 7.f;
+    gSet.fovArrowDistance = false;
     gSet.showAmmo = false; gSet.stormEsp = true;
     gSet.showState = true;
     gSet.showTeam = false; // 1.80
+    gSet.showVitalsText = false; // 1.81
     gSet.showLevel = true;
     gSet.lootRifles = true; gSet.lootShotguns = true; gSet.lootSmgs = true;
     gSet.lootPistols = true; gSet.lootSnipers = true; gSet.lootOtherGuns = true;
@@ -631,11 +647,21 @@ bool saveSettings(const std::string& path)
         { "smart_health_threshold", gSet.smartHealthThreshold.load() },
         { "smart_shield_threshold", gSet.smartShieldThreshold.load() },
         { "loot_ads_hide", gSet.lootAdsHide.load() },
+        { "loot_fov", gSet.lootFov.load() }, // 1.81
+        { "loot_fov_radius", gSet.lootFovRadius.load() },
+        { "loot_fov_circle", gSet.lootFovCircle.load() },
+        { "loot_dot_mode", gSet.lootDotMode.load() },
+        { "loot_dot_size", gSet.lootDotSize.load() },
+        { "target_line", gSet.targetLine.load() },
+        { "fov_arrow_radius", gSet.fovArrowRadius.load() },
+        { "fov_arrow_size", gSet.fovArrowSize.load() },
+        { "fov_arrow_distance", gSet.fovArrowDistance.load() },
         { "radar_loot", gSet.radarLoot.load() },
         { "show_ammo", gSet.showAmmo.load() },
         { "storm_esp", gSet.stormEsp.load() },
         { "show_state", gSet.showState.load() },
         { "show_team", gSet.showTeam.load() }, // 1.80
+        { "show_vitals_text", gSet.showVitalsText.load() }, // 1.81
         { "show_level", gSet.showLevel.load() },
         { "loot_rifles", gSet.lootRifles.load() },
         { "loot_shotguns", gSet.lootShotguns.load() },
@@ -912,11 +938,21 @@ std::string exportProfileJson()
         { "smart_health_threshold", gSet.smartHealthThreshold.load() },
         { "smart_shield_threshold", gSet.smartShieldThreshold.load() },
         { "loot_ads_hide", gSet.lootAdsHide.load() },
+        { "loot_fov", gSet.lootFov.load() }, // 1.81
+        { "loot_fov_radius", gSet.lootFovRadius.load() },
+        { "loot_fov_circle", gSet.lootFovCircle.load() },
+        { "loot_dot_mode", gSet.lootDotMode.load() },
+        { "loot_dot_size", gSet.lootDotSize.load() },
+        { "target_line", gSet.targetLine.load() },
+        { "fov_arrow_radius", gSet.fovArrowRadius.load() },
+        { "fov_arrow_size", gSet.fovArrowSize.load() },
+        { "fov_arrow_distance", gSet.fovArrowDistance.load() },
         { "radar_loot", gSet.radarLoot.load() },
         { "show_ammo", gSet.showAmmo.load() },
         { "storm_esp", gSet.stormEsp.load() },
         { "show_state", gSet.showState.load() },
         { "show_team", gSet.showTeam.load() }, // 1.80
+        { "show_vitals_text", gSet.showVitalsText.load() }, // 1.81
         { "show_level", gSet.showLevel.load() },
         { "loot_rifles", gSet.lootRifles.load() },
         { "loot_shotguns", gSet.lootShotguns.load() },

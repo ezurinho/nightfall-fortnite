@@ -76,6 +76,7 @@ int main(int argc, char** argv)
     app::gSet.showState = true; // 1.75: show state flags in previews
     app::gSet.showLevel = true; // 1.76: show player level in previews
     app::gSet.showTeam = true; // 1.80: show team ID in previews
+    app::gSet.showVitalsText = true; // 1.81: show health numbers in previews
     app::gSet.radarLoot = true; // 1.73: show loot blips in the radar preview
     app::setOffsetsStatus("offsets up to date (" + offsets.build + ")");
     app::gMenuPageOverride = -1;
@@ -620,6 +621,8 @@ int main(int argc, char** argv)
         app::gSet.aimbot = true; app::gSet.fovCircle = true; app::gSet.fovArrows = true;
         app::gSet.fovFill = true; app::gSet.deadzoneCircle = true; app::gSet.aimDeadzone = 14.f; // 1.79
         app::gSet.compassBar = true; // 1.79: top-centre compass strip
+        app::gSet.targetLine = true; // 1.81: line to the locked target
+        app::gSet.lootFov = true; app::gSet.lootFovRadius = 380.f; app::gSet.lootFovCircle = true; // 1.81
         app::gSet.teamCheck = true; app::gSet.showBots = true; app::gSet.showDbno = true;
         app::gSet.advancedView = false; app::gSet.onboardingDone = true;
         app::gSet.zenHud = false;
@@ -790,6 +793,7 @@ int main(int argc, char** argv)
                     app::gSet.box = false; app::gSet.skeleton = false; app::gSet.names = false;
                     app::gSet.distance = false; app::gSet.snaplines = false; app::gSet.headDot = false;
                     app::gSet.lootEsp = false; app::gSet.radarLoot = false; app::gSet.containerEsp = true;
+                    app::gSet.lootFov = false; // 1.81: show all containers in this scene
                     app::gSet.radarContainers = true; app::gSet.crosshairOn = false;
                     app::gSet.radarGrid = true; // 1.78: show the new radar grid in the container scene
                     app::gSet.aimbot = false; app::gSet.fovCircle = false; app::gSet.fovArrows = false;
