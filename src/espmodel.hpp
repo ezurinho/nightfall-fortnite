@@ -1079,6 +1079,40 @@ inline const char* snaplineStyleName(int style)
 }
 inline bool snaplineStyleValid(int style) { return style >= 0 && style < snaplineStyleCount(); }
 
+// 1.83: snapline endpoint: 0 feet, 1 middle, 2 head.
+inline int snaplineEndCount() { return 3; }
+inline const char* snaplineEndName(int mode)
+{
+    switch (mode) {
+    case 1: return "Middle";
+    case 2: return "Head";
+    default: return "Feet";
+    }
+}
+inline bool snaplineEndValid(int mode) { return mode >= 0 && mode < snaplineEndCount(); }
+
+// 1.83: head marker shapes: 0 dot, 1 circle, 2 cross, 3 box.
+inline int headMarkerStyleCount() { return 4; }
+inline const char* headMarkerStyleName(int style)
+{
+    switch (style) {
+    case 1: return "Circle";
+    case 2: return "Cross";
+    case 3: return "Box";
+    default: return "Dot";
+    }
+}
+inline bool headMarkerStyleValid(int style) { return style >= 0 && style < headMarkerStyleCount(); }
+
+// 1.83: head marker size clamp (2-8 px); bad input falls back to 3.4.
+inline float headMarkerSizeClamp(float px)
+{
+    if (!std::isfinite(px)) return 3.4f;
+    if (px < 2.f) return 2.f;
+    if (px > 8.f) return 8.f;
+    return px;
+}
+
 // 1.27: FPS sparkline — a fixed-size rolling window of frame-rate samples with
 // a min/max envelope, pure so the HUD only owns the clock. Push returns true
 // when the sample was accepted (non-finite and absurd values are dropped).
@@ -1460,6 +1494,14 @@ inline void healthBarColor(float fraction, int& r, int& g, int& b)
 inline int vitalsBarCount(bool health, bool shield, bool overshield)
 {
     return (health ? 1 : 0) + (shield ? 1 : 0) + (overshield ? 1 : 0);
+}
+
+// 1.83: number of pieces in a segmented vitals bar: four at normal box
+// heights, one for tiny boxes or bad input.
+inline int vitalsBarSegmentCount(float heightPx)
+{
+    if (!std::isfinite(heightPx) || heightPx < 24.f) return 1;
+    return 4;
 }
 
 // Radar trail dot alpha, oldest (20) to newest (90).

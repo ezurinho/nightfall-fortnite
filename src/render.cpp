@@ -648,6 +648,10 @@ std::string snapshotState()
     j["fovArrowDistance"] = gSet.fovArrowDistance.load();
     j["radarDistance"] = gSet.radarDistance.load(); j["radarBlipPct"] = gSet.radarBlipPct.load(); j["radarOpacity"] = gSet.radarOpacity.load(); // 1.82
     j["boxThickness"] = gSet.boxThickness.load();
+    j["headShape"] = gSet.headShape.load(); j["headSize"] = gSet.headSize.load(); // 1.83
+    j["vitalsSegmented"] = gSet.vitalsSegmented.load(); j["vitalsRight"] = gSet.vitalsRight.load();
+    j["snaplineEnd"] = gSet.snaplineEnd.load(); j["snaplineVisibleOnly"] = gSet.snaplineVisibleOnly.load();
+    j["radarBearing"] = gSet.radarBearing.load(); j["radarBlipOutline"] = gSet.radarBlipOutline.load();
     return j.dump();
 }
 
@@ -777,6 +781,10 @@ void applySnapshotState(const std::string& state)
     flag("fovArrowDistance", gSet.fovArrowDistance);
     flag("radarDistance", gSet.radarDistance); num("radarBlipPct", gSet.radarBlipPct); num("radarOpacity", gSet.radarOpacity); // 1.82
     flt("boxThickness", gSet.boxThickness);
+    num("headShape", gSet.headShape); flt("headSize", gSet.headSize); // 1.83
+    flag("vitalsSegmented", gSet.vitalsSegmented); flag("vitalsRight", gSet.vitalsRight);
+    num("snaplineEnd", gSet.snaplineEnd); flag("snaplineVisibleOnly", gSet.snaplineVisibleOnly);
+    flag("radarBearing", gSet.radarBearing); flag("radarBlipOutline", gSet.radarBlipOutline);
 }
 
 // Undo stack (pure logic in undostack.hpp so it is unit tested).
@@ -1332,29 +1340,74 @@ void drawEspSkeleton(ImDrawList* draw, const ImVec2* points, const bool* ok, ImU
     }
 }
 
-// 1.71: vertical health / shield / overshield bars left of the box. Health is
+// 1.83: head marker shapes drawn at the projected head point.
+void drawHeadMarker(ImDrawList* draw, const ImVec2& at, int style, float outerR, ImU32 color)
+{
+    const float r = nf::headMarkerSizeClamp(outerR);
+    const ImU32 dark = IM_COL32(0, 0, 0, 160);
+    if (style == 1) {
+        draw->AddCircle(at, r, dark, 20, 2.4f + (r - 3.4f) * 0.25f);
+        draw->AddCircle(at, r, color, 20, 1.4f + (r - 3.4f) * 0.15f);
+    } else if (style == 2) {
+        const float arm = r * 1.5f;
+        const float outW = 2.6f + (r - 3.4f) * 0.3f;
+        const float inW = 1.5f + (r - 3.4f) * 0.2f;
+        draw->AddLine(ImVec2(at.x - arm, at.y), ImVec2(at.x + arm, at.y), dark, outW);
+        draw->AddLine(ImVec2(at.x, at.y - arm), ImVec2(at.x, at.y + arm), dark, outW);
+        draw->AddLine(ImVec2(at.x - arm, at.y), ImVec2(at.x + arm, at.y), color, inW);
+        draw->AddLine(ImVec2(at.x, at.y - arm), ImVec2(at.x, at.y + arm), color, inW);
+    } else if (style == 3) {
+        const float half = r * 0.9f;
+        const float outW = 2.6f + (r - 3.4f) * 0.3f;
+        const float inW = 1.5f + (r - 3.4f) * 0.2f;
+        const ImVec2 a(at.x - half, at.y - half), b(at.x + half, at.y + half);
+        draw->AddRect(a, b, dark, 1.f, 0, outW);
+        draw->AddRect(a, b, color, 1.f, 0, inW);
+    } else {
+        draw->AddCircleFilled(at, r, dark, 14);
+        draw->AddCircleFilled(at, r * 0.65f, color, 14);
+    }
+}
+
+// 1.71: vertical health / shield / overshield bars beside the box. Health is
 // closest to the box, then shield, then overshield. Missing offsets or a
-// disabled toggle skip that bar.
-void drawVitalsBars(ImDrawList* draw, float left, float top, float bottom,
+// disabled toggle skip that bar. 1.83: optional right side and four segments.
+void drawVitalsBars(ImDrawList* draw, float left, float right, float top, float bottom,
     const nf::Player& p, float alpha)
 {
-    if (bottom - top < 10.f) return;
+    if (!(bottom - top >= 10.f)) return;
     const bool showHealth = gSet.healthBar.load() && p.hasHealth;
     const bool showShield = gSet.shieldBar.load() && p.hasShield;
     const bool showOver = gSet.overshieldBar.load() && p.hasOvershield;
-    if (nf::vitalsBarCount(showHealth, showShield, showOver) <= 0) return;
+    if (nf::vitalsBarCount(showHealth, showShield, showOver) == 0) return;
+    const bool rightSide = gSet.vitalsRight.load();
+    const bool segmented = gSet.vitalsSegmented.load();
     const float barW = 4.f, gap = 2.f, pad = 5.f;
     const float h = bottom - top;
-    float x = left - pad - barW;
+    const int segments = segmented ? nf::vitalsBarSegmentCount(h) : 1;
+    float x = rightSide ? right + pad : left - pad - barW;
     const auto bar = [&](float fraction, int r, int g, int b) {
         draw->AddRectFilled(ImVec2(x - 1.f, top - 1.f), ImVec2(x + barW + 1.f, bottom + 1.f),
             IM_COL32(0, 0, 0, 150), 1.f);
         const float fill = nf::barFillHeight(h, fraction);
-        if (fill > 0.f) {
+        if (fill >= 0.01f) {
             const ImU32 col = scaleColorAlpha(IM_COL32(r, g, b, 240), alpha);
-            draw->AddRectFilled(ImVec2(x, bottom - fill), ImVec2(x + barW, bottom), col, 1.f);
+            if (segments == 1) {
+                draw->AddRectFilled(ImVec2(x, bottom - fill), ImVec2(x + barW, bottom), col, 1.f);
+            } else {
+                const float segGap = h >= 40.f ? 2.f : 1.f;
+                const float segH = (h - segGap * static_cast<float>(segments - 1)) / static_cast<float>(segments);
+                for (int s = 0; s != segments; ++s) {
+                    const float segBottom = bottom - static_cast<float>(s) * (segH + segGap);
+                    const float segTop = segBottom - segH;
+                    const float cut = std::max(segTop, bottom - fill);
+                    if (!(cut >= segBottom))
+                        draw->AddRectFilled(ImVec2(x, cut), ImVec2(x + barW, segBottom), col, 0.5f);
+                }
+            }
         }
-        x -= barW + gap;
+        if (rightSide) x += barW + gap;
+        else x -= barW + gap;
     };
     if (showHealth) {
         const float f = nf::normalizeBar(p.health, p.maxHealth);
@@ -1584,7 +1637,7 @@ void drawEsp()
                 static_cast<float>(fillA), cornerR, locked ? boxLine + 0.6f : boxLine, locked, pulse);
         }
         // 1.71: health, shield and overshield bars left of the box.
-        drawVitalsBars(draw, left, top, bottom, p, distFade * visA);
+        drawVitalsBars(draw, left, left + boxWidth, top, bottom, p, distFade * visA);
 
         if (gSet.badges.load() && (p.bot || p.dbno)) {
             const char* badge = p.dbno ? "KNOCKED" : "BOT";
@@ -1611,16 +1664,21 @@ void drawEsp()
             drawEspSkeleton(draw, points, ok, skelColor, skelW, true);
         }
 
-        if (gSet.snaplines.load()) {
+        if (gSet.snaplines.load() && !(gSet.snaplineVisibleOnly.load() && !p.visible)) {
             // 1.27: anchor styles — 0 bottom-centre, 1 bottom-left corner, 2 top-centre, 3 crosshair.
             ImVec2 from(cx, display.y);
             const int slStyle = gSet.snaplineStyle.load();
             if (slStyle == 1) from = ImVec2(0.f, display.y);
             else if (slStyle == 2) from = ImVec2(display.x * 0.5f, 0.f);
             else if (slStyle == 3) from = ImVec2(display.x * 0.5f, display.y * 0.5f);
+            // 1.83: endpoint on the feet, box middle or head.
+            ImVec2 to(rx, bottom);
+            const int slEnd = gSet.snaplineEnd.load();
+            if (slEnd == 1) to = ImVec2(rx, (top + bottom) * 0.5f);
+            else if (slEnd == 2) to = ImVec2(hx, hy);
             const float slW = static_cast<float>(nf::snaplineWidthClamp(gSet.snaplineWidth.load())); // 1.49
-            draw->AddLine(from, ImVec2(rx, bottom), IM_COL32(0, 0, 0, 90), slW + 2.0f);
-            draw->AddLine(from, ImVec2(rx, bottom), color, slW);
+            draw->AddLine(from, to, IM_COL32(0, 0, 0, 90), slW + 2.0f);
+            draw->AddLine(from, to, color, slW);
         }
 
         if (gSet.names.load()) {
@@ -1695,8 +1753,7 @@ void drawEsp()
         }
 
         if (gSet.headDot.load()) {
-            draw->AddCircleFilled(ImVec2(hx, hy), 3.4f, IM_COL32(0, 0, 0, 150), 12);
-            draw->AddCircleFilled(ImVec2(hx, hy), 2.2f, color, 12);
+            drawHeadMarker(draw, ImVec2(hx, hy), gSet.headShape.load(), gSet.headSize.load(), color); // 1.83
         }
 
         if (locked) {
@@ -2069,6 +2126,22 @@ void drawRadarAt(ImDrawList* draw, const ImVec2& center, float radius, float ran
         }
     }
 
+    // 1.83: optional bearing lines from radar center to each player blip.
+    if (gSet.radarBearing.load()) {
+        for (const auto& p : st.players) {
+            if (!visiblePlayer(p, myTeam) || !p.hasRoot) continue;
+            const nf::Vec3 delta = p.root - origin;
+            const nf::RadarBlip blip = nf::radarBlipWorld(
+                static_cast<float>(delta.x), static_cast<float>(delta.y), yawDeg, range, northUp);
+            const bool locked = gAimTarget.load() != 0 && p.pawn == gAimTarget.load();
+            const ImVec2 at(center.x + blip.x * radius, center.y - blip.y * radius);
+            const ImU32 lineCol = locked ? IM_COL32(255, 205, 70, 120)
+                : ((teamColor(p.team) & 0x00FFFFFFu) | 0x55000000u);
+            draw->AddLine(center, at, IM_COL32(0, 0, 0, 55), 2.0f);
+            draw->AddLine(center, at, lineCol, 1.0f);
+        }
+    }
+
     const bool pulseOn = gSet.radarPulse.load();
     const float pulseT = static_cast<float>(ImGui::GetTime());
     const bool pulseActive = pulseOn && nf::radarPulseActive(pulseT);
@@ -2157,6 +2230,8 @@ void drawRadarAt(ImDrawList* draw, const ImVec2& center, float radius, float ran
             // Off camera: small dim marker so it does not read as close.
             draw->AddCircleFilled(at, (locked ? 3.4f : 2.6f) * blipScale, IM_COL32(0, 0, 0, 120), 10);
             draw->AddCircleFilled(at, (locked ? 2.6f : 1.9f) * blipScale, teamColor(p.team) & 0x80FFFFFFu, 10);
+            if (gSet.radarBlipOutline.load()) // 1.83
+                draw->AddCircle(at, (locked ? 3.4f : 2.6f) * blipScale + 0.9f, IM_COL32(255, 255, 255, 125), 12, 1.f);
             drawDistLabel();
             continue;
         }
@@ -2181,10 +2256,15 @@ void drawRadarAt(ImDrawList* draw, const ImVec2& center, float radius, float ran
         if (blip.onEdge) {
             draw->AddCircleFilled(at, blipR + 1.4f, IM_COL32(0, 0, 0, 130), 12);
             draw->AddCircleFilled(at, blipR, teamColor(p.team), 12);
-            draw->AddCircle(at, blipR + 2.f, IM_COL32(255, 255, 255, 110), 12, 1.f);
+            if (gSet.radarBlipOutline.load()) // 1.83
+                draw->AddCircle(at, blipR + 2.f, IM_COL32(255, 255, 255, 200), 12, 1.4f);
+            else
+                draw->AddCircle(at, blipR + 2.f, IM_COL32(255, 255, 255, 110), 12, 1.f);
         } else {
             draw->AddCircleFilled(at, blipR + 1.4f, IM_COL32(0, 0, 0, 130), 12);
             draw->AddCircleFilled(at, blipR, teamColor(p.team), 12);
+            if (gSet.radarBlipOutline.load()) // 1.83
+                draw->AddCircle(at, blipR + 1.7f, IM_COL32(255, 255, 255, 180), 14, 1.1f);
         }
         drawDistLabel();
     }
@@ -2295,7 +2375,7 @@ void drawEspPreviewPanel(ImDrawList* draw, const ImVec2& pos, float width)
         sample.hasHealth = true; sample.health = 75.f; sample.maxHealth = 100.f;
         sample.hasShield = true; sample.shield = 50.f; sample.maxShield = 100.f;
         sample.hasOvershield = true; sample.overshield = 25.f; sample.maxOvershield = 50.f;
-        drawVitalsBars(draw, bmin.x, top, bottom, sample, 1.f);
+        drawVitalsBars(draw, bmin.x, bmax.x, top, bottom, sample, 1.f);
     }
     if (gSet.skeleton.load()) {
         ImVec2 pts[nf::kBoneSlots];
@@ -2385,8 +2465,7 @@ void drawEspPreviewPanel(ImDrawList* draw, const ImVec2& pos, float width)
     }
     if (gSet.headDot.load()) {
         const float hx = cx, hy = top + boxH * 0.08f;
-        draw->AddCircleFilled(ImVec2(hx, hy), 3.4f, IM_COL32(0, 0, 0, 150), 12);
-        draw->AddCircleFilled(ImVec2(hx, hy), 2.2f, color, 12);
+        drawHeadMarker(draw, ImVec2(hx, hy), gSet.headShape.load(), gSet.headSize.load(), color); // 1.83
     }
 }
 
@@ -2948,19 +3027,35 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
                 toggle("names", "Names", gSet.names, "Decrypted player names above the head");
                 toggle("distance", "Distance", gSet.distance, "Distance in metres below the box");
                 toggle("healthbar", "Health bar", gSet.healthBar,
-                    "Vertical health bar left of the box (needs player.Health offsets)"); // 1.71
+                    "Vertical health bar beside the box (needs player.Health offsets)"); // 1.71
                 if (advOnly()) {
                     toggle("namepill", "Name pills", gSet.textPill, "Soft dark pill behind player names"); // 1.41
                     int nameMax = gSet.maxNameChars.load();
                     if (widgets::sliderIntRow("namemax", "Name limit", &nameMax, 0, 32, "%d ch",
                             "Clip long names (0 = full name)"))
                         gSet.maxNameChars = nameMax; // 1.34
-                    toggle("headdot", "Head dot", gSet.headDot, "Small dot on each visible player's head");
+                    toggle("headdot", "Head marker", gSet.headDot, "Marker on each visible player's head");
+                    if (gSet.headDot.load()) {
+                        static const char* kHeadShapes[] = { "Dot", "Circle", "Cross", "Box" };
+                        int headShape = gSet.headShape.load();
+                        if (!nf::headMarkerStyleValid(headShape)) headShape = 0;
+                        if (widgets::comboRow("headshape", "Head marker shape", &headShape, kHeadShapes,
+                                nf::headMarkerStyleCount(), "Shape drawn on the head"))
+                            gSet.headShape = headShape; // 1.83
+                        float headSize = gSet.headSize.load();
+                        if (widgets::sliderRow("headsize", "Head marker size", &headSize, 2.f, 8.f, "%.1f px",
+                                "Head marker size in pixels"))
+                            gSet.headSize = headSize; // 1.83
+                    }
                     toggle("badges", "Badges (BOT / KNOCKED)", gSet.badges, "Small label above the box for bots and knocked players");
                     toggle("shieldbar", "Shield bar", gSet.shieldBar,
                         "Blue shield bar next to the health bar (needs player.Shield offsets)"); // 1.71
                     toggle("overbar", "Overshield bar", gSet.overshieldBar,
                         "Purple overshield bar next to the shield bar"); // 1.71
+                    toggle("vitseg", "Segmented bars", gSet.vitalsSegmented,
+                        "Split health, shield and overshield bars into four parts"); // 1.83
+                    toggle("vitright", "Bars on right", gSet.vitalsRight,
+                        "Put the vitals bars on the right side of the box"); // 1.83
                     widgets::sectionLabel("PLAYER INFO"); // 1.73
                     toggle("showplat", "Platform", gSet.showPlatform, "Show PC / PS / XB / SW on the info line");
                     toggle("showkills", "Kills", gSet.showKills, "Show the player's kill count on the info line");
@@ -2985,6 +3080,14 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
                     if (widgets::comboRow("snapstyle", "Snapline anchor", &snapStyle, kSnapStyles, nf::snaplineStyleCount(),
                             "Where the lines start"))
                         gSet.snaplineStyle = snapStyle; // 1.82: crosshair anchor
+                    static const char* kSnapEnds[] = { "Feet", "Middle", "Head" };
+                    int snapEnd = gSet.snaplineEnd.load();
+                    if (!nf::snaplineEndValid(snapEnd)) snapEnd = 0;
+                    if (widgets::comboRow("snapend", "Snapline end", &snapEnd, kSnapEnds, nf::snaplineEndCount(),
+                            "Where the snaplines stop on the player"))
+                        gSet.snaplineEnd = snapEnd; // 1.83
+                    toggle("snapvis", "Snaplines visible only", gSet.snaplineVisibleOnly,
+                        "Hide snaplines for players the visibility check marks as hidden"); // 1.83
                     widgets::sectionLabel("STYLE");
                     toggle("hitstreak", "Hit streak", gSet.hitStreak, "Chained trigger fires tint the marker gold and show the count"); // 1.43
                     { // 1.61: how long hits keep chaining into the streak
@@ -3431,6 +3534,10 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
                     toggle("radthreat", "Threat ring", gSet.radarThreatOn, "Radar border reddens as the nearest enemy closes"); // 1.46
                     toggle("radartrails", "Radar trails", gSet.radarTrails, "Fading motion trail behind each radar blip"); // 1.35
                     toggle("radargrid", "Grid", gSet.radarGrid, "Faint grid lines inside the radar"); // 1.78
+                    toggle("radarbearing", "Bearing lines", gSet.radarBearing,
+                        "Thin lines from the radar center to each player blip"); // 1.83
+                    toggle("radaroutline", "Blip outlines", gSet.radarBlipOutline,
+                        "Bright outline around each player blip"); // 1.83
                     static const char* kRadarCorners[] = { "Bottom left", "Bottom right", "Top left", "Top right" };
                     int corner = gSet.radarCorner.load();
                     if (corner < 0 || corner > 3) corner = 0;

@@ -981,3 +981,21 @@ Sources checked this round: public Fortnite feature pages (Calamari, fcheats,
 Pasteboard disconnect, Kronix, Code-Engine, CoreLabs, Felonious Funnery,
 Madium, Elys, Spectra) and the existing 44.10 SDK data. Live Fortnite
 verification is still not possible in this environment.
+
+---
+
+## 15. 1.83 notes (2026-12-23)
+
+No new memory offsets were added in 1.83. Head marker shape and size,
+segmented vitals bars, right-side bars, snapline end, visible-only snaplines,
+radar bearing lines and radar blip outlines use local settings and existing
+render paths: `head_shape`, `head_size`, `vitals_segmented`, `vitals_right`,
+`snapline_end`, `snapline_visible_only`, `radar_bearing`, `radar_blip_outline`.
+The `head_dot` toggle stays the master switch for the head marker, and
+`snapline_style` value 3 now loads correctly (0-3). Old offsets.json files keep
+working with no extra reads.
+
+Sources checked this round: Calamari Fortnite External, DEVIN Fortnite DMA,
+Lunar Fortnite, R6NFAS Calamari feature list, public radar / ESP guides and
+the existing 44.10 SDK data. Live Fortnite verification is still not possible
+in this environment.
