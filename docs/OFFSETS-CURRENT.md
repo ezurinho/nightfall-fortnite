@@ -100,6 +100,10 @@ corroborated by at least one of (a) the current itsunderscores SDK class dump,
 | `player.bIsDBNO` (AFortPawn bitfield byte) | `0x8A8` | **SDK confirms `AFortPawn::bIsDBNO @0x8a8` (bitfield byte)**; sihost doesn't list |
 | `player.bIsABot` (AFortPlayerStateAthena) | `0x282` | sihost `0x282`; old dump gives bit mask `0x8` in this byte (holographicsimulation) — see §4.5 |
 | `player.bIsCrouched` (ACharacter bitfield byte) | `0x440` | SDK `ACharacter::bIsCrouched @0x440` (shared bitfield byte) |
+| `player.bIsCrouchedMask` | `0x02` | cheatoffsets 44.10: `ACharacter::bIsCrouched` is bit 1 of the 0x440 byte |
+| `player.bIsSliding` (AFortPawn bitfield byte) | `0x768` | SDK `AFortPawn::bIsSliding @0x768`; cheatoffsets 44.10: bit 6 (mask 0x40) |
+| `player.bIsSkydiving` (AFortPlayerPawn) | `0x243b` | SDK `AFortPlayerPawn::bIsSkydiving @0x243b`; plain bool byte |
+| `player.bIsParachuteOpen` (AFortPlayerPawn) | `0x243c` | SDK `AFortPlayerPawn::bIsParachuteOpen @0x243c`; plain bool byte |
 | `player.HabaneroComponent` (AFortPlayerState) | `0x9A0` | SDK `AFortPlayerState::HabaneroComponent @0x9a0`; sihost `0x9A0`; underscores.dev confirms |
 
 ### 2.3 Weapon
@@ -111,6 +115,7 @@ corroborated by at least one of (a) the current itsunderscores SDK class dump,
 | `weapon.ItemName` (UItemDefinitionBase::ItemName) | `0x38` | itsunderscores `DecryptWeapon.h`/sihost `ItemName 0x38`; 44.00 `0x38` |
 | `weapon.AmmoCount` (AFortWeapon) | `0x1388` (int32) | SDK `AFortWeapon::AmmoCount @0x1388`; sihost `0x1388` (44.00 `0x1228`) |
 | `weapon.bIsReloadingWeapon` (AFortWeapon bitfield) | `0x3B9` | SDK `AFortWeapon::bIsReloadingWeapon @0x3b9` (shared byte with bCheckCollisionsWithoutAbility/bDisableEquipAnimation); sihost `0x3B9` (44.00 `0x3c9`) |
+| `weapon.bIsTargeting` (AFortWeapon bitfield) | `0x1298` | SDK `AFortWeapon::bIsTargeting @0x1298`; cheatoffsets 44.10: bit 6 (mask 0x40) |
 | `weapon.LastFireTime` | `0x127C` | SDK `AFortWeapon::LastFireTime @0x127c`; sihost `0x127C` |
 | `weapon.LastFireTimeVerified` | `0x1284` | SDK `AFortWeapon::LastFireTimeVerified @0x1284`; sihost `0x1284` |
 | `weapon.LastDamagedTime` (AFortPawn) | `0xE84` | holographicsimulation 44.00 same; not re-confirmed in 44.10 SDK extraction |
@@ -455,8 +460,8 @@ Nightfall 1.73 also reads `player.Platform` (FString at `0x408`),
 `weapon.CurrentWeapon` `0x9F8` -> `weapon.WeaponData` `0x6C0` ->
 `weapon.ItemName` `0x38` (FText). The FText reader tries the FString at
 `+0x8`, `+0x28` and `+0x30` and keeps the first clean text. Missing keys
-mean no extra reads and the info line stays hidden. `HabaneroComponent` and
-`bIsCrouched` are still not parsed. The FText layout is not verified live.
+mean no extra reads and the info line stays hidden. `HabaneroComponent` is
+still not parsed. The FText layout is not verified live.
 
 Nightfall 1.74 reads the safe zone from the game state component
 `UFortGameStateComponent_BattleRoyaleGamePhaseLogic` (`SafeZoneIndicator` at
@@ -471,6 +476,15 @@ Nightfall 1.74 reads the safe zone from the game state component
 `weapon.bIsReloadingWeapon` `0x3B9` are read from the held weapon. Missing
 `zone` keys mean no extra reads and the storm stays hidden. The zone offsets
 come from the 44.10 SDK dump and are not verified live.
+
+Nightfall 1.75 reads optional player state flags: `player.bIsCrouched`
+`0x440` bit 1 (mask `0x02`), `player.bIsSliding` `0x768` bit 6 (mask
+`0x40`), `player.bIsSkydiving` `0x243b`, `player.bIsParachuteOpen`
+`0x243c` and `weapon.bIsTargeting` `0x1298` bit 6 (mask `0x40`). The masks
+can be changed with `player.bIsCrouchedMask`, `player.bIsSlidingMask` and
+`weapon.bIsTargetingMask`. Missing keys mean no extra reads and the flags
+stay off. The field offsets match the 44.10 SDK dump; the bit positions come
+from the 44.10 cheatoffsets dump. Not verified live.
 
 ### 5.3 Loot containers / pickups
 
@@ -592,6 +606,11 @@ For **44.10**: no public decrypt constants for the static at `0x1C753820` were f
     "bIsDBNO": "0x8A8",
     "bIsABot": "0x282",
     "bIsCrouched": "0x440",
+    "bIsCrouchedMask": "0x02",
+    "bIsSliding": "0x768",
+    "bIsSlidingMask": "0x40",
+    "bIsSkydiving": "0x243b",
+    "bIsParachuteOpen": "0x243c",
     "Platform": "0x408",
     "HabaneroComponent": "0x9A0",
     "MeshLastSubmit": "0x0",
@@ -602,6 +621,16 @@ For **44.10**: no public decrypt constants for the static at `0x1C753820` were f
     "MaxShield": "0xDA8",
     "Overshield": "0xDAC",
     "MaxOvershield": "0xDB0"
+  },
+
+  "weapon": {
+    "CurrentWeapon": "0x9F8",
+    "WeaponData": "0x6C0",
+    "ItemName": "0x38",
+    "AmmoCount": "0x1388",
+    "bIsReloadingWeapon": "0x3B9",
+    "bIsTargeting": "0x1298",
+    "bIsTargetingMask": "0x40"
   },
 
   "aim": {

@@ -1474,6 +1474,33 @@ inline std::string playerInfoText(const std::string& platform, bool hasPlatform,
     return out;
 }
 
+// 1.75: compact player state flags for the info line and nearby list.
+inline std::string playerStateText(bool crouched, bool sliding, bool targeting, bool skydiving, bool parachute, bool show = true)
+{
+    if (!show) return {};
+    std::string out;
+    const auto add = [&](const char* part) {
+        if (!out.empty()) out += " \u00b7 ";
+        out += part;
+    };
+    if (crouched) add("crouch");
+    if (sliding) add("slide");
+    if (targeting) add("ADS");
+    if (skydiving) add("skydive");
+    if (parachute) add("glide");
+    return out;
+}
+
+// 1.75: clip a UTF-8 string to maxLen bytes without splitting a code point.
+inline std::string clipText(const std::string& raw, size_t maxLen)
+{
+    if (raw.size() <= maxLen) return raw;
+    if (maxLen <= 3) return raw.substr(0, maxLen);
+    size_t cut = maxLen - 3;
+    while (cut > 0 && (static_cast<unsigned char>(raw[cut]) & 0xC0) == 0x80) --cut;
+    return raw.substr(0, cut) + "...";
+}
+
 enum class LootCategory { Weapon = 0, Ammo = 1, Heal = 2, Material = 3, Other = 4 };
 
 // Classifies a loot label by common item words. The order matters: ammo and
@@ -1620,6 +1647,8 @@ inline std::string zoneChipText(const ZoneView& v)
     else if (v.timeLeft > 0.f) out += " \u00b7 next " + zoneTimerText(v.timeLeft);
     out += " \u00b7 " + std::to_string(static_cast<int>(std::lround(v.distanceM))) + " m";
     out += v.inside ? " \u00b7 inside" : " \u00b7 outside";
+    if (v.hasNext && !v.nextInside && v.nextDistanceM > 0.f)
+        out += " \u00b7 next " + std::to_string(static_cast<int>(std::lround(v.nextDistanceM))) + " m";
     return out;
 }
 

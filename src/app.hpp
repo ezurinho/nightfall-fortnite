@@ -190,6 +190,7 @@ struct Settings {
     std::atomic<bool> showKills{ false };
     std::atomic<bool> showWeapon{ false };
     std::atomic<bool> showAmmo{ false }; // 1.74: ammo count / reload on the info line
+    std::atomic<bool> showState{ true }; // 1.75: crouch / slide / ADS / skydive / glide flags
     std::atomic<bool> aimVisibleOnly{ false };
     std::atomic<bool> triggerVisibleOnly{ false };
     std::atomic<bool> lootWeapons{ true };
@@ -314,7 +315,7 @@ int nextToggleState(int current);
 
 // ---- gameplay --------------------------------------------------------------
 
-State readState(nf::Game& game);
+State readState(nf::Game& game, bool fullInfo = false);
 void cheatLoop(nf::Game& game);
 void aimStep(nf::Game& game, const nf::Camera& cam, uintptr_t mePawn,
     const std::vector<nf::Player>& players);

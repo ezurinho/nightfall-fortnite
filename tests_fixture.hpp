@@ -138,6 +138,11 @@ constexpr uintptr_t oWeaponData = 0x548;
 constexpr uintptr_t oWeaponItemName = 0x550;
 constexpr uintptr_t oWeaponAmmo = 0x558;
 constexpr uintptr_t oWeaponReloading = 0x560;
+constexpr uintptr_t oIsCrouched = 0x568;
+constexpr uintptr_t oIsSliding = 0x570;
+constexpr uintptr_t oIsSkydiving = 0x578;
+constexpr uintptr_t oIsParachuteOpen = 0x579;
+constexpr uintptr_t oIsTargeting = 0x580;
 constexpr uintptr_t oZoneComponents = 0x258;
 constexpr uintptr_t oZoneComponentsAlt = 0x268;
 constexpr uintptr_t oZoneIndicator = 0x358;
@@ -366,6 +371,12 @@ inline void buildGraph(uint8_t* r)
     putInlineFString(r, b, kEnemyWeaponTextData + 0x8, kEnemyWeaponText, "Pump_Shotgun");
     putI32(r, kEnemyWeapon + oWeaponAmmo, 5);
     putU8(r, kEnemyWeapon + oWeaponReloading, 1);
+    // 1.75: state flags on the enemy pawn and weapon.
+    putU8(r, kEnemyPawn + oIsCrouched, 0x02);
+    putU8(r, kEnemyPawn + oIsSliding, 0x40);
+    putU8(r, kEnemyPawn + oIsSkydiving, 1);
+    putU8(r, kEnemyPawn + oIsParachuteOpen, 1);
+    putU8(r, kEnemyWeapon + oIsTargeting, 0x40);
     putPtr(r, kEnemyPawn + oMesh, b + kEnemyMesh);
     putPtr(r, kEnemyPawn + oRootComponent, b + kEnemyRoot);
     putTransform(r, kEnemyMesh + oComponentToWorld, 1500.0, 2000.0, 300.0);

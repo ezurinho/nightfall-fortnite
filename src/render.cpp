@@ -204,9 +204,24 @@ void infoRow(const char* label, const std::string& value)
     const float width = widgets::rowWidth();
     ImDrawList* draw = ImGui::GetWindowDrawList();
     widgets::text(draw, theme::regularFont, 17.f, ImVec2(pos.x + 10.f, pos.y), theme::mutedText, label);
-    const ImVec2 vs = widgets::textSize(theme::regularFont, 17.f, value.c_str());
+    const float labelW = widgets::textSize(theme::regularFont, 17.f, label).x;
+    const float maxValueW = std::max(40.f, width - labelW - 34.f);
+    std::string shown = value;
+    ImVec2 vs = widgets::textSize(theme::regularFont, 17.f, shown.c_str());
+    if (vs.x > maxValueW) {
+        while (shown.size() > 3) {
+            size_t cut = shown.size() - 1;
+            while (cut > 0 && (static_cast<unsigned char>(shown[cut]) & 0xC0) == 0x80) --cut;
+            shown.erase(cut);
+            const std::string probe = shown + "...";
+            vs = widgets::textSize(theme::regularFont, 17.f, probe.c_str());
+            if (vs.x <= maxValueW) break;
+        }
+        shown += "...";
+        vs = widgets::textSize(theme::regularFont, 17.f, shown.c_str());
+    }
     widgets::text(draw, theme::regularFont, 17.f, ImVec2(pos.x + width - vs.x - 10.f, pos.y), theme::textColor,
-        value.c_str());
+        shown.c_str());
     ImGui::SetCursorScreenPos(pos);
     ImGui::Dummy(ImVec2(std::max(1.f, width), 24.f));
     ImGui::SetCursorScreenPos(ImVec2(pos.x, pos.y + 27.f));
@@ -475,6 +490,7 @@ std::string snapshotState()
     j["lootWeapons"] = gSet.lootWeapons.load(); j["lootAmmo"] = gSet.lootAmmo.load(); j["lootHeals"] = gSet.lootHeals.load();
     j["lootMaterials"] = gSet.lootMaterials.load(); j["lootOther"] = gSet.lootOther.load(); j["radarLoot"] = gSet.radarLoot.load();
     j["showAmmo"] = gSet.showAmmo.load(); j["stormEsp"] = gSet.stormEsp.load(); // 1.74
+    j["showState"] = gSet.showState.load(); // 1.75
     return j.dump();
 }
 
@@ -560,6 +576,7 @@ void applySnapshotState(const std::string& state)
     flag("lootWeapons", gSet.lootWeapons); flag("lootAmmo", gSet.lootAmmo); flag("lootHeals", gSet.lootHeals);
     flag("lootMaterials", gSet.lootMaterials); flag("lootOther", gSet.lootOther); flag("radarLoot", gSet.radarLoot);
     flag("showAmmo", gSet.showAmmo); flag("stormEsp", gSet.stormEsp); // 1.74
+    flag("showState", gSet.showState); // 1.75
 }
 
 // Undo stack (pure logic in undostack.hpp so it is unit tested).
@@ -851,6 +868,12 @@ void drawHud(const State& state)
                 targetInfo = nf::playerInfoText(p.platform, p.hasPlatform, p.kills, p.hasKills,
                     p.weapon, p.hasWeapon, gSet.showPlatform.load(), gSet.showKills.load(), gSet.showWeapon.load(),
                     p.ammo, p.hasAmmo, p.reloading, gSet.showAmmo.load()); // 1.73 / 1.74
+                const std::string stateText = nf::playerStateText(p.crouched, p.sliding, p.targeting,
+                    p.skydiving, p.parachute, gSet.showState.load()); // 1.75
+                if (!stateText.empty()) {
+                    if (!targetInfo.empty()) targetInfo += " \u00b7 ";
+                    targetInfo += stateText;
+                }
                 break;
             }
         }
@@ -887,7 +910,9 @@ void drawHud(const State& state)
             const ImVec2 zs = widgets::textSize(theme::smallFont, 14.f, ztext.c_str());
             const float zw = zs.x + 40.f, zh = 26.f;
             const ImVec2 at4(narrow ? 10.f : 18.f, nextY);
-            const ImVec4 zc = zv.inside ? (zv.shrinking ? theme::accentBright() : theme::info) : theme::warning;
+            const bool nextWarn = zv.hasNext && !zv.nextInside; // 1.75: outside the next circle
+            const ImVec4 zc = (!zv.inside || nextWarn) ? theme::warning
+                : (zv.shrinking ? theme::accentBright() : theme::info);
             draw->AddRectFilled(at4, ImVec2(at4.x + zw, at4.y + zh), theme::col(ImVec4(zc.x, zc.y, zc.z, 0.16f)), zh * 0.5f);
             draw->AddRect(at4, ImVec2(at4.x + zw, at4.y + zh), theme::col(ImVec4(zc.x, zc.y, zc.z, 0.50f)), zh * 0.5f, 0, 1.f);
             widgets::drawIcon(draw, ImVec2(at4.x + 16.f, at4.y + zh * 0.5f), 2, zc, 0.68f);
@@ -1313,11 +1338,18 @@ void drawEsp()
             }
         }
 
-        if (gSet.showPlatform.load() || gSet.showKills.load() || gSet.showWeapon.load() || gSet.showAmmo.load()) {
+        if (gSet.showPlatform.load() || gSet.showKills.load() || gSet.showWeapon.load()
+            || gSet.showAmmo.load() || gSet.showState.load()) {
             // 1.73: compact info line above the name: platform, kills, weapon.
-            const std::string info = nf::playerInfoText(p.platform, p.hasPlatform, p.kills, p.hasKills,
+            std::string info = nf::playerInfoText(p.platform, p.hasPlatform, p.kills, p.hasKills,
                 p.weapon, p.hasWeapon, gSet.showPlatform.load(), gSet.showKills.load(), gSet.showWeapon.load(),
                 p.ammo, p.hasAmmo, p.reloading, gSet.showAmmo.load());
+            const std::string state = nf::playerStateText(p.crouched, p.sliding, p.targeting,
+                p.skydiving, p.parachute, gSet.showState.load()); // 1.75
+            if (!state.empty()) {
+                if (!info.empty()) info += " \u00b7 ";
+                info += state;
+            }
             if (!info.empty()) {
                 const ImVec2 isz = widgets::textSize(theme::tinyFont, 12.f, info.c_str());
                 const float ix = nf::clampCenteredTextX(rx, isz.x, display.x, 6.f);
@@ -1837,9 +1869,15 @@ void drawEspPreviewPanel(ImDrawList* draw, const ImVec2& pos, float width)
     }
     {
         // 1.73: sample info line (platform, kills, held weapon) in the preview.
-        const std::string info = nf::playerInfoText("Windows", true, 5, true, "Assault_Rifle", true,
+        std::string info = nf::playerInfoText("Windows", true, 5, true, "Assault_Rifle", true,
             gSet.showPlatform.load(), gSet.showKills.load(), gSet.showWeapon.load(),
             24, true, false, gSet.showAmmo.load());
+        const std::string state = nf::playerStateText(true, false, true, false, false,
+            gSet.showState.load()); // 1.75
+        if (!state.empty()) {
+            if (!info.empty()) info += " \u00b7 ";
+            info += state;
+        }
         if (!info.empty()) {
             const ImVec2 isz = widgets::textSize(theme::tinyFont, 12.f, info.c_str());
             const float ix = cx - isz.x * 0.5f;
@@ -2448,6 +2486,7 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
                     toggle("showkills", "Kills", gSet.showKills, "Show the player's kill count on the info line");
                     toggle("showweapon", "Held weapon", gSet.showWeapon, "Show the weapon the player is holding (needs weapon offsets)");
                     toggle("showammo", "Ammo / reload", gSet.showAmmo, "Show current ammo or reload state next to the weapon"); // 1.74
+                    toggle("showstate", "State flags", gSet.showState, "Show crouch, slide, ADS, skydive and glide on the info line"); // 1.75
                 }
                 widgets::sectionLabel("LINES");
                 toggle("snaplines", "Snaplines", gSet.snaplines, "Line to each visible player");
@@ -3102,15 +3141,19 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
             nf::SafeZone zone;
             double localX = 0.0, localY = 0.0;
             bool hasLocal = false;
+            nf::Vec3 cameraLoc{};
             {
                 std::lock_guard<std::mutex> lock(gSnapshot.mtx);
                 players = std::to_string(gSnapshot.state.players.size());
                 cameraOk = gSnapshot.state.camera.valid;
+                cameraLoc = gSnapshot.state.camera.location;
                 zone = gSnapshot.state.zone;
                 for (const auto& p : gSnapshot.state.players) {
                     if (p.self && p.hasRoot) { localX = p.root.x; localY = p.root.y; hasLocal = true; break; }
                 }
             }
+            // 1.75: fall back to the camera when the local root is missing.
+            if (!hasLocal && cameraOk) { localX = cameraLoc.x; localY = cameraLoc.y; hasLocal = true; }
             char worldHex[32]{}, pawnHex[32]{}, ctrlHex[32]{}, stateHex[32]{}, targetHex[32]{}, fps[24]{};
             uintptr_t snapWorld = 0, snapPawn = 0, snapState = 0;
             { std::lock_guard<std::mutex> lock(gSnapshot.mtx); snapWorld = gSnapshot.state.world; snapPawn = gSnapshot.state.localPawn; snapState = gSnapshot.state.gameState; }
