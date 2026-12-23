@@ -86,6 +86,10 @@ constexpr uintptr_t kEnemyWeapon = 0x33000;
 constexpr uintptr_t kEnemyWeaponData = 0x34000;
 constexpr uintptr_t kEnemyWeaponTextData = 0x35000;
 constexpr uintptr_t kEnemyWeaponText = 0x36000;
+// 1.74: game state component with a safe zone indicator.
+constexpr uintptr_t kZoneComp = 0x37000;
+constexpr uintptr_t kZoneIndicator = 0x38000;
+constexpr uintptr_t kGameStateComponents = 0x39000;
 
 // Offsets used by the fake graph. They are small and spaced so no two fields
 // of the same object overlap.
@@ -132,6 +136,22 @@ constexpr uintptr_t oKillScore = 0x538;
 constexpr uintptr_t oWeaponCurrent = 0x540;
 constexpr uintptr_t oWeaponData = 0x548;
 constexpr uintptr_t oWeaponItemName = 0x550;
+constexpr uintptr_t oWeaponAmmo = 0x558;
+constexpr uintptr_t oWeaponReloading = 0x560;
+constexpr uintptr_t oZoneComponents = 0x258;
+constexpr uintptr_t oZoneComponentsAlt = 0x268;
+constexpr uintptr_t oZoneIndicator = 0x358;
+constexpr uintptr_t oZoneRadius = 0x558;
+constexpr uintptr_t oZoneNextRadius = 0x284;
+constexpr uintptr_t oZoneNextNextRadius = 0x288;
+constexpr uintptr_t oZoneNextCenter = 0x2A8;
+constexpr uintptr_t oZoneNextNextCenter = 0x2C0;
+constexpr uintptr_t oZoneCurrentPhase = 0x540;
+constexpr uintptr_t oZonePhaseCount = 0x54C;
+constexpr uintptr_t oZoneStartShrinkTime = 0x550;
+constexpr uintptr_t oZoneFinishShrinkTime = 0x554;
+constexpr uintptr_t oZonePaused = 0x2F6;
+constexpr uintptr_t oZoneTimeRemainingPaused = 0x63C;
 constexpr uintptr_t oRotationB = 0x20;
 constexpr uintptr_t oRotationC = 0x1D0;
 
@@ -314,6 +334,8 @@ inline void buildGraph(uint8_t* r)
     putPtr(r, kWeapon + oWeaponData, b + kWeaponData);
     putPtr(r, kWeaponData + oWeaponItemName, b + kWeaponTextData);
     putInlineFString(r, b, kWeaponTextData + 0x8, kWeaponText, "Assault_Rifle");
+    putI32(r, kWeapon + oWeaponAmmo, 24);
+    putU8(r, kWeapon + oWeaponReloading, 0);
     putPtr(r, kLocalPawn + oMesh, b + kSelfMesh);
     putPtr(r, kLocalPawn + oRootComponent, b + kSelfRoot);
     putTransform(r, kSelfMesh + oComponentToWorld, 1000.0, 2000.0, 300.0);
@@ -342,6 +364,8 @@ inline void buildGraph(uint8_t* r)
     putPtr(r, kEnemyWeapon + oWeaponData, b + kEnemyWeaponData);
     putPtr(r, kEnemyWeaponData + oWeaponItemName, b + kEnemyWeaponTextData);
     putInlineFString(r, b, kEnemyWeaponTextData + 0x8, kEnemyWeaponText, "Pump_Shotgun");
+    putI32(r, kEnemyWeapon + oWeaponAmmo, 5);
+    putU8(r, kEnemyWeapon + oWeaponReloading, 1);
     putPtr(r, kEnemyPawn + oMesh, b + kEnemyMesh);
     putPtr(r, kEnemyPawn + oRootComponent, b + kEnemyRoot);
     putTransform(r, kEnemyMesh + oComponentToWorld, 1500.0, 2000.0, 300.0);
@@ -389,6 +413,23 @@ inline void buildGraph(uint8_t* r)
     putI32(r, kLootDefDefault + 8, 1);
     putPtr(r, kLootFStringDataDefault, b + kLootFStringDefault);
     putFString(r, b, kLootFStringDefault, kLootTextDefault, "Default__Pickup");
+
+    // 1.74: game state component array with a safe zone indicator.
+    putPtr(r, kGameState + oZoneComponents, b + kGameStateComponents);
+    putI32(r, kGameState + oZoneComponents + 8, 1);
+    putPtr(r, kGameStateComponents, b + kZoneComp);
+    putPtr(r, kZoneComp + oZoneIndicator, b + kZoneIndicator);
+    putF32(r, kZoneIndicator + oZoneRadius, 6000.f);
+    putF32(r, kZoneIndicator + oZoneNextRadius, 3000.f);
+    putF32(r, kZoneIndicator + oZoneNextNextRadius, 3000.f);
+    putVec3(r, kZoneIndicator + oZoneNextCenter, { 2000.0, 1000.0, 0.0 });
+    putVec3(r, kZoneIndicator + oZoneNextNextCenter, { 3000.0, 1500.0, 0.0 });
+    putI32(r, kZoneIndicator + oZoneCurrentPhase, 2);
+    putI32(r, kZoneIndicator + oZonePhaseCount, 12);
+    putF32(r, kZoneIndicator + oZoneStartShrinkTime, 100.f);
+    putF32(r, kZoneIndicator + oZoneFinishShrinkTime, 160.f);
+    putU8(r, kZoneIndicator + oZonePaused, 0);
+    putF32(r, kZoneIndicator + oZoneTimeRemainingPaused, 0.f);
 
     putU64(r, kMagic, kMagicValue);
 }

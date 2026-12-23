@@ -201,6 +201,23 @@ static void testOffsets(const std::string& path)
         CHECK(off.weaponCurrent == 0x9F8u);
         CHECK(off.weaponData == 0x6C0u);
         CHECK(off.weaponItemName == 0x38u);
+        // 1.74: ammo, reload and safe zone offsets.
+        CHECK(off.weaponAmmo == 0x1388u);
+        CHECK(off.weaponReloading == 0x3B9u);
+        CHECK(off.zoneComponents == 0x258u);
+        CHECK(off.zoneComponentsAlt == 0x268u);
+        CHECK(off.zoneIndicator == 0x358u);
+        CHECK(off.zoneRadius == 0x558u);
+        CHECK(off.zoneNextRadius == 0x284u);
+        CHECK(off.zoneNextNextRadius == 0x288u);
+        CHECK(off.zoneNextCenter == 0x2A8u);
+        CHECK(off.zoneNextNextCenter == 0x2C0u);
+        CHECK(off.zoneCurrentPhase == 0x540u);
+        CHECK(off.zonePhaseCount == 0x54Cu);
+        CHECK(off.zoneStartShrinkTime == 0x550u);
+        CHECK(off.zoneFinishShrinkTime == 0x554u);
+        CHECK(off.zonePaused == 0x2F6u);
+        CHECK(off.zoneTimeRemainingPaused == 0x63Cu);
     }
 
     // A file without the world chain keys is rejected with a clear message.
@@ -508,7 +525,7 @@ static void testOffsetsFeed()
 static void testSelfUpdate()
 {
     using namespace app;
-            CHECK(std::string(versionString()) == "1.73");
+            CHECK(std::string(versionString()) == "1.74");
     // 1.10: Simple / Advanced view defaults to Simple and round-trips through config.
     CHECK(app::gSet.advancedView.load() == false);
     // 1.16: null bullet fallback helper + null_aim_fallback persistence.
@@ -774,7 +791,7 @@ static void testSelfUpdate()
         bool parsed = true;
         try { profile = nlohmann::json::parse(profileText); } catch (...) { parsed = false; }
         CHECK(parsed);
-        CHECK(profile.contains("version") && profile["version"] == "1.73");
+        CHECK(profile.contains("version") && profile["version"] == "1.74");
         CHECK(profile.contains("preset"));
         CHECK(profile.contains("settings") && profile["settings"].is_object());
         CHECK(profile["settings"].contains("aim_fov"));
@@ -3065,6 +3082,238 @@ static void testRound17_73()
     }
 }
 
+static void testRound18_74()
+{
+    using namespace nf;
+    using namespace app;
+    // 1.74: ammo and reload on the info line.
+    {
+        CHECK(playerInfoText("Windows", true, 7, true, "Assault_Rifle", true, true, true, true, 24, true, false, true)
+            == "PC \u00b7 7 kills \u00b7 Assault Rifle 24");
+        CHECK(playerInfoText("Windows", true, 7, true, "Assault_Rifle", true, true, true, true, 24, true, true, true)
+            == "PC \u00b7 7 kills \u00b7 Assault Rifle (reload)");
+        CHECK(playerInfoText("Windows", true, 7, true, "Assault_Rifle", true, true, true, false, 24, true, false, true)
+            == "PC \u00b7 7 kills \u00b7 24 ammo");
+        CHECK(playerInfoText("Windows", true, 7, true, "Assault_Rifle", true, true, true, false, 24, true, true, true)
+            == "PC \u00b7 7 kills \u00b7 reloading");
+        CHECK(playerInfoText("Windows", true, 7, true, "Assault_Rifle", true, true, true, true, 24, true, false, false)
+            == "PC \u00b7 7 kills \u00b7 Assault Rifle");
+        CHECK(playerInfoText("Windows", true, 7, true, "Assault_Rifle", true, true, true, true, 24, false, false, true)
+            == "PC \u00b7 7 kills \u00b7 Assault Rifle");
+        CHECK(playerInfoText("Windows", true, 7, true, "Assault_Rifle", true, true, true, true, 0, true, false, true)
+            == "PC \u00b7 7 kills \u00b7 Assault Rifle 0");
+    }
+    // 1.74: zone timer text.
+    {
+        CHECK(zoneTimerText(0.f) == "0:00");
+        CHECK(zoneTimerText(-5.f) == "0:00");
+        CHECK(zoneTimerText(7.9f) == "0:07");
+        CHECK(zoneTimerText(84.f) == "1:24");
+        CHECK(zoneTimerText(3599.f) == "59:59");
+        CHECK(zoneTimerText(6000.f) == "99:59");
+        CHECK(zoneTimerText(std::nanf("")) == "0:00");
+    }
+    // 1.74: zone view math and chip text.
+    {
+        SafeZone z;
+        CHECK(!zoneView(z, 0.0, 0.0, true).valid);
+        CHECK(zoneChipText(zoneView(z, 0.0, 0.0, true)).empty());
+        z.valid = true;
+        z.radiusCm = 6000.f;
+        z.nextRadiusCm = 3000.f;
+        z.nextNextRadiusCm = 3000.f;
+        z.centerX = 2000.0; z.centerY = 1000.0;
+        z.nextCenterX = 3000.0; z.nextCenterY = 1500.0;
+        z.currentPhase = 2;
+        z.phaseCount = 12;
+        z.startShrinkTime = 100.f;
+        z.finishShrinkTime = 160.f;
+        z.worldTime = 50.f;
+        z.hasNext = true;
+        ZoneView v = zoneView(z, 1000.0, 2000.0, true);
+        CHECK(v.valid && v.phase == 3 && v.phaseCount == 12);
+        CHECK_NEAR(v.radiusM, 60.f, 1e-4f);
+        CHECK_NEAR(v.nextRadiusM, 30.f, 1e-4f);
+        CHECK_NEAR(v.distanceM, 14.1421f, 1e-3f);
+        CHECK(v.inside && v.hasNext && v.nextInside);
+        CHECK_NEAR(v.nextDistanceM, 20.6155f, 1e-3f);
+        CHECK(!v.shrinking && !v.paused);
+        CHECK_NEAR(v.timeLeft, 50.f, 1e-3f);
+        CHECK(zoneChipText(v) == "ZONE 3/12 \u00b7 next 0:50 \u00b7 14 m \u00b7 inside");
+        z.worldTime = 120.f;
+        v = zoneView(z, 1000.0, 2000.0, true);
+        CHECK(v.shrinking && !v.paused);
+        CHECK_NEAR(v.timeLeft, 40.f, 1e-3f);
+        CHECK(zoneChipText(v) == "ZONE 3/12 \u00b7 shrink 0:40 \u00b7 14 m \u00b7 inside");
+        z.worldTime = 170.f;
+        v = zoneView(z, 1000.0, 2000.0, true);
+        CHECK(!v.shrinking && v.timeLeft == 0.f);
+        CHECK(zoneChipText(v) == "ZONE 3/12 \u00b7 14 m \u00b7 inside");
+        z.worldTime = 50.f;
+        v = zoneView(z, 10000.0, 10000.0, true);
+        CHECK(!v.inside);
+        CHECK(zoneChipText(v) == "ZONE 3/12 \u00b7 next 0:50 \u00b7 120 m \u00b7 outside");
+        z.paused = true;
+        z.timeRemainingPaused = 12.f;
+        v = zoneView(z, 1000.0, 2000.0, true);
+        CHECK(v.paused && !v.shrinking);
+        CHECK_NEAR(v.timeLeft, 12.f, 1e-3f);
+        CHECK(zoneChipText(v) == "ZONE 3/12 \u00b7 paused 0:12 \u00b7 14 m \u00b7 inside");
+        z.paused = false;
+        z.currentPhase = 99;
+        v = zoneView(z, 1000.0, 2000.0, true);
+        CHECK(v.phase == 12);
+        z.currentPhase = -5;
+        v = zoneView(z, 1000.0, 2000.0, true);
+        CHECK(v.phase == 1);
+        z.currentPhase = 2;
+        z.phaseCount = 0;
+        v = zoneView(z, 1000.0, 2000.0, true);
+        CHECK(v.phase == 3 && v.phaseCount == 0);
+        CHECK(zoneChipText(v) == "ZONE 3 \u00b7 next 0:50 \u00b7 14 m \u00b7 inside");
+        z.phaseCount = 12;
+        z.nextNextRadiusCm = 0.f;
+        v = zoneView(z, 1000.0, 2000.0, true);
+        CHECK(!v.hasNext);
+        v = zoneView(z, 1000.0, 2000.0, false);
+        CHECK_NEAR(v.distanceM, 0.f, 1e-6f);
+        CHECK(!v.inside);
+    }
+    // 1.74: zone radar circle mapping.
+    {
+        ZoneRadarCircle c = zoneRadarCircle(1000.f, 2000.f, 30.f, 0.f, 100.f, true);
+        CHECK(c.visible);
+        CHECK_NEAR(c.x, 0.2f, 1e-5f);
+        CHECK_NEAR(c.y, 0.1f, 1e-5f);
+        CHECK_NEAR(c.r, 0.3f, 1e-5f);
+        c = zoneRadarCircle(1000.f, 2000.f, 30.f, 0.f, 100.f, false);
+        CHECK(c.visible);
+        CHECK_NEAR(c.x, 0.2f, 1e-5f);
+        CHECK_NEAR(c.y, 0.1f, 1e-5f);
+        CHECK_NEAR(c.r, 0.3f, 1e-5f);
+        c = zoneRadarCircle(1000.f, 2000.f, 30.f, 90.f, 100.f, false);
+        CHECK(c.visible);
+        CHECK_NEAR(c.x, -0.1f, 1e-5f);
+        CHECK_NEAR(c.y, 0.2f, 1e-5f);
+        CHECK(!zoneRadarCircle(1000.f, 2000.f, 30.f, 0.f, 0.f, true).visible);
+        CHECK(!zoneRadarCircle(1000.f, 2000.f, 0.f, 0.f, 100.f, true).visible);
+        CHECK(!zoneRadarCircle(std::nanf(""), 2000.f, 30.f, 0.f, 100.f, true).visible);
+    }
+    // 1.74: nearby player rows.
+    {
+        std::vector<Player> players;
+        Player self; self.self = true; self.name = "me"; self.distance = 1.0; players.push_back(self);
+        Player b; b.name = "B"; b.distance = 20.0; b.team = 2; b.hasPlatform = true; b.platform = "PS5";
+        b.hasKills = true; b.kills = 3; b.hasWeapon = true; b.weapon = "Pump_Shotgun";
+        b.hasAmmo = true; b.ammo = 5; b.reloading = true; players.push_back(b);
+        Player a; a.name = "A"; a.distance = 5.0; a.team = 1; a.hasPlatform = true; a.platform = "Windows";
+        a.hasKills = true; a.kills = 7; a.hasWeapon = true; a.weapon = "Assault_Rifle";
+        a.hasAmmo = true; a.ammo = 24; players.push_back(a);
+        Player c; c.name = "C"; c.distance = 5.0; c.team = 1; players.push_back(c);
+        Player bot; bot.name = "Bot_42"; bot.distance = 10.0; bot.team = 2; bot.bot = true; bot.dbno = true;
+        bot.visible = false; players.push_back(bot);
+        Player unnamed; unnamed.distance = 30.0; unnamed.team = 1; players.push_back(unnamed);
+        const std::vector<NearbyRow> rows = nearbyPlayerRows(players, 8);
+        CHECK(rows.size() == 5u);
+        CHECK(rows[0].name == "A" && rows[1].name == "C" && rows[2].name == "Bot_42"
+            && rows[3].name == "B" && rows[4].name == "player");
+        CHECK(rows[0].detail.find("5 m") != std::string::npos);
+        CHECK(rows[0].detail.find("PC") != std::string::npos);
+        CHECK(rows[0].detail.find("7 kills") != std::string::npos);
+        CHECK(rows[0].detail.find("Assault Rifle 24") != std::string::npos);
+        CHECK(rows[0].detail.find("team 1") != std::string::npos);
+        CHECK(rows[2].detail.find("bot") != std::string::npos);
+        CHECK(rows[2].detail.find("knocked") != std::string::npos);
+        CHECK(rows[2].detail.find("hidden") != std::string::npos);
+        CHECK(rows[3].detail.find("Pump Shotgun (reload)") != std::string::npos);
+        CHECK(nearbyPlayerRows(players, 2).size() == 2u);
+        CHECK(nearbyPlayerRows(players, 0).size() == 1u);
+        CHECK(nearbyPlayerRows(players, 99).size() == 5u);
+        CHECK(nearbyPlayerRows({}, 8).empty());
+    }
+    // 1.74: new settings round-trip, defaults and save to offsets.json.
+    {
+        resetSettingsDefaults();
+        CHECK(gSet.showAmmo.load() == false);
+        CHECK(gSet.stormEsp.load() == true);
+        gSet.showAmmo = true;
+        gSet.stormEsp = false;
+        const std::string bundle = exportProfileJson();
+        const nlohmann::json parsed = nlohmann::json::parse(bundle);
+        CHECK(parsed["settings"].contains("show_ammo") && parsed["settings"]["show_ammo"] == true);
+        CHECK(parsed["settings"].contains("storm_esp") && parsed["settings"]["storm_esp"] == false);
+        resetSettingsDefaults();
+        CHECK(gSet.showAmmo.load() == false && gSet.stormEsp.load() == true);
+        std::string error;
+        CHECK(importProfileJsonText(bundle, error));
+        CHECK(gSet.showAmmo.load() == true && gSet.stormEsp.load() == false);
+        loadSettings(nlohmann::json::parse(R"({"settings":{"show_ammo":false,"storm_esp":true}})"));
+        CHECK(gSet.showAmmo.load() == false && gSet.stormEsp.load() == true);
+
+        std::error_code ec;
+        const std::filesystem::path savePath = std::filesystem::temp_directory_path(ec)
+            / ("nightfall-zone-test-" + std::to_string(GetCurrentProcessId()) + ".json");
+        {
+            std::ofstream out(savePath, std::ios::binary | std::ios::trunc);
+            out << "{\"meta\":{\"build\":\"test\"},\"settings\":{}}\n";
+        }
+        resetSettingsDefaults();
+        gSet.showAmmo = true;
+        gSet.stormEsp = false;
+        CHECK(saveSettings(savePath.string()));
+        nlohmann::json saved;
+        {
+            std::ifstream in(savePath, std::ios::binary);
+            in >> saved;
+        }
+        CHECK(saved["settings"].contains("show_ammo") && saved["settings"]["show_ammo"] == true);
+        CHECK(saved["settings"].contains("storm_esp") && saved["settings"]["storm_esp"] == false);
+        resetSettingsDefaults();
+        loadSettings(saved);
+        CHECK(gSet.showAmmo.load() == true && gSet.stormEsp.load() == false);
+        std::filesystem::remove(savePath, ec);
+        resetSettingsDefaults();
+    }
+    // 1.74: --info JSON carries ammo, reload and zone.
+    {
+        State st;
+        Player p;
+        p.name = "A";
+        p.ammo = 24; p.hasAmmo = true; p.reloading = true;
+        st.players.push_back(p);
+        st.zone.valid = true;
+        st.zone.radiusCm = 6000.f;
+        st.zone.nextNextRadiusCm = 3000.f;
+        st.zone.centerX = 2000.0; st.zone.centerY = 1000.0;
+        st.zone.nextCenterX = 3000.0; st.zone.nextCenterY = 1500.0;
+        st.zone.currentPhase = 2;
+        st.zone.phaseCount = 12;
+        st.zone.startShrinkTime = 100.f;
+        st.zone.finishShrinkTime = 160.f;
+        st.zone.worldTime = 120.f;
+        const nlohmann::json j = nlohmann::json::parse(stateJson(st, "test"));
+        CHECK(j["players"][0]["ammo"] == 24);
+        CHECK(j["players"][0]["has_ammo"] == true);
+        CHECK(j["players"][0]["reloading"] == true);
+        CHECK(j["zone"]["valid"] == true);
+        CHECK(j["zone"]["phase"] == 3);
+        CHECK(j["zone"]["phase_count"] == 12);
+        CHECK(j["zone"]["radius_m"] == 60.f);
+        CHECK(j["zone"]["next_radius_m"] == 30.f);
+        CHECK(j["zone"]["center_x"] == 2000.0);
+        CHECK(j["zone"]["center_y"] == 1000.0);
+        CHECK(j["zone"]["next_center_x"] == 3000.0);
+        CHECK(j["zone"]["next_center_y"] == 1500.0);
+        CHECK(j["zone"]["start_shrink_time"] == 100.f);
+        CHECK(j["zone"]["finish_shrink_time"] == 160.f);
+        CHECK(j["zone"]["world_time"] == 120.f);
+        CHECK(j["zone"]["paused"] == false);
+        State empty;
+        const nlohmann::json ej = nlohmann::json::parse(stateJson(empty, "test"));
+        CHECK(ej["zone"]["valid"] == false);
+    }
+}
+
 static std::string fixtureReadFile(const std::wstring& path)
 {
     std::ifstream in(path, std::ios::binary);
@@ -3229,6 +3478,22 @@ static void testProcessFixture()
     off.weaponCurrent = oWeaponCurrent;
     off.weaponData = oWeaponData;
     off.weaponItemName = oWeaponItemName;
+    off.weaponAmmo = oWeaponAmmo;
+    off.weaponReloading = oWeaponReloading;
+    off.zoneComponents = oZoneComponents;
+    off.zoneComponentsAlt = oZoneComponentsAlt;
+    off.zoneIndicator = oZoneIndicator;
+    off.zoneRadius = oZoneRadius;
+    off.zoneNextRadius = oZoneNextRadius;
+    off.zoneNextNextRadius = oZoneNextNextRadius;
+    off.zoneNextCenter = oZoneNextCenter;
+    off.zoneNextNextCenter = oZoneNextNextCenter;
+    off.zoneCurrentPhase = oZoneCurrentPhase;
+    off.zonePhaseCount = oZonePhaseCount;
+    off.zoneStartShrinkTime = oZoneStartShrinkTime;
+    off.zoneFinishShrinkTime = oZoneFinishShrinkTime;
+    off.zonePaused = oZonePaused;
+    off.zoneTimeRemainingPaused = oZoneTimeRemainingPaused;
     off.boneStride = kBoneStride;
     off.boneCount = kBoneCount;
     off.boneTranslation = kBoneTranslation;
@@ -3294,6 +3559,7 @@ static void testProcessFixture()
         CHECK(self->hasPlatform && self->platform == "Windows");
         CHECK(self->hasKills && self->kills == 7);
         CHECK(self->hasWeapon && self->weapon == "Assault_Rifle");
+        CHECK(self->hasAmmo && self->ammo == 24 && !self->reloading);
     }
     if (enemy) {
         CHECK(enemy->team == 2);
@@ -3315,6 +3581,7 @@ static void testProcessFixture()
         CHECK(enemy->hasPlatform && enemy->platform == "PS5");
         CHECK(enemy->hasKills && enemy->kills == 3);
         CHECK(enemy->hasWeapon && enemy->weapon == "Pump_Shotgun");
+        CHECK(enemy->hasAmmo && enemy->ammo == 5 && enemy->reloading);
     }
     if (alt) {
         CHECK(alt->dying && !alt->bot && !alt->dbno);
@@ -3333,6 +3600,7 @@ static void testProcessFixture()
         CHECK(!alt->hasPlatform && alt->platform.empty());
         CHECK(!alt->hasKills && alt->kills == 0);
         CHECK(!alt->hasWeapon && alt->weapon.empty());
+        CHECK(!alt->hasAmmo && alt->ammo == 0 && !alt->reloading);
     }
 
     // 1.71: without the optional vitals offsets no extra reads happen and the
@@ -3356,13 +3624,50 @@ static void testProcessFixture()
         nf::Offsets noInfo = off;
         noInfo.platform = 0; noInfo.killScore = 0;
         noInfo.weaponCurrent = 0; noInfo.weaponData = 0; noInfo.weaponItemName = 0;
+        noInfo.weaponAmmo = 0; noInfo.weaponReloading = 0;
+        noInfo.zoneIndicator = 0; noInfo.zoneRadius = 0;
         game.setOffsets(noInfo);
         std::vector<nf::Player> plain;
         CHECK(game.readPlayers(plain, cam));
         CHECK(plain.size() == 3);
         for (const auto& p : plain)
-            CHECK(!p.hasPlatform && !p.hasKills && !p.hasWeapon);
+            CHECK(!p.hasPlatform && !p.hasKills && !p.hasWeapon && !p.hasAmmo);
+        nf::SafeZone noZone;
+        CHECK(!game.readZone(noZone));
+        CHECK(!noZone.valid);
         game.setOffsets(off);
+    }
+
+    // 1.74: safe zone read from the game state component.
+    {
+        nf::SafeZone zone;
+        CHECK(game.readZone(zone));
+        CHECK(zone.valid);
+        CHECK_NEAR(zone.radiusCm, 6000.f, 1e-3f);
+        CHECK_NEAR(zone.nextRadiusCm, 3000.f, 1e-3f);
+        CHECK_NEAR(zone.nextNextRadiusCm, 3000.f, 1e-3f);
+        CHECK_NEAR(zone.centerX, 2000.0, 1e-6);
+        CHECK_NEAR(zone.centerY, 1000.0, 1e-6);
+        CHECK_NEAR(zone.nextCenterX, 3000.0, 1e-6);
+        CHECK_NEAR(zone.nextCenterY, 1500.0, 1e-6);
+        CHECK(zone.currentPhase == 2);
+        CHECK(zone.phaseCount == 12);
+        CHECK_NEAR(zone.startShrinkTime, 100.f, 1e-3f);
+        CHECK_NEAR(zone.finishShrinkTime, 160.f, 1e-3f);
+        CHECK_NEAR(zone.worldTime, 10.f, 1e-4f);
+        CHECK(!zone.paused);
+        CHECK(zone.hasNext);
+        const nf::ZoneView zv = nf::zoneView(zone, 1000.0, 2000.0, true);
+        CHECK(zv.valid && zv.phase == 3 && zv.phaseCount == 12);
+        CHECK_NEAR(zv.radiusM, 60.f, 1e-4f);
+        CHECK_NEAR(zv.nextRadiusM, 30.f, 1e-4f);
+        CHECK_NEAR(zv.distanceM, 14.1421f, 1e-3f);
+        CHECK(zv.inside);
+        CHECK(zv.hasNext);
+        CHECK_NEAR(zv.nextDistanceM, 20.6155f, 1e-3f);
+        CHECK(zv.nextInside);
+        CHECK(!zv.shrinking && !zv.paused);
+        CHECK_NEAR(zv.timeLeft, 90.f, 1e-3f);
     }
 
     // 1.73: readWeapon=false skips the weapon chain but keeps platform and kills.
@@ -3371,7 +3676,7 @@ static void testProcessFixture()
         CHECK(game.readPlayers(noWeapon, cam, false));
         CHECK(noWeapon.size() == 3);
         for (const auto& p : noWeapon) {
-            CHECK(!p.hasWeapon);
+            CHECK(!p.hasWeapon && !p.hasAmmo && !p.reloading);
             if (p.name == "Me") CHECK(p.hasPlatform && p.hasKills && p.kills == 7);
         }
     }
@@ -3454,6 +3759,7 @@ int main(int argc, char** argv)
     testRound15_71();
     testRound16_72();
     testRound17_73();
+    testRound18_74();
     // 1.70: offsets refresh schedule while waiting for the game.
     {
         CHECK(!nf::offsetsRefreshDue(0, false));

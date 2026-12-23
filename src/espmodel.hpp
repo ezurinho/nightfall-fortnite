@@ -1446,10 +1446,11 @@ inline std::string weaponShortName(const std::string& raw, size_t maxLen = 18)
     return out;
 }
 
-// One compact ESP info line: "PC · 5 kills · Ranger AR". Missing or disabled
-// parts are skipped. Uses the Latin-1 middle dot the font already has.
+// One compact ESP info line: "PC · 5 kills · Ranger AR 24". Missing or
+// disabled parts are skipped. Uses the Latin-1 middle dot the font has.
 inline std::string playerInfoText(const std::string& platform, bool hasPlatform, int kills, bool hasKills,
-    const std::string& weapon, bool hasWeapon, bool showPlatform, bool showKills, bool showWeapon)
+    const std::string& weapon, bool hasWeapon, bool showPlatform, bool showKills, bool showWeapon,
+    int ammo = 0, bool hasAmmo = false, bool reloading = false, bool showAmmo = false)
 {
     std::string out;
     const auto add = [&](const std::string& part) {
@@ -1460,7 +1461,16 @@ inline std::string playerInfoText(const std::string& platform, bool hasPlatform,
     if (showPlatform && hasPlatform) add(platformShortName(platform));
     if (showKills && hasKills && kills >= 0)
         add(std::to_string(kills) + (kills == 1 ? " kill" : " kills"));
-    if (showWeapon && hasWeapon) add(weaponShortName(weapon, 18));
+    if (showWeapon && hasWeapon) {
+        std::string w = weaponShortName(weapon, 18);
+        if (showAmmo && hasAmmo) {
+            if (reloading) w += " (reload)";
+            else w += " " + std::to_string(ammo);
+        }
+        add(w);
+    } else if (showAmmo && hasAmmo) {
+        add(reloading ? std::string("reloading") : (std::to_string(ammo) + " ammo"));
+    }
     return out;
 }
 
@@ -1514,6 +1524,132 @@ inline bool lootCategoryVisible(LootCategory cat, bool weapons, bool ammo, bool 
 inline bool passesVisibilityGate(bool visible, bool visibleOnly, bool featureVisibleOnly)
 {
     return visible || (!visibleOnly && !featureVisibleOnly);
+}
+
+// 1.74: safe zone / storm circle data read from AFortSafeZoneIndicator.
+struct SafeZone {
+    bool valid = false;
+    float radiusCm = 0.f;       // current safe zone radius (shrinking)
+    float nextRadiusCm = 0.f;   // target radius of the current phase
+    float nextNextRadiusCm = 0.f; // radius of the next circle
+    double centerX = 0.0, centerY = 0.0;         // current safe zone center
+    double nextCenterX = 0.0, nextCenterY = 0.0; // next circle center
+    int currentPhase = 0;
+    int phaseCount = 0;
+    float startShrinkTime = 0.f;
+    float finishShrinkTime = 0.f;
+    float worldTime = 0.f;
+    bool paused = false;
+    float timeRemainingPaused = 0.f;
+    bool hasNext = false;
+};
+
+struct ZoneView {
+    bool valid = false;
+    int phase = 0;
+    int phaseCount = 0;
+    float radiusM = 0.f;
+    float nextRadiusM = 0.f;
+    float distanceM = 0.f;
+    float nextDistanceM = 0.f;
+    bool inside = false;
+    bool nextInside = false;
+    bool hasNext = false;
+    bool shrinking = false;
+    bool paused = false;
+    float timeLeft = 0.f;
+};
+
+inline ZoneView zoneView(const SafeZone& z, double localX, double localY, bool hasLocal)
+{
+    ZoneView v;
+    v.valid = z.valid;
+    if (!z.valid) return v;
+    v.phaseCount = z.phaseCount > 0 ? z.phaseCount : 0;
+    v.phase = z.currentPhase + 1;
+    if (v.phase < 1) v.phase = 1;
+    if (v.phaseCount > 0 && v.phase > v.phaseCount) v.phase = v.phaseCount;
+    v.radiusM = z.radiusCm > 0.f ? z.radiusCm * 0.01f : 0.f;
+    v.nextRadiusM = z.nextNextRadiusCm > 0.f ? z.nextNextRadiusCm * 0.01f : 0.f;
+    v.hasNext = z.hasNext && v.nextRadiusM > 0.f;
+    if (hasLocal) {
+        const double dx = localX - z.centerX;
+        const double dy = localY - z.centerY;
+        v.distanceM = static_cast<float>(std::sqrt(dx * dx + dy * dy) * 0.01);
+        v.inside = v.distanceM <= v.radiusM;
+        if (v.hasNext) {
+            const double nx = localX - z.nextCenterX;
+            const double ny = localY - z.nextCenterY;
+            v.nextDistanceM = static_cast<float>(std::sqrt(nx * nx + ny * ny) * 0.01);
+            v.nextInside = v.nextDistanceM <= v.nextRadiusM;
+        }
+    }
+    v.paused = z.paused;
+    if (z.worldTime > 0.f) {
+        if (z.paused) {
+            v.timeLeft = z.timeRemainingPaused > 0.f ? z.timeRemainingPaused : 0.f;
+        } else if (z.worldTime < z.startShrinkTime) {
+            v.timeLeft = z.startShrinkTime - z.worldTime;
+        } else if (z.worldTime < z.finishShrinkTime) {
+            v.shrinking = true;
+            v.timeLeft = z.finishShrinkTime - z.worldTime;
+        }
+    }
+    if (v.timeLeft < 0.f) v.timeLeft = 0.f;
+    return v;
+}
+
+inline std::string zoneTimerText(float seconds)
+{
+    if (!(seconds > 0.f)) return "0:00";
+    int total = static_cast<int>(seconds);
+    if (total > 5999) total = 5999;
+    char buf[16]{};
+    std::snprintf(buf, sizeof(buf), "%d:%02d", total / 60, total % 60);
+    return buf;
+}
+
+inline std::string zoneChipText(const ZoneView& v)
+{
+    if (!v.valid) return {};
+    std::string out = "ZONE ";
+    if (v.phaseCount > 0) out += std::to_string(v.phase) + "/" + std::to_string(v.phaseCount);
+    else out += std::to_string(v.phase);
+    if (v.paused) out += " \u00b7 paused " + zoneTimerText(v.timeLeft);
+    else if (v.shrinking) out += " \u00b7 shrink " + zoneTimerText(v.timeLeft);
+    else if (v.timeLeft > 0.f) out += " \u00b7 next " + zoneTimerText(v.timeLeft);
+    out += " \u00b7 " + std::to_string(static_cast<int>(std::lround(v.distanceM))) + " m";
+    out += v.inside ? " \u00b7 inside" : " \u00b7 outside";
+    return out;
+}
+
+struct ZoneRadarCircle {
+    float x = 0.f;
+    float y = 0.f;
+    float r = 0.f;
+    bool visible = false;
+};
+
+// Maps a zone circle to radar space. x/y are -1..1 around the radar center and
+// r is the radius as a fraction of the radar radius. No rim clamp here so the
+// caller can clip the circle to the radar disc.
+inline ZoneRadarCircle zoneRadarCircle(float dx, float dy, float radiusM, float yawDeg, float rangeM, bool northUp)
+{
+    ZoneRadarCircle out;
+    if (!std::isfinite(dx) || !std::isfinite(dy) || !std::isfinite(radiusM) || !std::isfinite(yawDeg)
+        || !std::isfinite(rangeM) || rangeM <= 0.f || radiusM <= 0.f) return out;
+    float lateral = 0.f, forward = 0.f;
+    if (northUp) {
+        lateral = dy;
+        forward = dx;
+    } else {
+        groundLocal(dx, dy, yawDeg, lateral, forward);
+    }
+    out.x = lateral * 0.01f / rangeM;
+    out.y = forward * 0.01f / rangeM;
+    out.r = radiusM / rangeM;
+    out.visible = true;
+    return out;
 }
 
 } // namespace nf
