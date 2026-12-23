@@ -22,9 +22,10 @@ State readState(nf::Game& game)
     st.localPawn = game.localPawn();
     st.gameState = game.gameState();
     st.camera = game.readCamera();
-    st.listOk = game.readPlayers(st.players, st.camera, gSet.showWeapon.load());
+    st.listOk = game.readPlayers(st.players, st.camera, gSet.showWeapon.load() || gSet.showAmmo.load());
     st.listCount = static_cast<int>(st.players.size());
     if (gSet.lootEsp.load() || gSet.radarLoot.load()) game.readLoot(st.loot, st.camera);
+    if (gSet.stormEsp.load()) game.readZone(st.zone); // 1.74: storm circle
     return st;
 }
 

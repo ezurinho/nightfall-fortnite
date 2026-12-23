@@ -458,6 +458,20 @@ Nightfall 1.73 also reads `player.Platform` (FString at `0x408`),
 mean no extra reads and the info line stays hidden. `HabaneroComponent` and
 `bIsCrouched` are still not parsed. The FText layout is not verified live.
 
+Nightfall 1.74 reads the safe zone from the game state component
+`UFortGameStateComponent_BattleRoyaleGamePhaseLogic` (`SafeZoneIndicator` at
+`0x358`) and `AFortSafeZoneIndicator`: `Radius` `0x558`, `NextRadius`
+`0x284`, `NextNextRadius` `0x288`, `NextCenter` `0x2A8`,
+`NextNextCenter` `0x2C0`, `CurrentPhase` `0x540`, `PhaseCount`
+`0x54C`, `SafeZoneStartShrinkTime` `0x550`,
+`SafeZoneFinishShrinkTime` `0x554`, `bPaused` `0x2F6` and
+`TimeRemainingWhenPhasePaused` `0x63C`. The component is found by scanning
+`AActor::InstanceComponents` (`0x258`) and `BlueprintCreatedComponents`
+(`0x268`) on the GameState. `weapon.AmmoCount` `0x1388` and
+`weapon.bIsReloadingWeapon` `0x3B9` are read from the held weapon. Missing
+`zone` keys mean no extra reads and the storm stays hidden. The zone offsets
+come from the 44.10 SDK dump and are not verified live.
+
 ### 5.3 Loot containers / pickups
 
 | Item | Offset | Evidence |

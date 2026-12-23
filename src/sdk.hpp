@@ -313,6 +313,14 @@ struct Offsets {
     uintptr_t targetedFortPawn = 0, locationUnderReticle = 0;
     // 1.73: held weapon name: pawn -> CurrentWeapon -> WeaponData -> ItemName (FText).
     uintptr_t weaponCurrent = 0, weaponData = 0, weaponItemName = 0;
+    uintptr_t weaponAmmo = 0, weaponReloading = 0; // 1.74: AmmoCount int32, bIsReloadingWeapon bit 0
+    // 1.74: safe zone / storm circle (optional; 0 = off).
+    uintptr_t zoneComponents = 0x258, zoneComponentsAlt = 0x268;
+    uintptr_t zoneIndicator = 0, zoneRadius = 0, zoneNextRadius = 0, zoneNextNextRadius = 0;
+    uintptr_t zoneNextCenter = 0, zoneNextNextCenter = 0;
+    uintptr_t zoneCurrentPhase = 0, zonePhaseCount = 0;
+    uintptr_t zoneStartShrinkTime = 0, zoneFinishShrinkTime = 0;
+    uintptr_t zonePaused = 0, zoneTimeRemainingPaused = 0;
     // 1.11: world loot ESP
     uintptr_t lootPickupDef = 0, rarityIndex = 0;
 
@@ -409,6 +417,24 @@ struct Offsets {
         weaponCurrent = jsonHex(w, "CurrentWeapon", weaponCurrent);
         weaponData = jsonHex(w, "WeaponData", weaponData);
         weaponItemName = jsonHex(w, "ItemName", weaponItemName);
+        weaponAmmo = jsonHex(w, "AmmoCount", weaponAmmo);
+        weaponReloading = jsonHex(w, "bIsReloadingWeapon", weaponReloading);
+
+        const auto& z = j.contains("zone") ? j["zone"] : nlohmann::json::object();
+        zoneComponents = jsonHex(z, "Components", zoneComponents);
+        zoneComponentsAlt = jsonHex(z, "ComponentsAlt", zoneComponentsAlt);
+        zoneIndicator = jsonHex(z, "Indicator", zoneIndicator);
+        zoneRadius = jsonHex(z, "Radius", zoneRadius);
+        zoneNextRadius = jsonHex(z, "NextRadius", zoneNextRadius);
+        zoneNextNextRadius = jsonHex(z, "NextNextRadius", zoneNextNextRadius);
+        zoneNextCenter = jsonHex(z, "NextCenter", zoneNextCenter);
+        zoneNextNextCenter = jsonHex(z, "NextNextCenter", zoneNextNextCenter);
+        zoneCurrentPhase = jsonHex(z, "CurrentPhase", zoneCurrentPhase);
+        zonePhaseCount = jsonHex(z, "PhaseCount", zonePhaseCount);
+        zoneStartShrinkTime = jsonHex(z, "StartShrinkTime", zoneStartShrinkTime);
+        zoneFinishShrinkTime = jsonHex(z, "FinishShrinkTime", zoneFinishShrinkTime);
+        zonePaused = jsonHex(z, "Paused", zonePaused);
+        zoneTimeRemainingPaused = jsonHex(z, "TimeRemainingPaused", zoneTimeRemainingPaused);
 
         const auto& b = j.contains("bones") ? j["bones"] : nlohmann::json::object();
         boneHead = jsonInt(b, "head", boneHead);
@@ -517,6 +543,9 @@ struct Player {
     bool hasPlatform = false;
     bool hasKills = false;
     bool hasWeapon = false;
+    int ammo = 0; // 1.74: current ammo in the held weapon
+    bool hasAmmo = false;
+    bool reloading = false;
     // 1.71: optional vitals from the PlayerState (AFortPlayerStateZone).
     float health = 0.f, maxHealth = 0.f;
     float shield = 0.f, maxShield = 0.f;
@@ -525,6 +554,50 @@ struct Player {
     bool hasShield = false;
     bool hasOvershield = false;
 };
+
+// 1.74: nearby player rows for the Info page. Sorted by distance, self skipped.
+struct NearbyRow {
+    std::string name;
+    std::string detail;
+    double distance = 0.0;
+    bool visible = true;
+    bool bot = false;
+};
+
+inline std::vector<NearbyRow> nearbyPlayerRows(const std::vector<Player>& players, size_t maxRows = 8)
+{
+    std::vector<const Player*> list;
+    for (const auto& p : players) {
+        if (p.self) continue;
+        list.push_back(&p);
+    }
+    std::sort(list.begin(), list.end(), [](const Player* a, const Player* b) {
+        if (a->distance != b->distance) return a->distance < b->distance;
+        return a->name < b->name;
+    });
+    if (maxRows == 0) maxRows = 1;
+    if (maxRows > 16) maxRows = 16;
+    std::vector<NearbyRow> out;
+    for (const Player* p : list) {
+        if (out.size() >= maxRows) break;
+        NearbyRow row;
+        row.name = p->name.empty() ? "player" : p->name;
+        row.distance = p->distance;
+        row.visible = p->visible;
+        row.bot = p->bot;
+        std::string detail = std::to_string(static_cast<int>(std::lround(p->distance))) + " m";
+        const std::string info = playerInfoText(p->platform, p->hasPlatform, p->kills, p->hasKills,
+            p->weapon, p->hasWeapon, true, true, true, p->ammo, p->hasAmmo, p->reloading, true);
+        if (!info.empty()) detail += " \u00b7 " + info;
+        if (p->team >= 0) detail += " \u00b7 team " + std::to_string(p->team);
+        if (p->dbno) detail += " \u00b7 knocked";
+        if (p->bot) detail += " \u00b7 bot";
+        if (!p->visible) detail += " \u00b7 hidden";
+        row.detail = detail;
+        out.push_back(std::move(row));
+    }
+    return out;
+}
 
 // 1.11: world loot
 struct LootItem {
@@ -652,6 +725,90 @@ public:
         return true;
     }
 
+    // 1.74: safe zone / storm circle. The indicator lives on the game state
+    // component UFortGameStateComponent_BattleRoyaleGamePhaseLogic. Scan the
+    // game state actor's component arrays and keep the first component whose
+    // +Indicator pointer looks like a safe zone indicator.
+    bool readZone(SafeZone& out) const
+    {
+        out = SafeZone{};
+        if (!wraith::Process::plausible(gameState_) || off_.zoneIndicator == 0 || off_.zoneRadius == 0)
+            return false;
+        const auto coordOk = [](const Vec3& v) {
+            return std::isfinite(v.x) && std::isfinite(v.y)
+                && std::fabs(v.x) < 5.0e6 && std::fabs(v.y) < 5.0e6;
+        };
+        const uintptr_t arrays[2] = { off_.zoneComponents, off_.zoneComponentsAlt };
+        for (uintptr_t arrayOff : arrays) {
+            if (arrayOff == 0) continue;
+            const uintptr_t data = pm_.readOr<uintptr_t>(gameState_ + arrayOff, 0);
+            int32_t count = 0;
+            if (!wraith::Process::plausible(data) || !pm_.readT(gameState_ + arrayOff + 8, count)) continue;
+            if (count <= 0 || count > 128) continue;
+            for (int i = 0; i < count; ++i) {
+                const uintptr_t comp = pm_.readOr<uintptr_t>(data + static_cast<uintptr_t>(i) * 8, 0);
+                if (!wraith::Process::plausible(comp)) continue;
+                const uintptr_t ind = pm_.readOr<uintptr_t>(comp + off_.zoneIndicator, 0);
+                if (!wraith::Process::plausible(ind)) continue;
+                const float radius = pm_.readOr<float>(ind + off_.zoneRadius, 0.f);
+                if (!std::isfinite(radius) || radius <= 0.f || radius > 1.0e7f) continue;
+                SafeZone z;
+                z.radiusCm = radius;
+                if (off_.zoneNextRadius != 0) {
+                    const float nr = pm_.readOr<float>(ind + off_.zoneNextRadius, 0.f);
+                    if (std::isfinite(nr) && nr >= 0.f && nr <= 1.0e7f) z.nextRadiusCm = nr;
+                }
+                if (off_.zoneNextNextRadius != 0) {
+                    const float nnr = pm_.readOr<float>(ind + off_.zoneNextNextRadius, 0.f);
+                    if (std::isfinite(nnr) && nnr >= 0.f && nnr <= 1.0e7f) z.nextNextRadiusCm = nnr;
+                }
+                Vec3 center{};
+                if (off_.zoneNextCenter == 0 || !pm_.readT(ind + off_.zoneNextCenter, center) || !coordOk(center))
+                    continue;
+                z.centerX = center.x;
+                z.centerY = center.y;
+                if (off_.zoneNextNextCenter != 0) {
+                    Vec3 nextCenter{};
+                    if (pm_.readT(ind + off_.zoneNextNextCenter, nextCenter) && coordOk(nextCenter)
+                        && (nextCenter.x != 0.0 || nextCenter.y != 0.0)) {
+                        z.nextCenterX = nextCenter.x;
+                        z.nextCenterY = nextCenter.y;
+                        z.hasNext = z.nextNextRadiusCm > 0.f;
+                    }
+                }
+                if (off_.zoneCurrentPhase != 0) {
+                    const int32_t phase = pm_.readOr<int32_t>(ind + off_.zoneCurrentPhase, 0);
+                    if (phase >= 0 && phase <= 64) z.currentPhase = phase;
+                }
+                if (off_.zonePhaseCount != 0) {
+                    const int32_t pc = pm_.readOr<int32_t>(ind + off_.zonePhaseCount, 0);
+                    if (pc >= 0 && pc <= 64) z.phaseCount = pc;
+                }
+                if (off_.zoneStartShrinkTime != 0) {
+                    const float t = pm_.readOr<float>(ind + off_.zoneStartShrinkTime, 0.f);
+                    if (std::isfinite(t) && t >= 0.f && t < 1.0e7f) z.startShrinkTime = t;
+                }
+                if (off_.zoneFinishShrinkTime != 0) {
+                    const float t = pm_.readOr<float>(ind + off_.zoneFinishShrinkTime, 0.f);
+                    if (std::isfinite(t) && t >= 0.f && t < 1.0e7f) z.finishShrinkTime = t;
+                }
+                if (off_.zonePaused != 0) z.paused = pm_.readOr<uint8_t>(ind + off_.zonePaused, 0) != 0;
+                if (off_.zoneTimeRemainingPaused != 0) {
+                    const float t = pm_.readOr<float>(ind + off_.zoneTimeRemainingPaused, 0.f);
+                    if (std::isfinite(t) && t >= 0.f && t < 1.0e7f) z.timeRemainingPaused = t;
+                }
+                if (off_.seconds != 0 && wraith::Process::plausible(world_)) {
+                    const double wt = pm_.readOr<double>(world_ + off_.seconds, 0.0);
+                    if (std::isfinite(wt) && wt >= 0.0 && wt < 1.0e9) z.worldTime = static_cast<float>(wt);
+                }
+                z.valid = true;
+                out = z;
+                return true;
+            }
+        }
+        return false;
+    }
+
     bool readPlayers(std::vector<Player>& out, const Camera& cam, bool readWeapon = true) const
     {
         out.clear();
@@ -718,16 +875,29 @@ public:
                     p.hasKills = true;
                 }
             }
-            if (readWeapon && off_.weaponCurrent != 0 && off_.weaponData != 0 && off_.weaponItemName != 0) {
+            if (readWeapon && off_.weaponCurrent != 0) {
                 const uintptr_t weapon = pm_.readOr<uintptr_t>(p.pawn + off_.weaponCurrent, 0);
                 if (wraith::Process::plausible(weapon)) {
-                    const uintptr_t weaponDataPtr = pm_.readOr<uintptr_t>(weapon + off_.weaponData, 0);
-                    if (wraith::Process::plausible(weaponDataPtr)) {
-                        const std::string wname = readFText(weaponDataPtr + off_.weaponItemName);
-                        if (!wname.empty()) {
-                            p.weapon = wname;
-                            p.hasWeapon = true;
+                    if (off_.weaponData != 0 && off_.weaponItemName != 0) {
+                        const uintptr_t weaponDataPtr = pm_.readOr<uintptr_t>(weapon + off_.weaponData, 0);
+                        if (wraith::Process::plausible(weaponDataPtr)) {
+                            const std::string wname = readFText(weaponDataPtr + off_.weaponItemName);
+                            if (!wname.empty()) {
+                                p.weapon = wname;
+                                p.hasWeapon = true;
+                            }
                         }
+                    }
+                    if (off_.weaponAmmo != 0) {
+                        const int32_t ammo = pm_.readOr<int32_t>(weapon + off_.weaponAmmo, -1);
+                        if (ammo >= 0 && ammo <= 100000) {
+                            p.ammo = ammo;
+                            p.hasAmmo = true;
+                        }
+                    }
+                    if (off_.weaponReloading != 0) {
+                        const uint8_t flags = pm_.readOr<uint8_t>(weapon + off_.weaponReloading, 0);
+                        p.reloading = (flags & 1u) != 0;
                     }
                 }
             }

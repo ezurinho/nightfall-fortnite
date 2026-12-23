@@ -85,6 +85,22 @@
     "ProjectileGravity": "0x260C",
     "ComponentVelocity": "0x180"
   },
+  "zone": {
+    "Components": "0x258",
+    "ComponentsAlt": "0x268",
+    "Indicator": "0x358",
+    "Radius": "0x558",
+    "NextRadius": "0x284",
+    "NextNextRadius": "0x288",
+    "NextCenter": "0x2A8",
+    "NextNextCenter": "0x2C0",
+    "CurrentPhase": "0x540",
+    "PhaseCount": "0x54C",
+    "StartShrinkTime": "0x550",
+    "FinishShrinkTime": "0x554",
+    "Paused": "0x2F6",
+    "TimeRemainingPaused": "0x63C"
+  },
   "loot": {
     "SpawnSourceOverride": "0xBC8",
     "SearchedFlags": "0xD32",

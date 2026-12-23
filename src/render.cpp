@@ -474,6 +474,7 @@ std::string snapshotState()
     j["aimVisibleOnly"] = gSet.aimVisibleOnly.load(); j["triggerVisibleOnly"] = gSet.triggerVisibleOnly.load();
     j["lootWeapons"] = gSet.lootWeapons.load(); j["lootAmmo"] = gSet.lootAmmo.load(); j["lootHeals"] = gSet.lootHeals.load();
     j["lootMaterials"] = gSet.lootMaterials.load(); j["lootOther"] = gSet.lootOther.load(); j["radarLoot"] = gSet.radarLoot.load();
+    j["showAmmo"] = gSet.showAmmo.load(); j["stormEsp"] = gSet.stormEsp.load(); // 1.74
     return j.dump();
 }
 
@@ -558,6 +559,7 @@ void applySnapshotState(const std::string& state)
     flag("aimVisibleOnly", gSet.aimVisibleOnly); flag("triggerVisibleOnly", gSet.triggerVisibleOnly);
     flag("lootWeapons", gSet.lootWeapons); flag("lootAmmo", gSet.lootAmmo); flag("lootHeals", gSet.lootHeals);
     flag("lootMaterials", gSet.lootMaterials); flag("lootOther", gSet.lootOther); flag("radarLoot", gSet.radarLoot);
+    flag("showAmmo", gSet.showAmmo); flag("stormEsp", gSet.stormEsp); // 1.74
 }
 
 // Undo stack (pure logic in undostack.hpp so it is unit tested).
@@ -847,7 +849,8 @@ void drawHud(const State& state)
                 targetDistance = p.distance;
                 locked = true;
                 targetInfo = nf::playerInfoText(p.platform, p.hasPlatform, p.kills, p.hasKills,
-                    p.weapon, p.hasWeapon, gSet.showPlatform.load(), gSet.showKills.load(), gSet.showWeapon.load()); // 1.73
+                    p.weapon, p.hasWeapon, gSet.showPlatform.load(), gSet.showKills.load(), gSet.showWeapon.load(),
+                    p.ammo, p.hasAmmo, p.reloading, gSet.showAmmo.load()); // 1.73 / 1.74
                 break;
             }
         }
@@ -866,6 +869,31 @@ void drawHud(const State& state)
             widgets::drawIcon(draw, ImVec2(at3.x + 16.f, at3.y + bh * 0.5f), 1, theme::accentBright(), 0.68f);
             widgets::text(draw, theme::smallFont, 14.f, ImVec2(at3.x + 29.f, at3.y + (bh - bs.y) * 0.5f),
                 theme::textColor, badge.c_str());
+            nextY += bh + 6.f;
+        }
+    }
+
+    // 1.74: storm / safe zone chip (top-left, below the target chip).
+    if (gSet.stormEsp.load() && state.zone.valid) {
+        double lx = 0.0, ly = 0.0;
+        bool hasLocal = false;
+        for (const auto& p : state.players) {
+            if (p.self && p.hasRoot) { lx = p.root.x; ly = p.root.y; hasLocal = true; break; }
+        }
+        if (!hasLocal && state.camera.valid) { lx = state.camera.location.x; ly = state.camera.location.y; hasLocal = true; }
+        const nf::ZoneView zv = nf::zoneView(state.zone, lx, ly, hasLocal);
+        const std::string ztext = nf::zoneChipText(zv);
+        if (!ztext.empty()) {
+            const ImVec2 zs = widgets::textSize(theme::smallFont, 14.f, ztext.c_str());
+            const float zw = zs.x + 40.f, zh = 26.f;
+            const ImVec2 at4(narrow ? 10.f : 18.f, nextY);
+            const ImVec4 zc = zv.inside ? (zv.shrinking ? theme::accentBright() : theme::info) : theme::warning;
+            draw->AddRectFilled(at4, ImVec2(at4.x + zw, at4.y + zh), theme::col(ImVec4(zc.x, zc.y, zc.z, 0.16f)), zh * 0.5f);
+            draw->AddRect(at4, ImVec2(at4.x + zw, at4.y + zh), theme::col(ImVec4(zc.x, zc.y, zc.z, 0.50f)), zh * 0.5f, 0, 1.f);
+            widgets::drawIcon(draw, ImVec2(at4.x + 16.f, at4.y + zh * 0.5f), 2, zc, 0.68f);
+            widgets::text(draw, theme::smallFont, 14.f, ImVec2(at4.x + 29.f, at4.y + (zh - zs.y) * 0.5f),
+                theme::textColor, ztext.c_str());
+            nextY += zh + 6.f;
         }
     }
 
@@ -1285,10 +1313,11 @@ void drawEsp()
             }
         }
 
-        if (gSet.showPlatform.load() || gSet.showKills.load() || gSet.showWeapon.load()) {
+        if (gSet.showPlatform.load() || gSet.showKills.load() || gSet.showWeapon.load() || gSet.showAmmo.load()) {
             // 1.73: compact info line above the name: platform, kills, weapon.
             const std::string info = nf::playerInfoText(p.platform, p.hasPlatform, p.kills, p.hasKills,
-                p.weapon, p.hasWeapon, gSet.showPlatform.load(), gSet.showKills.load(), gSet.showWeapon.load());
+                p.weapon, p.hasWeapon, gSet.showPlatform.load(), gSet.showKills.load(), gSet.showWeapon.load(),
+                p.ammo, p.hasAmmo, p.reloading, gSet.showAmmo.load());
             if (!info.empty()) {
                 const ImVec2 isz = widgets::textSize(theme::tinyFont, 12.f, info.c_str());
                 const float ix = nf::clampCenteredTextX(rx, isz.x, display.x, 6.f);
@@ -1513,6 +1542,42 @@ void drawRadarAt(ImDrawList* draw, const ImVec2& center, float radius, float ran
         }
     } else {
         gTrails.clear();
+    }
+
+    // 1.74: storm circles — current safe zone and next circle, clipped to the disc.
+    if (gSet.stormEsp.load() && st.zone.valid) {
+        const nf::ZoneView zv = nf::zoneView(st.zone, origin.x, origin.y, true);
+        const auto drawZoneCircle = [&](double cx, double cy, float radiusM, ImU32 col, float thick, bool dashed) {
+            const nf::ZoneRadarCircle c = nf::zoneRadarCircle(
+                static_cast<float>(cx - origin.x), static_cast<float>(cy - origin.y), radiusM, yawDeg, range, northUp);
+            if (!c.visible) return;
+            const float px = center.x + c.x * radius;
+            const float py = center.y - c.y * radius;
+            const float pr = c.r * radius;
+            const int segs = 72;
+            const float clip = radius - 1.5f;
+            for (int i = 0; i < segs; ++i) {
+                if (dashed && (i % 2) != 0) continue;
+                const float a0 = static_cast<float>(i) * 6.2831853f / static_cast<float>(segs);
+                const float a1 = static_cast<float>(i + 1) * 6.2831853f / static_cast<float>(segs);
+                const ImVec2 p0(px + std::cos(a0) * pr, py + std::sin(a0) * pr);
+                const ImVec2 p1(px + std::cos(a1) * pr, py + std::sin(a1) * pr);
+                const float d0 = std::sqrt((p0.x - center.x) * (p0.x - center.x) + (p0.y - center.y) * (p0.y - center.y));
+                const float d1 = std::sqrt((p1.x - center.x) * (p1.x - center.x) + (p1.y - center.y) * (p1.y - center.y));
+                if (d0 > clip || d1 > clip) continue;
+                draw->AddLine(p0, p1, col, thick);
+            }
+        };
+        drawZoneCircle(st.zone.centerX, st.zone.centerY, zv.radiusM, IM_COL32(120, 200, 255, 190), 1.6f, false);
+        if (zv.hasNext) {
+            drawZoneCircle(st.zone.nextCenterX, st.zone.nextCenterY, zv.nextRadiusM, IM_COL32(110, 255, 180, 180), 1.3f, true);
+            const nf::RadarBlip nb = nf::radarBlipWorld(
+                static_cast<float>(st.zone.nextCenterX - origin.x), static_cast<float>(st.zone.nextCenterY - origin.y),
+                yawDeg, range, northUp);
+            const ImVec2 np(center.x + nb.x * radius, center.y - nb.y * radius);
+            draw->AddCircleFilled(np, 2.4f, IM_COL32(0, 0, 0, 150), 10);
+            draw->AddCircleFilled(np, 1.6f, IM_COL32(110, 255, 180, 230), 10);
+        }
     }
 
     // 1.73: loot blips — small rarity-colored diamonds for nearby loot.
@@ -1773,7 +1838,8 @@ void drawEspPreviewPanel(ImDrawList* draw, const ImVec2& pos, float width)
     {
         // 1.73: sample info line (platform, kills, held weapon) in the preview.
         const std::string info = nf::playerInfoText("Windows", true, 5, true, "Assault_Rifle", true,
-            gSet.showPlatform.load(), gSet.showKills.load(), gSet.showWeapon.load());
+            gSet.showPlatform.load(), gSet.showKills.load(), gSet.showWeapon.load(),
+            24, true, false, gSet.showAmmo.load());
         if (!info.empty()) {
             const ImVec2 isz = widgets::textSize(theme::tinyFont, 12.f, info.c_str());
             const float ix = cx - isz.x * 0.5f;
@@ -1820,6 +1886,21 @@ State previewRadarState()
     fake.camera.location = { 0.0, 0.0, 0.0 };
     fake.camera.angles = { 0.0, 0.0, 0.0 };
     fake.camera.fov = 90.f;
+    // 1.74: sample storm circles so the radar preview shows them.
+    fake.zone.valid = true;
+    fake.zone.radiusCm = 2500.f;
+    fake.zone.nextRadiusCm = 1200.f;
+    fake.zone.nextNextRadiusCm = 1200.f;
+    fake.zone.centerX = 1200.0;
+    fake.zone.centerY = 800.0;
+    fake.zone.nextCenterX = 1800.0;
+    fake.zone.nextCenterY = 1400.0;
+    fake.zone.currentPhase = 2;
+    fake.zone.phaseCount = 12;
+    fake.zone.startShrinkTime = 100.f;
+    fake.zone.finishShrinkTime = 160.f;
+    fake.zone.worldTime = 120.f;
+    fake.zone.hasNext = true;
     nf::Player self;
     self.self = true;
     self.pawn = 1;
@@ -2366,6 +2447,7 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
                     toggle("showplat", "Platform", gSet.showPlatform, "Show PC / PS / XB / SW on the info line");
                     toggle("showkills", "Kills", gSet.showKills, "Show the player's kill count on the info line");
                     toggle("showweapon", "Held weapon", gSet.showWeapon, "Show the weapon the player is holding (needs weapon offsets)");
+                    toggle("showammo", "Ammo / reload", gSet.showAmmo, "Show current ammo or reload state next to the weapon"); // 1.74
                 }
                 widgets::sectionLabel("LINES");
                 toggle("snaplines", "Snaplines", gSet.snaplines, "Line to each visible player");
@@ -2665,6 +2747,8 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
                     "N / E / S / W around the radar; N is world +X"); // 1.69
                 toggle("radarnorth", "North up", gSet.radarNorthUp,
                     "Keep the map fixed north-up; the player arrow turns with the camera"); // 1.69
+                toggle("stormesp", "Storm circle", gSet.stormEsp,
+                    "Safe zone and next circle on the radar, plus a zone chip in the HUD"); // 1.74
                 if (advOnly()) {
                     toggle("cone", "View cone", gSet.radarCone, "Shade the area your camera is looking at");
                     toggle("smart", "Smart radar", gSet.smartRadar,
@@ -3015,10 +3099,17 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
         if (page == 4 && advView) {
             std::string players;
             bool cameraOk = false;
+            nf::SafeZone zone;
+            double localX = 0.0, localY = 0.0;
+            bool hasLocal = false;
             {
                 std::lock_guard<std::mutex> lock(gSnapshot.mtx);
                 players = std::to_string(gSnapshot.state.players.size());
                 cameraOk = gSnapshot.state.camera.valid;
+                zone = gSnapshot.state.zone;
+                for (const auto& p : gSnapshot.state.players) {
+                    if (p.self && p.hasRoot) { localX = p.root.x; localY = p.root.y; hasLocal = true; break; }
+                }
             }
             char worldHex[32]{}, pawnHex[32]{}, ctrlHex[32]{}, stateHex[32]{}, targetHex[32]{}, fps[24]{};
             uintptr_t snapWorld = 0, snapPawn = 0, snapState = 0;
@@ -3030,6 +3121,22 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
             std::snprintf(targetHex, sizeof(targetHex), "0x%llX", static_cast<unsigned long long>(gAimTarget.load()));
             std::snprintf(fps, sizeof(fps), "%.0f fps", ImGui::GetIO().Framerate);
             {
+                // 1.74: nearby player list, sorted by distance.
+                std::vector<nf::NearbyRow> rows;
+                {
+                    std::lock_guard<std::mutex> lock(gSnapshot.mtx);
+                    rows = nf::nearbyPlayerRows(gSnapshot.state.players, 8);
+                }
+                widgets::Card card("nearby", "Nearby players", "Closest players in the match, sorted by distance", 5);
+                widgets::sectionLabel("CLOSEST");
+                if (rows.empty()) {
+                    noteLine("No players in the snapshot.");
+                } else {
+                    for (const auto& row : rows)
+                        infoRow(row.name.c_str(), row.detail);
+                }
+            }
+            {
                 widgets::Card card("runtime", "Runtime", "Live snapshot from the read-only worker", 8);
                 widgets::sectionLabel("POINTERS");
                 infoRow("World", worldHex);
@@ -3038,6 +3145,7 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
                 infoRow("Game state", stateHex);
                 widgets::sectionLabel("STATE");
                 infoRow("Players", players);
+                infoRow("Storm", zone.valid ? nf::zoneChipText(nf::zoneView(zone, localX, localY, hasLocal)) : "n/a");
                 infoRow("Camera", cameraOk ? "ok" : "none");
                 {
                     int spectatorCount = -1;

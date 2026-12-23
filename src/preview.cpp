@@ -72,6 +72,7 @@ int main(int argc, char** argv)
     app::gSet.rgbAccent = false; // 1.67: keep the theme accent steady in screenshots
     app::gSet.onboardingDone = true; // 1.20: wizard is opt-in for previews (NF_PREVIEW_WIZARD)
     app::gSet.showKills = true; app::gSet.showWeapon = true; // 1.73: show the full info line in previews
+    app::gSet.showAmmo = true; // 1.74: show ammo on the info line in previews
     app::gSet.radarLoot = true; // 1.73: show loot blips in the radar preview
     app::setOffsetsStatus("offsets up to date (" + offsets.build + ")");
     app::gMenuPageOverride = -1;
@@ -87,8 +88,48 @@ int main(int argc, char** argv)
         app::gSnapshot.state.gameState = 0x7FF6D4E5F900ull;
         app::gSnapshot.state.listOk = true;
         app::gSnapshot.state.camera.valid = true;
-        app::gSnapshot.state.players.resize(7);
-        for (auto& p : app::gSnapshot.state.players) { p.name = "player"; p.team = 1; p.distance = 42.0; }
+        app::gSnapshot.state.players.clear();
+        {
+            nf::Player previewSelf;
+            previewSelf.self = true; previewSelf.name = "you"; previewSelf.team = 0;
+            previewSelf.hasRoot = true; previewSelf.root = { 0.0, 0.0, -90.0 };
+            previewSelf.spectators = 1;
+            app::gSnapshot.state.players.push_back(previewSelf);
+        }
+        struct PreviewPlayer { const char* name; int team; double dist; const char* platform; int kills; const char* weapon; int ammo; bool reloading; bool visible; bool bot; bool dbno; };
+        const PreviewPlayer previewPlayers[] = {
+            { "Ttv_SweatyBuilder", 1, 6.4, "Windows", 7, "Assault_Rifle", 24, false, true, false, false },
+            { "RampKing99", 1, 7.8, "Switch", 2, "SMG", 18, true, true, false, false },
+            { "xX_Sniper_Xx", 1, 10.2, "PS5", 3, "Sniper_Rifle", 5, false, true, false, false },
+            { "Bot_42", 1, 15.6, "XboxSeriesX", 0, "Pump_Shotgun", 5, false, false, true, false },
+            { "LootGoblin", 1, 22.0, "Windows", 1, "Ranger_AR", 30, false, true, false, false },
+            { "StormChaser", 1, 34.5, "Android", 4, "Gold_Scar", 12, true, false, false, true },
+            { "player", 1, 42.0, "Windows", 0, "", 0, false, true, false, false },
+        };
+        for (const auto& pp : previewPlayers) {
+            nf::Player p;
+            p.name = pp.name; p.team = pp.team; p.distance = pp.dist;
+            p.hasPlatform = true; p.platform = pp.platform;
+            p.hasKills = true; p.kills = pp.kills;
+            p.hasWeapon = pp.weapon[0] != 0; p.weapon = pp.weapon;
+            p.hasAmmo = pp.ammo > 0; p.ammo = pp.ammo; p.reloading = pp.reloading;
+            p.visible = pp.visible; p.bot = pp.bot; p.dbno = pp.dbno;
+            app::gSnapshot.state.players.push_back(p);
+        }
+        app::gSnapshot.state.zone.valid = true; // 1.74: sample storm for the Info page
+        app::gSnapshot.state.zone.radiusCm = 2500.f;
+        app::gSnapshot.state.zone.nextRadiusCm = 1200.f;
+        app::gSnapshot.state.zone.nextNextRadiusCm = 1200.f;
+        app::gSnapshot.state.zone.centerX = 1200.0;
+        app::gSnapshot.state.zone.centerY = 800.0;
+        app::gSnapshot.state.zone.nextCenterX = 1800.0;
+        app::gSnapshot.state.zone.nextCenterY = 1400.0;
+        app::gSnapshot.state.zone.currentPhase = 2;
+        app::gSnapshot.state.zone.phaseCount = 12;
+        app::gSnapshot.state.zone.startShrinkTime = 100.f;
+        app::gSnapshot.state.zone.finishShrinkTime = 160.f;
+        app::gSnapshot.state.zone.worldTime = 120.f;
+        app::gSnapshot.state.zone.hasNext = true;
     }
 
     ID3D11Device* device = nullptr;
@@ -554,6 +595,7 @@ int main(int argc, char** argv)
         app::gSet.advancedView = false; app::gSet.onboardingDone = true;
         app::gSet.zenHud = false;
         app::gSet.showPlatform = true; app::gSet.showKills = true; app::gSet.showWeapon = true; // 1.73
+        app::gSet.showAmmo = true; app::gSet.stormEsp = true; // 1.74
         app::gSet.radarLoot = true;
         app::gSet.radarRange = 30.f; // 1.73: tighter radar so blips and loot dots spread out
         {
@@ -570,12 +612,12 @@ int main(int argc, char** argv)
             self.name = "you"; self.spectators = 1;
             st.players.push_back(self);
             struct Fake { double depth, lateral; const char* name; int team; double dist; bool locked; float hp, sh, os;
-                const char* platform; int kills; const char* weapon; };
+                const char* platform; int kills; const char* weapon; int ammo; bool reloading; };
             const Fake fakes[] = {
-                { 620.0, -130.0, "Ttv_SweatyBuilder", 1, 6.4, true, 100.f, 50.f, 25.f, "Windows", 7, "Assault_Rifle" },
-                { 980.0, 210.0, "xX_Sniper_Xx", 1, 10.2, false, 35.f, 0.f, 0.f, "PS5", 3, "Sniper_Rifle" },
-                { 1500.0, -520.0, "Bot_42", 1, 15.6, false, 75.f, 25.f, 0.f, "XboxSeriesX", 0, "Pump_Shotgun" },
-                { 760.0, 60.0, "RampKing99", 1, 7.8, false, 20.f, 100.f, 0.f, "Switch", 2, "SMG" },
+                { 620.0, -130.0, "Ttv_SweatyBuilder", 1, 6.4, true, 100.f, 50.f, 25.f, "Windows", 7, "Assault_Rifle", 24, false },
+                { 980.0, 210.0, "xX_Sniper_Xx", 1, 10.2, false, 35.f, 0.f, 0.f, "PS5", 3, "Sniper_Rifle", 5, false },
+                { 1500.0, -520.0, "Bot_42", 1, 15.6, false, 75.f, 25.f, 0.f, "XboxSeriesX", 0, "Pump_Shotgun", 5, false },
+                { 760.0, 60.0, "RampKing99", 1, 7.8, false, 20.f, 100.f, 0.f, "Switch", 2, "SMG", 18, true },
             };
             uintptr_t pawnId = 0x1000;
             for (const auto& f : fakes) {
@@ -588,6 +630,7 @@ int main(int argc, char** argv)
                 p.hasPlatform = true; p.platform = f.platform; // 1.73
                 p.hasKills = true; p.kills = f.kills;
                 p.hasWeapon = true; p.weapon = f.weapon;
+                p.hasAmmo = true; p.ammo = f.ammo; p.reloading = f.reloading; // 1.74
                 p.root = { f.depth, f.lateral, -90.0 };
                 p.head = { f.depth, f.lateral, 80.0 };
                 auto bone = [&](int slot, double dz, double dl) {
@@ -623,6 +666,21 @@ int main(int argc, char** argv)
                 { 0x2005, "Wood", { 860.0, 300.0, -80.0 }, 9.1, 0 },
             };
             for (const auto& it : items) st.loot.push_back(it);
+            // 1.74: sample storm circle for the HUD chip and radar rings.
+            st.zone.valid = true;
+            st.zone.radiusCm = 2500.f;
+            st.zone.nextRadiusCm = 1200.f;
+            st.zone.nextNextRadiusCm = 1200.f;
+            st.zone.centerX = 1200.0;
+            st.zone.centerY = 800.0;
+            st.zone.nextCenterX = 1800.0;
+            st.zone.nextCenterY = 1400.0;
+            st.zone.currentPhase = 2;
+            st.zone.phaseCount = 12;
+            st.zone.startShrinkTime = 100.f;
+            st.zone.finishShrinkTime = 160.f;
+            st.zone.worldTime = 120.f;
+            st.zone.hasNext = true;
         }
         const int cw = 1920, ch = 1080;
         D3D11_TEXTURE2D_DESC d = desc;

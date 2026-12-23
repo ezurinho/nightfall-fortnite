@@ -1002,3 +1002,62 @@ CoreLabs feature lists, Dumpspace `AFortPlayerState` /
 `AFortPlayerStateAthena` / `ABuildingContainer`, itsunderscores
 `Fortnite-Offsets` (`offsets.json`, `DecryptWeapon.h`), DeepWiki actor
 names. Live Fortnite verification is still not possible in this environment.
+
+---
+
+## 1.74 research: storm circle, ammo / reload and nearby players
+
+Session date: 2026-12-22. Public pages were fetched as untrusted data only.
+
+What other Fortnite externals show that nightfall did not:
+
+- Storm / safe zone ESP: current circle, next circle, distance to the zone,
+  inside / outside status, phase and timer (Calamari, CheatForce, PolarSoftwares,
+  Madium, NEXUS storm guide).
+- Weapon ammo count and reload state on the player info line (Calamari,
+  Monarch, Reddit feedback).
+- Nearby player list sorted by distance with name, platform, kills, weapon and
+  team (Calamari, Reddit feedback about radar and player lists).
+- Container ESP (chests, ammo boxes, llamas, supply drops, vehicles) still
+  needs GNames / FName decryption. The public kittyhook dump lists
+  `gnames 0x1C603B00` and FNamePool constants, but the helpers are marked
+  unverified and the file is dated 2025. Nightfall still has no GNames reader,
+  so this round classifies loot by item name and skips containers.
+
+Offsets used (all from the 44.10 SDK dump on underscores.dev and the Erbium
+Fortnite source):
+
+- `AFortGameStateAthena` -> `AActor::InstanceComponents` `0x258` /
+  `BlueprintCreatedComponents` `0x268` -> component
+  `UFortGameStateComponent_BattleRoyaleGamePhaseLogic` -> `SafeZoneIndicator`
+  `0x358`.
+- `AFortSafeZoneIndicator`: `Radius` `0x558`, `NextRadius` `0x284`,
+  `NextNextRadius` `0x288`, `NextCenter` `0x2A8`, `NextNextCenter`
+  `0x2C0`, `CurrentPhase` `0x540`, `PhaseCount` `0x54C`,
+  `SafeZoneStartShrinkTime` `0x550`, `SafeZoneFinishShrinkTime`
+  `0x554`, `bPaused` `0x2F6`, `TimeRemainingWhenPhasePaused` `0x63C`.
+- `weapon.AmmoCount` `0x1388` and `weapon.bIsReloadingWeapon` `0x3B9`
+  (itsunderscores offsets and 44.10 SDK).
+
+Decisions:
+
+- The current safe zone is centered at `NextCenter` with `Radius`; the next
+  circle is `NextNextCenter` with `NextNextRadius`. Erbium's
+  `StartNewSafeZonePhase` sets `NextCenter` to the current phase center and
+  `NextNextCenter` to the following phase.
+- The component is found by scanning the GameState component arrays and
+  checking that the indicator fields look sane. No GNames needed.
+- Storm circles are clipped to the radar disc segment by segment. The HUD chip
+  shows phase, timer, distance and inside / outside.
+- Ammo and reload are optional offsets. The info line shows "Assault Rifle 24"
+  or "Assault Rifle (reload)".
+- Nearby players live on the Advanced Info page, sorted by distance, max 8
+  rows. Simple view stays clean.
+
+Sources checked: Calamari Fortnite External and loot guide, CheatForce PRIME,
+PolarSoftwares Fortnite External, Madium External, NEXUS storm ESP guide,
+Reddit / elitepvpers feature feedback, underscores.dev `AFortSafeZoneIndicator`
+/ `AFortGameStateAthena` / `UFortGameStateComponent_BattleRoyaleGamePhaseLogic`
+/ `AActor`, Erbium `FortGameMode.cpp` and `BattleRoyaleGamePhaseLogic.cpp`,
+itsunderscores `offsets.h`. Live Fortnite verification is still not possible
+in this environment.
