@@ -90,6 +90,8 @@ constexpr uintptr_t kEnemyWeaponText = 0x36000;
 constexpr uintptr_t kZoneComp = 0x37000;
 constexpr uintptr_t kZoneIndicator = 0x38000;
 constexpr uintptr_t kGameStateComponents = 0x39000;
+// 1.76: vehicle actor for the driving flag.
+constexpr uintptr_t kEnemyVehicle = 0x3A000;
 
 // Offsets used by the fake graph. They are small and spaced so no two fields
 // of the same object overlap.
@@ -133,6 +135,7 @@ constexpr uintptr_t oOvershield = 0x520;
 constexpr uintptr_t oMaxOvershield = 0x524;
 constexpr uintptr_t oPlatform = 0x528;
 constexpr uintptr_t oKillScore = 0x538;
+constexpr uintptr_t oSeasonLevel = 0x53C;
 constexpr uintptr_t oWeaponCurrent = 0x540;
 constexpr uintptr_t oWeaponData = 0x548;
 constexpr uintptr_t oWeaponItemName = 0x550;
@@ -143,6 +146,8 @@ constexpr uintptr_t oIsSliding = 0x570;
 constexpr uintptr_t oIsSkydiving = 0x578;
 constexpr uintptr_t oIsParachuteOpen = 0x579;
 constexpr uintptr_t oIsTargeting = 0x580;
+constexpr uintptr_t oIsInAnyStorm = 0x588;
+constexpr uintptr_t oCurrentVehicle = 0x590;
 constexpr uintptr_t oZoneComponents = 0x258;
 constexpr uintptr_t oZoneComponentsAlt = 0x268;
 constexpr uintptr_t oZoneIndicator = 0x358;
@@ -335,6 +340,7 @@ inline void buildGraph(uint8_t* r)
     // 1.73: platform, kill score and held weapon on the self player.
     putInlineFString(r, b, kLocalState + oPlatform, kSelfPlatformText, "Windows");
     putI32(r, kLocalState + oKillScore, 7);
+    putI32(r, kLocalState + oSeasonLevel, 42); // 1.76: season level
     putPtr(r, kLocalPawn + oWeaponCurrent, b + kWeapon);
     putPtr(r, kWeapon + oWeaponData, b + kWeaponData);
     putPtr(r, kWeaponData + oWeaponItemName, b + kWeaponTextData);
@@ -365,6 +371,7 @@ inline void buildGraph(uint8_t* r)
     // 1.73: platform, kill score and held weapon on the enemy player.
     putInlineFString(r, b, kEnemyState + oPlatform, kEnemyPlatformText, "PS5");
     putI32(r, kEnemyState + oKillScore, 3);
+    putI32(r, kEnemyState + oSeasonLevel, 7); // 1.76: season level
     putPtr(r, kEnemyPawn + oWeaponCurrent, b + kEnemyWeapon);
     putPtr(r, kEnemyWeapon + oWeaponData, b + kEnemyWeaponData);
     putPtr(r, kEnemyWeaponData + oWeaponItemName, b + kEnemyWeaponTextData);
@@ -377,6 +384,9 @@ inline void buildGraph(uint8_t* r)
     putU8(r, kEnemyPawn + oIsSkydiving, 1);
     putU8(r, kEnemyPawn + oIsParachuteOpen, 1);
     putU8(r, kEnemyWeapon + oIsTargeting, 0x40);
+    // 1.76: driving and storm flags on the enemy pawn.
+    putU8(r, kEnemyPawn + oIsInAnyStorm, 0x01);
+    putPtr(r, kEnemyPawn + oCurrentVehicle, b + kEnemyVehicle);
     putPtr(r, kEnemyPawn + oMesh, b + kEnemyMesh);
     putPtr(r, kEnemyPawn + oRootComponent, b + kEnemyRoot);
     putTransform(r, kEnemyMesh + oComponentToWorld, 1500.0, 2000.0, 300.0);
@@ -398,6 +408,7 @@ inline void buildGraph(uint8_t* r)
     putF32(r, kAltState + oMaxShield, 50.f);
     // 1.73: invalid kill score and no weapon on the alt player.
     putI32(r, kAltState + oKillScore, -1);
+    putI32(r, kAltState + oSeasonLevel, -5); // 1.76: invalid level is ignored
     putPtr(r, kAltPawn + oMesh, b + kAltMesh);
     putPtr(r, kAltPawn + oRootComponent, b + kAltRoot);
     putTransform(r, kAltMesh + oComponentToWorld, 1000.0, 2400.0, 300.0);

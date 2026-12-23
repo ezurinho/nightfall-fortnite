@@ -1,5 +1,29 @@
 # nightfall changelog
 
+## 1.76 - player level, driving / storm flags, weapon type filters, next zone arrow
+
+- Player level: the info line, target HUD chip, Visuals preview and nearby list
+  show "Lv N" from `AFortPlayerStateAthena::SeasonLevelUIDisplay` (int32 at
+  `0x101c`). New "Level" toggle in Advanced > Visuals > PLAYER INFO (on by
+  default). `--verify` prints the level and `--info` adds `level` and
+  `has_level`.
+- State flags: new `driving` and `storm` flags. `driving` reads
+  `player.CurrentVehicle` (`0x2dd0`, pointer check) and `storm` reads
+  `player.bIsInAnyStorm` (`0x2860` bit 0, mask `0x01`). Both are optional
+  keys; old offsets.json files do no extra reads and the flags stay off.
+- Loot weapon type filters: weapons can be filtered by rifles, shotguns, SMGs,
+  pistols, snipers and other guns. New "WEAPON TYPES" toggles in Advanced >
+  Visuals > LOOT CATEGORIES (shown when Weapons is on). The same filter drives
+  the loot ESP and the radar loot blips.
+- Radar next zone arrow: when you are outside the next circle, the radar draws
+  an arrow from the player to the next circle center. The tip clamps to the
+  radar rim when the center is out of range.
+- `--verify` and `--info` read full info: `--verify` prints the level and the
+  new flags; `--info` adds `level`, `has_level`, `driving` and `in_storm`.
+- Preview tool: the ESP scene shows levels, the new loot items and the next
+  zone arrow; the Visuals preview shows the level line.
+- Version 1.76 everywhere; 6431 checks.
+
 ## 1.75 - player state flags, next zone warning, nearby list fixes
 
 - Player state flags: each player can show crouch, slide, ADS, skydive and

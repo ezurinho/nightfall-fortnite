@@ -97,8 +97,10 @@ void printState(const State& state)
             vitals += buf;
         }
         std::string flags = nf::playerStateText(p.crouched, p.sliding, p.targeting,
-            p.skydiving, p.parachute, true);
+            p.skydiving, p.parachute, true, p.driving, p.inStorm);
         if (!flags.empty()) flags = "  " + flags;
+        std::string lvl;
+        if (p.hasLevel) lvl = "  Lv " + std::to_string(p.level);
         std::string gear;
         if (p.hasWeapon) {
             gear = "  " + nf::weaponShortName(p.weapon, 18);
@@ -106,12 +108,12 @@ void printState(const State& state)
         } else if (p.hasAmmo) {
             gear = p.reloading ? "  reloading" : ("  " + std::to_string(p.ammo) + " ammo");
         }
-        std::printf("  %-24s team %2d  dist %6.1f m  %s%s%s%s  head %s%s  render %.3f/%.3f %s%s%s%s\n",
+        std::printf("  %-24s team %2d  dist %6.1f m  %s%s%s%s  head %s%s  render %.3f/%.3f %s%s%s%s%s\n",
             p.name.c_str(), p.team, p.distance, p.self ? "SELF " : "", p.bot ? "BOT " : "",
             p.dbno ? "DBNO " : "", p.dying ? "DYING " : "",
             p.hasHead ? "ok" : "none", onScreen ? " (on screen)" : "",
             p.renderPrimary, p.renderAlt, p.visible ? "visible" : "hidden", vitals.c_str(),
-            flags.c_str(), gear.c_str());
+            lvl.c_str(), flags.c_str(), gear.c_str());
     }
 }
 

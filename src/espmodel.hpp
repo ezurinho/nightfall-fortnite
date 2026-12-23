@@ -1450,7 +1450,8 @@ inline std::string weaponShortName(const std::string& raw, size_t maxLen = 18)
 // disabled parts are skipped. Uses the Latin-1 middle dot the font has.
 inline std::string playerInfoText(const std::string& platform, bool hasPlatform, int kills, bool hasKills,
     const std::string& weapon, bool hasWeapon, bool showPlatform, bool showKills, bool showWeapon,
-    int ammo = 0, bool hasAmmo = false, bool reloading = false, bool showAmmo = false)
+    int ammo = 0, bool hasAmmo = false, bool reloading = false, bool showAmmo = false,
+    int level = 0, bool hasLevel = false, bool showLevel = false)
 {
     std::string out;
     const auto add = [&](const std::string& part) {
@@ -1458,6 +1459,7 @@ inline std::string playerInfoText(const std::string& platform, bool hasPlatform,
         if (!out.empty()) out += " \u00b7 ";
         out += part;
     };
+    if (showLevel && hasLevel && level > 0) add("Lv " + std::to_string(level));
     if (showPlatform && hasPlatform) add(platformShortName(platform));
     if (showKills && hasKills && kills >= 0)
         add(std::to_string(kills) + (kills == 1 ? " kill" : " kills"));
@@ -1475,7 +1477,9 @@ inline std::string playerInfoText(const std::string& platform, bool hasPlatform,
 }
 
 // 1.75: compact player state flags for the info line and nearby list.
-inline std::string playerStateText(bool crouched, bool sliding, bool targeting, bool skydiving, bool parachute, bool show = true)
+// 1.76: adds driving and storm flags.
+inline std::string playerStateText(bool crouched, bool sliding, bool targeting, bool skydiving, bool parachute,
+    bool show = true, bool driving = false, bool inStorm = false)
 {
     if (!show) return {};
     std::string out;
@@ -1488,6 +1492,8 @@ inline std::string playerStateText(bool crouched, bool sliding, bool targeting, 
     if (targeting) add("ADS");
     if (skydiving) add("skydive");
     if (parachute) add("glide");
+    if (driving) add("driving");
+    if (inStorm) add("storm");
     return out;
 }
 
@@ -1545,6 +1551,69 @@ inline bool lootCategoryVisible(LootCategory cat, bool weapons, bool ammo, bool 
     default: return other;
     }
 }
+
+// 1.76: weapon type for the loot weapon filters. Order matters: shotguns win
+// over "tac", snipers win over "rifle", pistols win over "cannon" and SMGs
+// win over "gun". Tools and explosives stay in Other.
+enum class LootWeaponClass { Rifle = 0, Shotgun = 1, Smg = 2, Pistol = 3, Sniper = 4, Other = 5 };
+
+inline LootWeaponClass lootWeaponClass(const std::string& raw)
+{
+    const std::string s = lowerAscii(raw);
+    if (s.empty()) return LootWeaponClass::Other;
+    if (containsNoCase(s, "pickaxe") || containsNoCase(s, "harvest") || containsNoCase(s, "sword")
+        || containsNoCase(s, "blade") || containsNoCase(s, "bow") || containsNoCase(s, "grappler")
+        || containsNoCase(s, "launcher") || containsNoCase(s, "rpg") || containsNoCase(s, "grenade")
+        || containsNoCase(s, "rocket")) return LootWeaponClass::Other;
+    if (containsNoCase(s, "shotgun") || containsNoCase(s, "pump") || containsNoCase(s, "double barrel")
+        || containsNoCase(s, "thunderbolt")) return LootWeaponClass::Shotgun;
+    if (containsNoCase(s, "sniper") || containsNoCase(s, "hunting rifle") || containsNoCase(s, "bolt-action")
+        || containsNoCase(s, "dmr") || containsNoCase(s, "marksman") || containsNoCase(s, "rail gun"))
+        return LootWeaponClass::Sniper;
+    if (containsNoCase(s, "pistol") || containsNoCase(s, "revolver") || containsNoCase(s, "hand cannon")
+        || containsNoCase(s, "sidearm") || containsNoCase(s, "flint")) return LootWeaponClass::Pistol;
+    if (containsNoCase(s, "smg") || containsNoCase(s, "submachine") || containsNoCase(s, "drum gun")
+        || containsNoCase(s, "machine gun") || containsNoCase(s, "stinger") || containsNoCase(s, "rapid fire"))
+        return LootWeaponClass::Smg;
+    if (containsNoCase(s, "rifle") || containsNoCase(s, "scar") || containsNoCase(s, "burst")
+        || containsNoCase(s, "assault") || containsNoCase(s, "ranger") || containsNoCase(s, "infantry")
+        || containsNoCase(s, "hammer") || containsNoCase(s, "striker") || containsNoCase(s, "red-eye")
+        || containsNoCase(s, "mk-") || containsNoCase(s, "ar")) return LootWeaponClass::Rifle;
+    return LootWeaponClass::Other;
+}
+
+inline bool lootWeaponClassVisible(LootWeaponClass cls, bool rifles, bool shotguns, bool smgs,
+    bool pistols, bool snipers, bool other)
+{
+    switch (cls) {
+    case LootWeaponClass::Rifle: return rifles;
+    case LootWeaponClass::Shotgun: return shotguns;
+    case LootWeaponClass::Smg: return smgs;
+    case LootWeaponClass::Pistol: return pistols;
+    case LootWeaponClass::Sniper: return snipers;
+    default: return other;
+    }
+}
+
+// 1.76: all loot filters in one place so the ESP and the radar apply the same
+// rules (rarity, range, category and weapon type).
+struct LootFilter {
+    int minRarity = 0;
+    float maxDistance = 250.f;
+    bool weapons = true, ammo = true, heals = true, materials = true, other = true;
+    bool rifles = true, shotguns = true, smgs = true, pistols = true, snipers = true, otherGuns = true;
+
+    bool passes(const std::string& name, int rarity, double distance) const
+    {
+        if (!lootVisible(rarity, distance, minRarity, maxDistance)) return false;
+        const LootCategory cat = lootCategory(name);
+        if (!lootCategoryVisible(cat, weapons, ammo, heals, materials, other)) return false;
+        if (cat == LootCategory::Weapon
+            && !lootWeaponClassVisible(lootWeaponClass(name), rifles, shotguns, smgs, pistols, snipers, otherGuns))
+            return false;
+        return true;
+    }
+};
 
 // Visibility gate for aim and trigger: the global visible-only filter and the
 // per-feature filter both hide players the render check marks as hidden.
@@ -1678,6 +1747,28 @@ inline ZoneRadarCircle zoneRadarCircle(float dx, float dy, float radiusM, float 
     out.y = forward * 0.01f / rangeM;
     out.r = radiusM / rangeM;
     out.visible = true;
+    return out;
+}
+
+// 1.76: radar arrow toward the next safe zone center. Active only when the
+// player is outside the next circle; the tip clamps to the radar rim when the
+// next center is beyond range.
+struct ZoneNextArrow {
+    float x = 0.f;
+    float y = 0.f;
+    bool onEdge = false;
+    bool active = false;
+};
+
+inline ZoneNextArrow zoneNextArrow(const ZoneView& zv, float dx, float dy, float yawDeg, float rangeM, bool northUp)
+{
+    ZoneNextArrow out;
+    if (!zv.valid || !zv.hasNext || zv.nextInside) return out;
+    const RadarBlip b = radarBlipWorld(dx, dy, yawDeg, rangeM, northUp);
+    out.x = b.x;
+    out.y = b.y;
+    out.onEdge = b.onEdge;
+    out.active = true;
     return out;
 }
 
