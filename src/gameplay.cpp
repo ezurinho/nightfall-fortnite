@@ -26,7 +26,7 @@ State readState(nf::Game& game, bool fullInfo)
     // so read the weapon chain there too (not only when the ESP toggles are on).
     const bool readWeapon = fullInfo || gSet.showWeapon.load() || gSet.showAmmo.load()
         || gSet.advancedView.load() || gSet.aimWeaponProfiles.load() || gSet.aimProjectile.load()
-        || gSet.triggerScopedOnly.load();
+        || gSet.triggerScopedOnly.load() || gSet.triggerShotgunOnly.load();
     st.listOk = game.readPlayers(st.players, st.camera, readWeapon);
     st.listCount = static_cast<int>(st.players.size());
     if (gSet.lootEsp.load() || gSet.radarLoot.load() || gSet.containerEsp.load() || gSet.radarContainers.load())
@@ -119,13 +119,13 @@ nf::AimTuning currentAimTuning(const std::vector<nf::Player>& players)
         gSet.aimPrediction.load(), prof.fov.load(), prof.smooth.load(), prof.hitbox.load());
 }
 
-bool aimCandidate(const nf::Player& p, int myTeam, bool featureVisibleOnly)
+bool aimCandidate(const nf::Player& p, int myTeam, bool featureVisibleOnly, float maxDistance)
 {
     if (p.self || p.dying || p.dbno) return false;
     if (!gSet.showBots.load() && p.bot) return false;
     if (!nf::passesVisibilityGate(p.visible, gSet.visibleOnly.load(), featureVisibleOnly)) return false;
     if (gSet.teamCheck.load() && myTeam >= 0 && p.team == myTeam) return false;
-    if (gSet.maxDistance.load() > 0.f && p.distance > gSet.maxDistance.load()) return false;
+    if (maxDistance > 0.f && p.distance > maxDistance) return false;
     if (!nf::passesDistanceFilter(p.distance, gSet.minDistance.load())) return false;
     if (!nf::passesNameFilter(p.name, nameFilterPtr())) return false;
     return true;
@@ -220,7 +220,6 @@ nf::Vec3 applyLead(const nf::Vec3& point, const nf::Vec3& velocity, double dista
     return out;
 }
 
-constexpr float kMaxStepPx = 60.f;      // never jump further than this in one tick
 constexpr float kStopErrorPx = 1.2f;    // close enough, stop moving (natural stop)
 
 // Latch state for the toggle-style aim key, shared with triggerStep through aimIsActive().
@@ -263,7 +262,8 @@ void aimStep(nf::Game& game, const nf::Camera& cam, uintptr_t mePawn,
     // can neither arm nor keep the latch while the game is unfocused.
     AimLatch& latch = aimLatch();
     const bool usable = gSet.aimbot.load() && !gMenuOpen.load() && !gPanic.load() && gameForeground();
-    const bool down = keyDown(gSet.aimKey.load());
+    const bool down = keyDown(gSet.aimKey.load())
+        || (gSet.aimKey2.load() != 0 && keyDown(gSet.aimKey2.load())); // 1.79: secondary aim key
     if (gSet.aimToggle.load()) {
         if (!usable) latch.latched = false;
         else if (down && !latch.prevKey) latch.latched = !latch.latched;
@@ -304,7 +304,7 @@ void aimStep(nf::Game& game, const nf::Camera& cam, uintptr_t mePawn,
     float bestX = 0.f, bestY = 0.f;
 
     for (const auto& p : players) {
-        if (!aimCandidate(p, myTeam, gSet.aimVisibleOnly.load())) continue;
+        if (!aimCandidate(p, myTeam, gSet.aimVisibleOnly.load(), gSet.maxDistance.load())) continue;
         nf::Vec3 point{};
         if (!aimPoint(p, hitbox, point)) continue;
 
@@ -379,6 +379,7 @@ void aimStep(nf::Game& game, const nf::Camera& cam, uintptr_t mePawn,
 
     const float errX = bestX - cx;
     const float errY = bestY - cy;
+    if (nf::aimDeadzoneBlock(errX, errY, gSet.aimDeadzone.load())) return; // 1.79
     if (std::sqrt(errX * errX + errY * errY) < kStopErrorPx) return;
 
     // 1.25: the smoothing percent scales the effective smoothing constant and
@@ -405,10 +406,7 @@ void aimStep(nf::Game& game, const nf::Camera& cam, uintptr_t mePawn,
         dx = easedX / smooth;
         dy = easedY / smooth;
     }
-    if (dx > kMaxStepPx) dx = kMaxStepPx;
-    if (dx < -kMaxStepPx) dx = -kMaxStepPx;
-    if (dy > kMaxStepPx) dy = kMaxStepPx;
-    if (dy < -kMaxStepPx) dy = -kMaxStepPx;
+    nf::clampAimStep(dx, dy, gSet.aimMaxSpeed.load()); // 1.79: max speed slider
     if (std::fabs(dx) >= 0.5f || std::fabs(dy) >= 0.5f) moveMouse(dx, dy);
 }
 
@@ -443,10 +441,12 @@ void triggerStep(const nf::Camera& cam, uintptr_t mePawn,
 
     const nf::Player* self = selfPlayer(players);
     const bool scopedOk = !gSet.triggerScopedOnly.load() || (self && self->targeting);
+    const bool shotgunOk = !gSet.triggerShotgunOnly.load()
+        || (self && self->hasWeapon && nf::triggerWeaponAllowed(true, self->weapon)); // 1.79
     const bool active = gSet.triggerbot.load() && !gMenuOpen.load() && !gPanic.load() && cam.valid
         && gameForeground()
         && keyDown(gSet.triggerKey.load())
-        && scopedOk
+        && scopedOk && shotgunOk
         && (!gSet.triggerRequireAim.load() || aimIsActive());
     if (!active) {
         trig.pending = false;
@@ -481,6 +481,8 @@ void triggerStep(const nf::Camera& cam, uintptr_t mePawn,
     const float radius = gSet.triggerRadius.load();
     const int myTeam = localTeam(players);
     const nf::AimTuning tuning = currentAimTuning(players);
+    const float triggerMax = nf::effectiveTriggerMaxDistance(
+        gSet.triggerMaxDistance.load(), gSet.maxDistance.load()); // 1.79
 
     const nf::Player* hit = nullptr;
     float bestD2 = radius * radius;
@@ -493,7 +495,7 @@ void triggerStep(const nf::Camera& cam, uintptr_t mePawn,
         slotCount = nf::triggerBoneSlots(tuning.hitbox, slots);
     }
     for (const auto& p : players) {
-        if (!aimCandidate(p, myTeam, gSet.triggerVisibleOnly.load())) continue;
+        if (!aimCandidate(p, myTeam, gSet.triggerVisibleOnly.load(), triggerMax)) continue;
         // 1.73: test several bones so a shot fires when any of them is on the
         // crosshair, not only the single aim bone.
         for (int i = 0; i < slotCount; ++i) {

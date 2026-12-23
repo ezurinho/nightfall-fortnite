@@ -141,13 +141,13 @@ void pollKeyCapture()
                     int binds[] = { gSet.menuKey.load(), gSet.aimKey.load(), gSet.triggerKey.load(),
                         gSet.panicKey.load(), gSet.espToggleKey.load(), gSet.aimBotToggleKey.load(),
                         gSet.panicDisableKey.load(), gSet.crosshairCycleKey.load(),
-                        gSet.presetCycleKey.load(), gSet.radarCycleKey.load() };
-                    if (nf::resolveBindConflict(binds, 10, state.slot, vk)) {
+                        gSet.presetCycleKey.load(), gSet.radarCycleKey.load(), gSet.aimKey2.load() };
+                    if (nf::resolveBindConflict(binds, 11, state.slot, vk)) {
                         gSet.menuKey = binds[0]; gSet.aimKey = binds[1]; gSet.triggerKey = binds[2];
                         gSet.panicKey = binds[3]; gSet.espToggleKey = binds[4];
                         gSet.aimBotToggleKey = binds[5]; gSet.panicDisableKey = binds[6];
                         gSet.crosshairCycleKey = binds[7]; gSet.presetCycleKey = binds[8];
-                        gSet.radarCycleKey = binds[9];
+                        gSet.radarCycleKey = binds[9]; gSet.aimKey2 = binds[10];
                     }
                 }
                 if (state.slot == 0) gSet.menuKey = vk;
@@ -160,6 +160,7 @@ void pollKeyCapture()
                 else if (state.slot == 7) gSet.crosshairCycleKey = vk; // 1.26
                 else if (state.slot == 8) gSet.presetCycleKey = vk; // 1.30
                 else if (state.slot == 9) gSet.radarCycleKey = vk; // 1.33
+                else if (state.slot == 10) gSet.aimKey2 = vk; // 1.79
             }
             state.slot = -1;
         }
@@ -199,6 +200,35 @@ bool visiblePlayer(const nf::Player& p, int myTeam)
         p.distance, gSet.maxDistance.load(), p.visible, gSet.visibleOnly.load());
 }
 
+// 1.79: current aim FOV for the held weapon. Uses the per-weapon profile when
+// profiles are on, so the FOV circle and FOV arrows match the aimbot.
+float currentAimFov(const State& st)
+{
+    const nf::Player* self = nullptr;
+    for (const auto& p : st.players)
+        if (p.self) { self = &p; break; }
+    const int idx = self && self->hasWeapon ? nf::aimProfileIndex(self->weapon) : 5;
+    const auto& prof = gSet.aimProfiles[idx < 0 || idx > 5 ? 5 : idx];
+    const nf::AimTuning t = nf::resolveAimTuning(gSet.aimWeaponProfiles.load(), idx,
+        gSet.aimFov.load(), gSet.aimSmooth.load(), gSet.aimHitbox.load(), gSet.aimPrediction.load(),
+        prof.fov.load(), prof.smooth.load(), prof.hitbox.load());
+    return t.fov;
+}
+
+// 1.79: battle mode is active when aim is locked or an enemy is close.
+bool battleModeOn(const State& st)
+{
+    if (!gSet.battleMode.load()) return false;
+    const int myTeam = findLocalTeam(st);
+    double nearest = -1.0;
+    for (const auto& p : st.players) {
+        if (p.self || p.dying) continue;
+        if (gSet.teamCheck.load() && myTeam >= 0 && p.team == myTeam) continue;
+        if (nearest < 0.0 || p.distance < nearest) nearest = p.distance;
+    }
+    return nf::battleModeActive(true, gAimTarget.load() != 0, nearest, gSet.battleModeRange.load());
+}
+
 // 1.7: key bind row for the Config page: label on the left, animated pill on
 // the right that turns into "press a key..." while the capture slot is armed.
 void keybindRow(const char* key, const char* label, int slot, std::atomic<int>& binding)
@@ -217,7 +247,7 @@ void keybindRow(const char* key, const char* label, int slot, std::atomic<int>& 
             const int all[] = { gSet.menuKey.load(), gSet.aimKey.load(), gSet.triggerKey.load(),
                 gSet.panicKey.load(), gSet.espToggleKey.load(), gSet.aimBotToggleKey.load(),
                 gSet.panicDisableKey.load(), gSet.crosshairCycleKey.load(),
-                gSet.presetCycleKey.load(), gSet.radarCycleKey.load() };
+                gSet.presetCycleKey.load(), gSet.radarCycleKey.load(), gSet.aimKey2.load() };
             int uses = 0;
             for (int k : all) if (k == v) ++uses;
             if (uses > 1) {
@@ -457,6 +487,7 @@ std::string snapshotState()
 {
     nlohmann::json j;
     j["menuKey"] = gSet.menuKey.load(); j["aimKey"] = gSet.aimKey.load();
+    j["aimKey2"] = gSet.aimKey2.load(); // 1.79
     j["triggerKey"] = gSet.triggerKey.load(); j["panicKey"] = gSet.panicKey.load();
     j["espToggleKey"] = gSet.espToggleKey.load(); j["aimBotToggleKey"] = gSet.aimBotToggleKey.load();
     j["crosshairCycleKey"] = gSet.crosshairCycleKey.load(); // 1.26
@@ -557,6 +588,11 @@ std::string snapshotState()
     j["radarGrid"] = gSet.radarGrid.load(); j["radarCorner"] = gSet.radarCorner.load();
     j["triggerScopedOnly"] = gSet.triggerScopedOnly.load(); j["triggerHeadOnly"] = gSet.triggerHeadOnly.load();
     j["triggerNeverWhileLmb"] = gSet.triggerNeverWhileLmb.load();
+    j["aimDeadzone"] = gSet.aimDeadzone.load(); j["deadzoneCircle"] = gSet.deadzoneCircle.load(); // 1.79
+    j["aimMaxSpeed"] = gSet.aimMaxSpeed.load(); j["fovFill"] = gSet.fovFill.load();
+    j["triggerShotgunOnly"] = gSet.triggerShotgunOnly.load(); j["triggerMaxDistance"] = gSet.triggerMaxDistance.load();
+    j["battleMode"] = gSet.battleMode.load(); j["battleModeRange"] = gSet.battleModeRange.load();
+    j["compassBar"] = gSet.compassBar.load();
     return j.dump();
 }
 
@@ -573,7 +609,8 @@ void applySnapshotState(const std::string& state)
     const auto flt = [&](const char* key, std::atomic<float>& target) {
         if (j.contains(key) && j[key].is_number()) target = j[key].get<float>();
     };
-    num("menuKey", gSet.menuKey); num("aimKey", gSet.aimKey); num("triggerKey", gSet.triggerKey);
+    num("menuKey", gSet.menuKey); num("aimKey", gSet.aimKey); num("aimKey2", gSet.aimKey2); // 1.79
+    num("triggerKey", gSet.triggerKey);
     num("panicKey", gSet.panicKey); num("espToggleKey", gSet.espToggleKey); num("aimBotToggleKey", gSet.aimBotToggleKey);
     num("crosshairCycleKey", gSet.crosshairCycleKey); // 1.26
     flag("esp", gSet.esp); flag("box", gSet.box); flag("snaplines", gSet.snaplines); flag("names", gSet.names);
@@ -667,6 +704,11 @@ void applySnapshotState(const std::string& state)
     flag("radarGrid", gSet.radarGrid); num("radarCorner", gSet.radarCorner);
     flag("triggerScopedOnly", gSet.triggerScopedOnly); flag("triggerHeadOnly", gSet.triggerHeadOnly);
     flag("triggerNeverWhileLmb", gSet.triggerNeverWhileLmb);
+    flt("aimDeadzone", gSet.aimDeadzone); flag("deadzoneCircle", gSet.deadzoneCircle); // 1.79
+    flt("aimMaxSpeed", gSet.aimMaxSpeed); flag("fovFill", gSet.fovFill);
+    flag("triggerShotgunOnly", gSet.triggerShotgunOnly); flt("triggerMaxDistance", gSet.triggerMaxDistance);
+    flag("battleMode", gSet.battleMode); flt("battleModeRange", gSet.battleModeRange);
+    flag("compassBar", gSet.compassBar);
 }
 
 // Undo stack (pure logic in undostack.hpp so it is unit tested).
@@ -890,6 +932,55 @@ void drawHud(const State& state)
                 theme::warning, hint);
             nextY += 34.f;
         }
+    }
+
+    // 1.79: top-centre compass bar with N / E / S / W and 15-degree ticks.
+    if (gSet.compassBar.load() && state.camera.valid && !narrow) {
+        const float yaw = static_cast<float>(state.camera.angles.y);
+        const float w = 360.f, h = 26.f;
+        const float x0 = (hudDsp.x - w) * 0.5f;
+        const float y0 = gSet.hudStrip.load() ? 46.f : 10.f;
+        const float cx = x0 + w * 0.5f;
+        draw->AddRectFilled(ImVec2(x0, y0), ImVec2(x0 + w, y0 + h), IM_COL32(10, 12, 16, 185), h * 0.5f);
+        draw->AddRect(ImVec2(x0, y0), ImVec2(x0 + w, y0 + h), theme::col(theme::strokeColor, 0.9f), h * 0.5f, 0, 1.f);
+        const float half = w * 0.5f - 18.f;
+        const float span = 180.f;
+        static const char* kCardinals[] = { "N", "E", "S", "W" };
+        for (int deg = 0; deg < 360; deg += 15) {
+            const float off = nf::compassBarOffset(static_cast<float>(deg), yaw, half, span);
+            if (off > 1.0e8f) continue;
+            const float x = cx + off;
+            const bool cardinal = (deg % 90) == 0;
+            const float tickH = cardinal ? 8.f : 4.f;
+            draw->AddLine(ImVec2(x, y0 + h - 5.f - tickH), ImVec2(x, y0 + h - 5.f),
+                cardinal ? theme::col(theme::accentBright()) : IM_COL32(235, 235, 235, 70), 1.f);
+            if (cardinal) {
+                const char* label = kCardinals[deg / 90];
+                const ImVec2 ts = widgets::textSize(theme::tinyFont, 11.f, label);
+                widgets::text(draw, theme::tinyFont, 11.f, ImVec2(x - ts.x * 0.5f, y0 + 3.f),
+                    deg == 0 ? theme::accentBright() : theme::mutedText, label);
+            }
+        }
+        draw->AddLine(ImVec2(cx, y0 + 15.f), ImVec2(cx, y0 + h - 2.f), theme::col(theme::accentBright()), 1.4f);
+        char heading[16]{};
+        std::snprintf(heading, sizeof(heading), "%d", nf::compassHeading(yaw));
+        const ImVec2 hs = widgets::textSize(theme::tinyFont, 11.f, heading);
+        widgets::text(draw, theme::tinyFont, 11.f, ImVec2(x0 + w + 10.f, y0 + (h - hs.y) * 0.5f),
+            theme::mutedText, heading);
+    }
+
+    // 1.79: battle mode chip when extras are hidden for a fight.
+    if (gSet.battleMode.load() && battleModeOn(state)) {
+        const char* label = "BATTLE MODE";
+        const ImVec2 ts = widgets::textSize(theme::tinyFont, 12.f, label);
+        const float bx = narrow ? 10.f : 18.f;
+        const float by = nextY;
+        const float bw = ts.x + 28.f, bh = 24.f;
+        draw->AddRectFilled(ImVec2(bx, by), ImVec2(bx + bw, by + bh), theme::col(theme::warning, 0.16f), bh * 0.5f);
+        draw->AddRect(ImVec2(bx, by), ImVec2(bx + bw, by + bh), theme::col(theme::warning, 0.40f), bh * 0.5f, 0, 1.f);
+        draw->AddCircleFilled(ImVec2(bx + 12.f, by + bh * 0.5f), 3.f, theme::col(theme::warning), 10);
+        widgets::text(draw, theme::tinyFont, 12.f, ImVec2(bx + 20.f, by + (bh - ts.y) * 0.5f), theme::warning, label);
+        nextY += bh + 6.f;
     }
 
     // 1.51: low-FPS warning chip (bottom-right, wide displays only). Once the
@@ -1224,9 +1315,11 @@ void drawEsp()
         // 1.28: the ring breathes while a target is locked (fovPulse toggle).
         const float pulse = (gSet.fovPulse.load() && !reduceMotion)
             ? nf::fovPulseScale(ImGui::GetTime(), target != 0) : 1.f;
+        const float radius = currentAimFov(st) * pulse; // 1.79: match the weapon profile
+        if (gSet.fovFill.load()) // 1.79: faint fill inside the FOV circle
+            draw->AddCircleFilled(ImVec2(cx, cy), radius, IM_COL32(255, 200, 60, 16), 64);
         if (gSet.fovCircleStyle.load() == 1) {
             // 1.38: dashed ring — every other arc segment drawn.
-            const float radius = gSet.aimFov.load() * pulse;
             const int segs = nf::fovDashSegments(radius);
             const float dash = 6.2831853f / static_cast<float>(segs);
             for (int s = 0; s < segs; s += 2) {
@@ -1238,9 +1331,13 @@ void drawEsp()
                 draw->PathStroke(IM_COL32(255, 200, 60, 70), 0, 1.4f);
             }
         } else {
-            const float radius = gSet.aimFov.load() * pulse;
             draw->AddCircle(ImVec2(cx, cy), radius, IM_COL32(0, 0, 0, 70), 64, 3.2f);
             draw->AddCircle(ImVec2(cx, cy), radius, IM_COL32(255, 200, 60, 70), 64, 1.4f);
+        }
+        if (gSet.deadzoneCircle.load() && gSet.aimDeadzone.load() > 0.f) { // 1.79
+            const float dz = gSet.aimDeadzone.load();
+            draw->AddCircle(ImVec2(cx, cy), dz, IM_COL32(0, 0, 0, 80), 32, 2.4f);
+            draw->AddCircle(ImVec2(cx, cy), dz, IM_COL32(235, 235, 235, 90), 32, 1.f);
         }
         draw->AddCircleFilled(ImVec2(cx, cy), 3.4f, IM_COL32(0, 0, 0, 110));
         draw->AddCircleFilled(ImVec2(cx, cy), 2.f, IM_COL32(255, 200, 60, 200));
@@ -1280,7 +1377,8 @@ void drawEsp()
     if (gSet.fovArrows.load() && gSet.aimbot.load() && st.camera.valid) {
         // 1.69: same yaw basis as worldToScreen (yaw 0 = +X, +Y = right).
         const float yawDeg = static_cast<float>(st.camera.angles.y);
-        const float ringRadius = gSet.aimFov.load() > 40.f ? gSet.aimFov.load() : 140.f;
+        const float aimFovNow = currentAimFov(st); // 1.79: match the weapon profile
+        const float ringRadius = aimFovNow > 40.f ? aimFovNow : 140.f;
         for (const auto& p : st.players) {
             if (!visiblePlayer(p, myTeam) || !p.hasHead || !p.hasRoot) continue;
             float hx2 = 0.f, hy2 = 0.f;
@@ -1555,6 +1653,7 @@ void drawLoot()
     if (!gSet.lootEsp.load() && !gSet.containerEsp.load()) return;
     const State st = copyState();
     if (!st.camera.valid) return;
+    if (battleModeOn(st)) return; // 1.79: hide loot and containers during fights
     const ImVec2 display = ImGui::GetIO().DisplaySize;
     const int width = static_cast<int>(display.x);
     const int height = static_cast<int>(display.y);
@@ -1797,8 +1896,9 @@ void drawRadarAt(ImDrawList* draw, const ImVec2& center, float radius, float ran
         }
     }
 
+    const bool battle = !preview && battleModeOn(st); // 1.79: hide extras during fights
     // 1.73: loot blips — small rarity-colored diamonds for nearby loot.
-    if (gSet.radarLoot.load() && !st.loot.empty()) {
+    if (!battle && gSet.radarLoot.load() && !st.loot.empty()) {
         const nf::LootFilter lootFilter = lootFilterFromSettings();
         for (const auto& item : st.loot) {
             if (!lootFilter.passes(item.name, item.rarity, item.distance)) continue;
@@ -1822,7 +1922,7 @@ void drawRadarAt(ImDrawList* draw, const ImVec2& center, float radius, float ran
     }
 
     // 1.77: container blips — small squares for chests, ammo boxes, supply drops and vehicles.
-    if (gSet.radarContainers.load() && !st.containers.empty()) {
+    if (!battle && gSet.radarContainers.load() && !st.containers.empty()) {
         const nf::ContainerFilter filter = containerFilterFromSettings();
         for (const auto& item : st.containers) {
             if (!filter.passes(item.kind, item.distance)) continue;
@@ -2920,6 +3020,16 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
                 if (widgets::sliderRow("fov", "FOV px", &fov, 10.f, 600.f, "%.0f px")) gSet.aimFov = fov;
                 float smooth = gSet.aimSmooth.load();
                 if (widgets::sliderRow("smooth", "Smoothing", &smooth, 1.f, 30.f, "%.1f")) gSet.aimSmooth = smooth;
+                if (advOnly()) {
+                    float deadzone = gSet.aimDeadzone.load();
+                    if (widgets::sliderRow("deadzone", "Deadzone px", &deadzone, 0.f, 30.f, "%.0f px",
+                            "Leave the mouse alone inside this radius around the crosshair")) // 1.79
+                        gSet.aimDeadzone = deadzone;
+                    float maxSpeed = gSet.aimMaxSpeed.load();
+                    if (widgets::sliderRow("maxspeed", "Max speed", &maxSpeed, 5.f, 200.f, "%.0f px",
+                            "Max aim movement per tick")) // 1.79
+                        gSet.aimMaxSpeed = maxSpeed;
+                }
                 // 1.25: extra smoothing percent with a settle tail on top of smoothing.
                 static const char* kHitboxes[] = { "Head", "Neck", "Chest" };
                 int hitbox = gSet.aimHitbox.load();
@@ -2976,6 +3086,9 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
                     if (widgets::comboRow("fovstyle", "FOV circle style", &fovStyle, kFovStyles, 2,
                             "Ring style"))
                         gSet.fovCircleStyle = fovStyle; // 1.38
+                    toggle("fovfill", "Filled FOV", gSet.fovFill, "Faint fill inside the FOV circle"); // 1.79
+                    toggle("deadzonecircle", "Deadzone circle", gSet.deadzoneCircle,
+                        "Draw the deadzone ring around the crosshair"); // 1.79
                     toggle("zenhud", "Zen HUD", gSet.zenHud, "Crosshair and hit marker only - all HUD chrome hidden"); // 1.40
                 }
                 if (advOnly()) {
@@ -3025,6 +3138,8 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
                         "Only test the head bone, not the full body"); // 1.78
                     toggle("triglmb", "Never while holding LMB", gSet.triggerNeverWhileLmb,
                         "Do not fire while you hold the left mouse button yourself"); // 1.78
+                    toggle("trigshotgun", "Shotgun only", gSet.triggerShotgunOnly,
+                        "Fire only while holding a shotgun"); // 1.79
                     widgets::sectionLabel("TIMING");
                 } else {
                     widgets::sectionLabel("RANGE");
@@ -3033,6 +3148,10 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
                 if (widgets::sliderRow("tradius", "Trigger radius", &radius, 1.f, 40.f, "%.1f px"))
                     gSet.triggerRadius = radius;
                 if (advOnly()) {
+                    float trigMax = gSet.triggerMaxDistance.load();
+                    if (widgets::sliderRow("trigmaxdist", "Trigger distance", &trigMax, 0.f, 500.f, "%.0f m",
+                            "0 = same as aim max distance")) // 1.79
+                        gSet.triggerMaxDistance = trigMax;
                     int delay = gSet.triggerDelay.load();
                     if (widgets::sliderIntRow("tdelay", "Trigger delay", &delay, 0, 1000, "%d ms"))
                         gSet.triggerDelay = delay;
@@ -3040,8 +3159,9 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
                     if (widgets::sliderIntRow("thold", "Hold ms", &hold, 15, 300, "%d ms"))
                         gSet.triggerHoldMs = hold;
                     const std::string kAimName = keyName(gSet.aimKey.load());
+                    const std::string kAim2Name = keyName(gSet.aimKey2.load());
                     const std::string kTrigName = keyName(gSet.triggerKey.load());
-                    noteLine(("Aim key: " + kAimName + "  \u00b7  Trigger key: " + kTrigName + "  \u00b7  bind them in Config").c_str());
+                    noteLine(("Aim key: " + kAimName + " / " + kAim2Name + "  \u00b7  Trigger key: " + kTrigName + "  \u00b7  bind them in Config").c_str());
                 }
             }
         }
@@ -3125,6 +3245,7 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
                 keybindRow("panicdis", "Panic disable key", 6, gSet.panicDisableKey); // 1.24
                 widgets::sectionLabel("COMBAT");
                 keybindRow("aim", "Aim key", 1, gSet.aimKey);
+                keybindRow("aim2", "Aim key 2", 10, gSet.aimKey2); // 1.79
                 keybindRow("trigger", "Trigger key", 2, gSet.triggerKey);
                 keybindRow("aimkey", "Aimbot toggle key", 5, gSet.aimBotToggleKey);
                 widgets::sectionLabel("TOGGLES");
@@ -3135,8 +3256,8 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
                 const int bound[] = { gSet.menuKey.load(), gSet.aimKey.load(), gSet.triggerKey.load(),
                     gSet.panicKey.load(), gSet.espToggleKey.load(), gSet.aimBotToggleKey.load(),
                     gSet.panicDisableKey.load(), gSet.crosshairCycleKey.load(),
-                    gSet.presetCycleKey.load(), gSet.radarCycleKey.load() };
-                const int conflicts = nf::keyConflictCount(bound, 10);
+                    gSet.presetCycleKey.load(), gSet.radarCycleKey.load(), gSet.aimKey2.load() };
+                const int conflicts = nf::keyConflictCount(bound, 11);
                 if (conflicts > 0)
                     noteLine(("key conflict: " + std::to_string(conflicts) + " shared binding(s)").c_str(), theme::warning);
                 noteLine("Panic hides the overlay and stops aim. Panic disable (F12) turns aimbot, triggerbot and ESP off.");
@@ -3209,6 +3330,7 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
                     if (gSet.soundAlerts.load() && widgets::sliderIntRow("sndvol", "Beep volume", &vol, 0, 100, "%d %%"))
                         gSet.soundVolume = vol;
                     toggle("hudstrip", "HUD stats strip", gSet.hudStrip, "Small top-centre strip: profile, players, nearest, fps");
+                    toggle("compassbar", "Compass bar", gSet.compassBar, "Top-centre compass strip with N / E / S / W"); // 1.79
                     toggle("hitmarker", "Hit marker", gSet.hitMarker, "Small X at the crosshair when the trigger fires");
                     toggle("autosave", "Auto-save settings", gSet.autoSave, "Write the config every 30 s when something changed");
                 }
@@ -3256,6 +3378,7 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
                         gSet.soundVolume = vol; // 1.71: volume slider in Advanced too
                 }
                 toggle("hudstripA", "HUD stats strip", gSet.hudStrip, "Small top-centre strip: profile, players, nearest, fps");
+                toggle("compassbarA", "Compass bar", gSet.compassBar, "Top-centre compass strip with N / E / S / W"); // 1.79
                 toggle("fpsgraphA", "FPS sparkline", gSet.fpsGraph, "Tiny frame-rate graph at the top-left");
                 toggle("hitmarkerA", "Hit marker", gSet.hitMarker, "Small X at the crosshair when the trigger fires");
                 toggle("fovpulseA", "FOV pulse", gSet.fovPulse, "The FOV circle breathes while a target is locked");
@@ -3270,6 +3393,14 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
                     "When aim target is lost, keep a soft fallback target (last locked) instead of dropping aim");
                 toggle("autosaveA", "Auto-save settings", gSet.autoSave, "Write the config every 30 s when something changed");
                 toggle("autounbindA", "Smart rebind", gSet.autoUnbind, "Rebinding a key frees it from the other slot instead of warning");
+                toggle("battlemode", "Battle mode", gSet.battleMode,
+                    "Hide loot and container extras while an enemy is close"); // 1.79
+                if (gSet.battleMode.load()) {
+                    float bmRange = gSet.battleModeRange.load();
+                    if (widgets::sliderRow("battlerange", "Battle range", &bmRange, 10.f, 200.f, "%.0f m",
+                            "Hide extras when an enemy is inside this distance"))
+                        gSet.battleModeRange = bmRange; // 1.79
+                }
                 widgets::sectionLabel("PERFORMANCE");
                 // 1.24: overlay performance sliders (Advanced view).
                 {

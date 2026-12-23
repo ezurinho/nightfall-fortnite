@@ -1332,3 +1332,58 @@ Sources checked: Vespra SDK API (`/api/sdk/v1/`, `/resolve`), 44.10 SDK export
 Zenith, Aware, Arcane, LEX V2), and public Fortnite external repos
 (Popstar-Fortnite-External, imp1338/Fortnite-External). Live Fortnite
 verification is still not possible in this environment.
+
+## 1.79 research: aim feel, trigger distance, battle mode, compass bar
+
+What was still missing or weak after 1.78:
+
+- The aimbot had smoothing and reaction time but no deadzone (a ring where
+  the mouse is left alone) and no max speed cap. Many public tools list both.
+- There was one aim key. Public tools commonly list a second aim keybind.
+- The FOV circle and FOV arrows still used the global aim FOV even when the
+  1.78 per-weapon profiles changed the aimbot FOV. The triggerbot had no
+  separate max distance and no shotgun-only mode.
+- Loot and container extras stayed on screen during close fights. Public
+  tools list a battle mode that hides extras when an enemy is close.
+- The radar had a compass ring but no top-centre compass bar.
+
+Research findings:
+
+- Calamari, Felonious Funnery, Modding Central, Vivid, ForgeCheats and fncheat
+  all list aim deadzone, max distance, secondary aim keybind, trigger distance
+  and trigger filters. ForgeCheats and fncheat also list a battle mode and a
+  compass bar. ForgeCheats lists deadzone visualization and max speed caps.
+- Public external UI layouts (simply-codes/Fortnite-External-P2C and the
+  gmh5225 Fortnite external source) confirm that deadzone, max distance and
+  trigger distance are separate controls in the aim and trigger panels.
+- 1.79 needs no new memory offsets. It only adds local settings and a render
+  fix, so old offsets.json files keep working with no extra reads.
+
+Decisions:
+
+- Deadzone is a radial check around the crosshair. Inside the ring the aimbot
+  sends no mouse movement. The optional deadzone circle draws the same radius.
+- Max speed replaces the fixed 60 px per tick clamp with a 5-200 px slider.
+- The second aim key shares the same hold / latch path as the first key and
+  joins the same bind conflict check.
+- The FOV circle and FOV arrows resolve the held weapon profile the same way
+  the aimbot does, so the visuals match the real aim radius.
+- Trigger distance uses 0 = same as aim max distance, so old configs keep the
+  old behavior. Shotgun-only uses the same weapon classes as the aim profiles.
+- Battle mode hides loot and container ESP and radar loot / container blips.
+  It is active when aim is locked or an enemy is inside the battle range. A
+  small `BATTLE MODE` chip shows when it is on.
+- The compass bar draws N / E / S / W, 15-degree ticks and the numeric heading
+  at the top centre. It is off by default.
+
+Still skipped: rank ESP (no simple rank field in the 44.10
+`AFortPlayerStateAthena` dump), animal ESP (no verified class names), and live
+verification of the existing offsets and class names. The fixture tests prove
+the reader against a fake graph; a live `--verify` is still needed.
+
+Sources checked: Calamari Fortnite External page, Felonious Funnery Fortnite
+External page, Modding Central Fortnite External feature list, Vivid Fortnite
+Cheats page, ForgeCheats GHOST Fortnite page, fncheat features page, public
+DeepWiki notes for simply-codes/Fortnite-External-P2C and gmh5225 Fortnite
+external source. Live Fortnite verification is still not possible in this
+environment.

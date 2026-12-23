@@ -5,7 +5,7 @@ Read-only external overlay for **Fortnite** (Unreal Engine 5,
 rights, follows a public pointer chain, and draws in its own layered window.
 No DLL injection, no hooks, no writes to the game process.
 
-[![Download nightfall.exe](https://img.shields.io/badge/Download-v1.78-2f855a?style=for-the-badge&logo=github)](https://github.com/ezurinho/nightfall-fortnite/releases/latest)
+[![Download nightfall.exe](https://img.shields.io/badge/Download-v1.79-2f855a?style=for-the-badge&logo=github)](https://github.com/ezurinho/nightfall-fortnite/releases/latest)
 
 ## What it does
 
@@ -42,10 +42,16 @@ No DLL injection, no hooks, no writes to the game process.
   filter. Optional per-weapon profiles (rifle, shotgun, SMG, pistol, sniper,
   other) set FOV, smooth and hitbox for each weapon class. Optional projectile
   lead predicts travel time and bullet drop from the weapon projectile speed
-  and gravity. Moves the mouse with relative `SendInput`.
+  and gravity. New deadzone slider leaves the mouse alone inside a small ring,
+  new max speed slider caps the aim step, and a second aim key can be bound.
+  The FOV circle and FOV arrows now follow the weapon profile FOV. Optional
+  filled FOV circle and deadzone ring help tuning. Moves the mouse with
+  relative `SendInput`.
 - **Triggerbot**: delayed, randomized click inside a pixel radius. Tests the
   chosen hitbox plus head, neck, spine and pelvis, and has its own visible-only
-  filter. Safety toggles: scoped only, head only and never while holding LMB.
+  filter. Safety toggles: scoped only, head only, never while holding LMB and
+  shotgun only. A separate trigger max distance slider can override the aim
+  max distance.
 - **Menu**: Simple and Advanced views, five themes (Aurora, Midnight, Neon,
   Glass, Ember) with live window previews, RGB accent option, Reduce motion
   toggle, undo/redo, Legit / Legit+ / Semi-rage / Rage presets, profile share,
@@ -57,6 +63,11 @@ No DLL injection, no hooks, no writes to the game process.
   choice is saved.
 - **HUD stats strip**: fps, 1% low, peak fps, average frame time, local clock,
   uptime, session hits, best chain, peak hits per minute and a `LOW` fps warning.
+  Optional top-centre compass bar with N / E / S / W, 15-degree ticks and the
+  current heading.
+- **Battle mode**: when an enemy is close or aim is locked, the overlay hides
+  loot and container ESP and radar loot / container blips. A `BATTLE MODE` chip
+  shows when it is active. The range is adjustable (10-200 m).
 - **Info page**: Advanced view has a nearby player list sorted by distance
   (name, distance, level, state flags, platform, kills, weapon / ammo, team,
   knocked / bot / hidden) and a Spectators card with watcher names and
@@ -65,7 +76,9 @@ No DLL injection, no hooks, no writes to the game process.
   missing. The HUD adds a "watching: ..." line under the spectator badge.
 - **Current settings**: hit chain window slider (300-2000 ms), three profile
   quick slots, aim toggle, head dot, trigger-requires-aim, per-weapon aim
-  profiles, projectile lead, trigger scoped / head / LMB safety, loot rarity,
+  profiles, projectile lead, deadzone, max speed, filled FOV, deadzone circle,
+  second aim key, trigger scoped / head / LMB / shotgun safety, trigger max
+  distance, battle mode and range, compass bar, loot rarity,
   range, category, weapon type and ammo type filters, container ESP with kind
   toggles and range, radar compass, north-up mode, grid, corner position, loot
   blips and container blips, dim hidden players, health / shield / overshield
@@ -93,7 +106,7 @@ The release exe is unsigned.
 
 ```bat
 build.bat        :: build nightfall.exe
-tests.bat        :: headless checks (6723 checks, 0 failures at 1.78)
+tests.bat        :: headless checks (6786 checks, 0 failures at 1.79)
 ```
 
 Start Fortnite, get in a match, then run `run.bat` (`--no-console`).
@@ -141,12 +154,14 @@ docs/                offsets notes, render previews, research notes
 
 ## Tested and not tested
 
-- Tested headless: `tests.bat` prints **6723 checks, 0 failures** at 1.78.
+- Tested headless: `tests.bat` prints **6786 checks, 0 failures** at 1.79.
   The checks cover projection, name decrypt, JSON, offsets loading, humanize
   helpers, FName decode, radar basis and compass angles, loot filters,
   categories, weapon types and ammo types, container filters and class names,
-  aim profiles, projectile lead, radar grid and corners, talking / reboot
-  flags, spectator text, hidden tint, vitals bars, player info labels, level text,
+  aim profiles, projectile lead, aim deadzone, max speed, trigger distance,
+  shotgun-only trigger, battle mode, compass bar, radar grid and corners,
+  talking / reboot flags, spectator text, hidden tint, vitals bars, player
+  info labels, level text,
   ammo / reload text, storm zone math, next zone arrow and radar mapping,
   nearby player rows, trigger bone order, visibility gates, beep WAV builder,
   HUD/layout helpers, menu geometry and compact layout, config round-trips,
@@ -172,7 +187,9 @@ docs/                offsets notes, render previews, research notes
   `--verify` in a match. The FName decoder, container class names, the
   weapon FText layout, the vehicle pointer and the safe zone component scan
   may differ in live builds; the reader falls back to empty text, hides the
-  field or keeps the pickup-only loot walk.
+  field or keeps the pickup-only loot walk. 1.79 adds no new memory offsets;
+  the new aim, trigger, battle mode and compass settings are local and use the
+  existing weapon chain.
 - **The packaged exe was not launched on the user's PC** in this round. The
   build and tests ran headless.
 - A read-only external overlay still has a visible process handle and window to

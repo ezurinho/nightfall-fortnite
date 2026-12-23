@@ -887,6 +887,63 @@ inline AimPriority aimPriorityNext(int current)
     return static_cast<AimPriority>(next > 2 ? 0 : next);
 }
 
+// 1.79: aim deadzone. True when the target is inside the deadzone radius, so
+// the aimbot leaves the mouse alone and does not fight small hand movement.
+inline bool aimDeadzoneBlock(float dx, float dy, float deadzone)
+{
+    if (!(deadzone > 0.f) || !std::isfinite(deadzone)) return false;
+    return dx * dx + dy * dy < deadzone * deadzone;
+}
+
+// 1.79: clamp one aim step to the max speed in pixels per tick.
+inline void clampAimStep(float& dx, float& dy, float maxStep)
+{
+    if (!(maxStep > 0.f) || !std::isfinite(maxStep)) return;
+    if (dx > maxStep) dx = maxStep;
+    if (dx < -maxStep) dx = -maxStep;
+    if (dy > maxStep) dy = maxStep;
+    if (dy < -maxStep) dy = -maxStep;
+}
+
+// 1.79: trigger max distance. 0 means use the aim max distance.
+inline float effectiveTriggerMaxDistance(float triggerMax, float aimMax)
+{
+    return triggerMax > 0.f ? triggerMax : aimMax;
+}
+
+// 1.79: battle mode hides loot and container extras when aim is locked or an
+// enemy is inside the battle range.
+inline bool battleModeActive(bool enabled, bool aimLocked, double nearestEnemyM, float rangeM)
+{
+    if (!enabled) return false;
+    if (aimLocked) return true;
+    if (!(rangeM > 0.f) || !std::isfinite(rangeM)) return false;
+    return nearestEnemyM >= 0.0 && nearestEnemyM <= static_cast<double>(rangeM);
+}
+
+// 1.79: compass bar offset in px for a mark angle. Returns 1e9 when the mark
+// is outside the visible span. yaw 0 = north (+X), 90 = east (+Y).
+inline float compassBarOffset(float markDeg, float yawDeg, float halfWidth, float spanDeg)
+{
+    if (!(halfWidth > 0.f) || !(spanDeg > 0.f) || !std::isfinite(markDeg) || !std::isfinite(yawDeg))
+        return 1.0e9f;
+    float d = std::fmod(markDeg - yawDeg, 360.f);
+    if (d > 180.f) d -= 360.f;
+    if (d < -180.f) d += 360.f;
+    if (std::fabs(d) > spanDeg * 0.5f) return 1.0e9f;
+    return d / (spanDeg * 0.5f) * halfWidth;
+}
+
+// 1.79: compass heading 0..359 from a yaw angle.
+inline int compassHeading(float yawDeg)
+{
+    if (!std::isfinite(yawDeg)) return 0;
+    float d = std::fmod(yawDeg, 360.f);
+    if (d < 0.f) d += 360.f;
+    int h = static_cast<int>(d + 0.5f) % 360;
+    return h < 0 ? h + 360 : h;
+}
+
 // 1.78: per-weapon aim tuning. The profile index matches LootWeaponClass
 // (0 rifle, 1 shotgun, 2 SMG, 3 pistol, 4 sniper, 5 other).
 struct AimTuning {
@@ -1635,6 +1692,13 @@ inline LootWeaponClass lootWeaponClass(const std::string& raw)
 inline int aimProfileIndex(const std::string& weapon)
 {
     return static_cast<int>(lootWeaponClass(weapon));
+}
+
+// 1.79: shotgun-only trigger. Uses the same weapon classes as the aim profiles.
+inline bool triggerWeaponAllowed(bool shotgunOnly, const std::string& weapon)
+{
+    if (!shotgunOnly) return true;
+    return aimProfileIndex(weapon) == 1;
 }
 
 inline bool lootWeaponClassVisible(LootWeaponClass cls, bool rifles, bool shotguns, bool smgs,
