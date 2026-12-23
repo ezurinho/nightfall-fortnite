@@ -270,6 +270,14 @@ inline int jsonInt(const nlohmann::json& section, const char* key, int fallback)
     return section[key].get<int>();
 }
 
+// 1.75: bit mask in a bitfield byte (1..0xFF); bad values keep the fallback.
+inline uintptr_t jsonMask(const nlohmann::json& section, const char* key, uintptr_t fallback)
+{
+    if (!section.is_object() || !section.contains(key)) return fallback;
+    const uintptr_t value = jsonHex(section, key, fallback);
+    return (value > 0 && value <= 0xFF) ? value : fallback;
+}
+
 struct Offsets {
     std::string module = "FortniteClient-Win64-Shipping.exe";
     std::string build;
@@ -302,6 +310,9 @@ struct Offsets {
     uintptr_t bIsDying = 0, bIsDBNO = 0, bIsABot = 0, platform = 0;
     uintptr_t killScore = 0; // 1.73: AFortPlayerStateAthena::KillScore (int32)
     uintptr_t botMask = 0x08; // 44.x bIsABot is a bitfield byte (old dump mask 0x8)
+    // 1.75: optional player state flags (0 = off).
+    uintptr_t bIsCrouched = 0, bIsSliding = 0, bIsSkydiving = 0, bIsParachuteOpen = 0;
+    uintptr_t crouchedMask = 0x02, slidingMask = 0x40; // ACharacter bit 1, AFortPawn bit 6
     uintptr_t spectators = 0, spectatorArray = 0x48; // 1.11: local pawn spectator list
     // 1.71: optional vitals on the PlayerState (AFortPlayerStateZone). 0 = off.
     uintptr_t health = 0, maxHealth = 0, shield = 0, maxShield = 0;
@@ -314,6 +325,7 @@ struct Offsets {
     // 1.73: held weapon name: pawn -> CurrentWeapon -> WeaponData -> ItemName (FText).
     uintptr_t weaponCurrent = 0, weaponData = 0, weaponItemName = 0;
     uintptr_t weaponAmmo = 0, weaponReloading = 0; // 1.74: AmmoCount int32, bIsReloadingWeapon bit 0
+    uintptr_t bIsTargeting = 0, targetingMask = 0x40; // 1.75: AFortWeapon bIsTargeting bit 6
     // 1.74: safe zone / storm circle (optional; 0 = off).
     uintptr_t zoneComponents = 0x258, zoneComponentsAlt = 0x268;
     uintptr_t zoneIndicator = 0, zoneRadius = 0, zoneNextRadius = 0, zoneNextNextRadius = 0;
@@ -396,6 +408,12 @@ struct Offsets {
             const uintptr_t loadedMask = jsonHex(p, "bIsABotMask", 0x08);
             if (loadedMask > 0 && loadedMask <= 0xFF) botMask = loadedMask;
         }
+        bIsCrouched = jsonHex(p, "bIsCrouched", bIsCrouched);
+        bIsSliding = jsonHex(p, "bIsSliding", bIsSliding);
+        bIsSkydiving = jsonHex(p, "bIsSkydiving", bIsSkydiving);
+        bIsParachuteOpen = jsonHex(p, "bIsParachuteOpen", bIsParachuteOpen);
+        crouchedMask = jsonMask(p, "bIsCrouchedMask", crouchedMask);
+        slidingMask = jsonMask(p, "bIsSlidingMask", slidingMask);
         platform = jsonHex(p, "Platform", platform);
         killScore = jsonHex(p, "KillScore", killScore);
         spectators = jsonHex(p, "Spectators", spectators);
@@ -419,6 +437,8 @@ struct Offsets {
         weaponItemName = jsonHex(w, "ItemName", weaponItemName);
         weaponAmmo = jsonHex(w, "AmmoCount", weaponAmmo);
         weaponReloading = jsonHex(w, "bIsReloadingWeapon", weaponReloading);
+        bIsTargeting = jsonHex(w, "bIsTargeting", bIsTargeting);
+        targetingMask = jsonMask(w, "bIsTargetingMask", targetingMask);
 
         const auto& z = j.contains("zone") ? j["zone"] : nlohmann::json::object();
         zoneComponents = jsonHex(z, "Components", zoneComponents);
@@ -546,6 +566,12 @@ struct Player {
     int ammo = 0; // 1.74: current ammo in the held weapon
     bool hasAmmo = false;
     bool reloading = false;
+    // 1.75: optional player state flags.
+    bool crouched = false;
+    bool sliding = false;
+    bool targeting = false;
+    bool skydiving = false;
+    bool parachute = false;
     // 1.71: optional vitals from the PlayerState (AFortPlayerStateZone).
     float health = 0.f, maxHealth = 0.f;
     float shield = 0.f, maxShield = 0.f;
@@ -581,11 +607,14 @@ inline std::vector<NearbyRow> nearbyPlayerRows(const std::vector<Player>& player
     for (const Player* p : list) {
         if (out.size() >= maxRows) break;
         NearbyRow row;
-        row.name = p->name.empty() ? "player" : p->name;
+        row.name = clipText(p->name.empty() ? "player" : p->name, 16);
         row.distance = p->distance;
         row.visible = p->visible;
         row.bot = p->bot;
         std::string detail = std::to_string(static_cast<int>(std::lround(p->distance))) + " m";
+        const std::string state = playerStateText(p->crouched, p->sliding, p->targeting,
+            p->skydiving, p->parachute, true);
+        if (!state.empty()) detail += " \u00b7 " + state;
         const std::string info = playerInfoText(p->platform, p->hasPlatform, p->kills, p->hasKills,
             p->weapon, p->hasWeapon, true, true, true, p->ammo, p->hasAmmo, p->reloading, true);
         if (!info.empty()) detail += " \u00b7 " + info;
@@ -593,7 +622,7 @@ inline std::vector<NearbyRow> nearbyPlayerRows(const std::vector<Player>& player
         if (p->dbno) detail += " \u00b7 knocked";
         if (p->bot) detail += " \u00b7 bot";
         if (!p->visible) detail += " \u00b7 hidden";
-        row.detail = detail;
+        row.detail = clipText(detail, 72);
         out.push_back(std::move(row));
     }
     return out;
@@ -875,31 +904,51 @@ public:
                     p.hasKills = true;
                 }
             }
-            if (readWeapon && off_.weaponCurrent != 0) {
-                const uintptr_t weapon = pm_.readOr<uintptr_t>(p.pawn + off_.weaponCurrent, 0);
-                if (wraith::Process::plausible(weapon)) {
-                    if (off_.weaponData != 0 && off_.weaponItemName != 0) {
-                        const uintptr_t weaponDataPtr = pm_.readOr<uintptr_t>(weapon + off_.weaponData, 0);
-                        if (wraith::Process::plausible(weaponDataPtr)) {
-                            const std::string wname = readFText(weaponDataPtr + off_.weaponItemName);
-                            if (!wname.empty()) {
-                                p.weapon = wname;
-                                p.hasWeapon = true;
-                            }
+            // 1.75: optional state flags on the pawn (bitfield masks from offsets).
+            if (off_.bIsCrouched != 0) {
+                const uint8_t flags = pm_.readOr<uint8_t>(p.pawn + off_.bIsCrouched, 0);
+                p.crouched = (flags & static_cast<uint8_t>(off_.crouchedMask)) != 0;
+            }
+            if (off_.bIsSliding != 0) {
+                const uint8_t flags = pm_.readOr<uint8_t>(p.pawn + off_.bIsSliding, 0);
+                p.sliding = (flags & static_cast<uint8_t>(off_.slidingMask)) != 0;
+            }
+            if (off_.bIsSkydiving != 0)
+                p.skydiving = pm_.readOr<uint8_t>(p.pawn + off_.bIsSkydiving, 0) != 0;
+            if (off_.bIsParachuteOpen != 0)
+                p.parachute = pm_.readOr<uint8_t>(p.pawn + off_.bIsParachuteOpen, 0) != 0;
+
+            uintptr_t weapon = 0;
+            if (off_.weaponCurrent != 0 && (readWeapon || off_.bIsTargeting != 0)) {
+                weapon = pm_.readOr<uintptr_t>(p.pawn + off_.weaponCurrent, 0);
+                if (!wraith::Process::plausible(weapon)) weapon = 0;
+            }
+            if (readWeapon && weapon != 0) {
+                if (off_.weaponData != 0 && off_.weaponItemName != 0) {
+                    const uintptr_t weaponDataPtr = pm_.readOr<uintptr_t>(weapon + off_.weaponData, 0);
+                    if (wraith::Process::plausible(weaponDataPtr)) {
+                        const std::string wname = readFText(weaponDataPtr + off_.weaponItemName);
+                        if (!wname.empty()) {
+                            p.weapon = wname;
+                            p.hasWeapon = true;
                         }
-                    }
-                    if (off_.weaponAmmo != 0) {
-                        const int32_t ammo = pm_.readOr<int32_t>(weapon + off_.weaponAmmo, -1);
-                        if (ammo >= 0 && ammo <= 100000) {
-                            p.ammo = ammo;
-                            p.hasAmmo = true;
-                        }
-                    }
-                    if (off_.weaponReloading != 0) {
-                        const uint8_t flags = pm_.readOr<uint8_t>(weapon + off_.weaponReloading, 0);
-                        p.reloading = (flags & 1u) != 0;
                     }
                 }
+                if (off_.weaponAmmo != 0) {
+                    const int32_t ammo = pm_.readOr<int32_t>(weapon + off_.weaponAmmo, -1);
+                    if (ammo >= 0 && ammo <= 100000) {
+                        p.ammo = ammo;
+                        p.hasAmmo = true;
+                    }
+                }
+                if (off_.weaponReloading != 0) {
+                    const uint8_t flags = pm_.readOr<uint8_t>(weapon + off_.weaponReloading, 0);
+                    p.reloading = (flags & 1u) != 0;
+                }
+            }
+            if (weapon != 0 && off_.bIsTargeting != 0) {
+                const uint8_t flags = pm_.readOr<uint8_t>(weapon + off_.bIsTargeting, 0);
+                p.targeting = (flags & static_cast<uint8_t>(off_.targetingMask)) != 0;
             }
 
             // 1.71: optional vitals on the PlayerState. Offsets default to 0,

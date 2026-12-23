@@ -5,7 +5,7 @@ Read-only external overlay for **Fortnite** (Unreal Engine 5,
 rights, follows a public pointer chain, and draws in its own layered window.
 No DLL injection, no hooks, no writes to the game process.
 
-[![Download nightfall.exe](https://img.shields.io/badge/Download-v1.74-2f855a?style=for-the-badge&logo=github)](https://github.com/ezurinho/nightfall-fortnite/releases/latest)
+[![Download nightfall.exe](https://img.shields.io/badge/Download-v1.75-2f855a?style=for-the-badge&logo=github)](https://github.com/ezurinho/nightfall-fortnite/releases/latest)
 
 ## What it does
 
@@ -14,7 +14,8 @@ No DLL injection, no hooks, no writes to the game process.
   the visibility check marks as hidden. Optional health, shield and overshield
   bars sit left of the box when the `player.Health` / `player.Shield` offsets
   are in `offsets.json` (they ship in the default file). Optional info line
-  with platform, kills, held weapon and ammo / reload state.
+  with platform, kills, held weapon, ammo / reload state and player state
+  flags (crouch, slide, ADS, skydive, glide).
 - **Loot ESP**: names, rarity colors and optional distance labels, with a
   minimum rarity filter, its own loot range and category filters (weapons,
   ammo, heals, materials, other).
@@ -22,7 +23,8 @@ No DLL injection, no hooks, no writes to the game process.
   mode, smart off-camera markers, FOV arrows, optional loot blips, storm
   circles (current safe zone and next circle) and a nearest-enemy distance
   chip. A HUD chip shows the storm phase, timer, distance and inside / outside
-  status.
+  status. When you are outside the next circle, the chip adds the distance to
+  it and turns yellow.
 - **Aimbot**: humanized aiming with ease curves, jitter, reaction delay, target
   stickiness, hitbox choice, velocity prediction and its own visible-only
   filter. Moves the mouse with relative `SendInput`.
@@ -41,13 +43,16 @@ No DLL injection, no hooks, no writes to the game process.
 - **HUD stats strip**: fps, 1% low, peak fps, average frame time, local clock,
   uptime, session hits, best chain, peak hits per minute and a `LOW` fps warning.
 - **Info page**: Advanced view has a nearby player list sorted by distance
-  (name, distance, platform, kills, weapon / ammo, team, knocked / bot /
-  hidden) and a storm row in the runtime card.
+  (name, distance, state flags, platform, kills, weapon / ammo, team, knocked /
+  bot / hidden). Long names and details are clipped with `...`. The runtime
+  card has a storm row and falls back to the camera position when the local
+  root is missing.
 - **Current settings**: hit chain window slider (300-2000 ms), three profile
   quick slots, aim toggle, head dot, trigger-requires-aim, loot rarity, range
   and category filters, radar compass, north-up mode and loot blips, dim
   hidden players, health / shield / overshield bars, player info line
-  (platform, kills, weapon, ammo / reload), storm circle and zone chip,
+  (platform, kills, weapon, ammo / reload, state flags), storm circle and
+  zone chip with next circle warning,
   separate aim / trigger visible-only filters, beep volume, menu scale, custom
   binds and two panic keys (`END` hide, `F12` disable aim/trigger/ESP).
 - **Auto-update**: at launch and every 10 minutes the app checks GitHub for a
@@ -70,7 +75,7 @@ The release exe is unsigned.
 
 ```bat
 build.bat        :: build nightfall.exe
-tests.bat        :: headless checks (6252 checks, 0 failures at 1.74)
+tests.bat        :: headless checks (6315 checks, 0 failures at 1.75)
 ```
 
 Start Fortnite, get in a match, then run `run.bat` (`--no-console`).
@@ -117,7 +122,7 @@ docs/                offsets notes, render previews, research notes
 
 ## Tested and not tested
 
-- Tested headless: `tests.bat` prints **6252 checks, 0 failures** at 1.74.
+- Tested headless: `tests.bat` prints **6315 checks, 0 failures** at 1.75.
   The checks cover projection, name decrypt, JSON, offsets loading, humanize
   helpers, radar basis and compass angles, loot filters and categories, hidden
   tint, vitals bars, player info labels, ammo / reload text, storm zone math

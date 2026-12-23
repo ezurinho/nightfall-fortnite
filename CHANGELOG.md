@@ -1,5 +1,33 @@
 # nightfall changelog
 
+## 1.75 - player state flags, next zone warning, nearby list fixes
+
+- Player state flags: each player can show crouch, slide, ADS, skydive and
+  glide on the info line. New "State flags" toggle in Advanced > Visuals >
+  PLAYER INFO (on by default). Also shown in the target HUD chip, the Visuals
+  preview and the Advanced Info page nearby list.
+- State flag offsets: `player.bIsCrouched` 0x440 bit 1 (mask 0x02),
+  `player.bIsSliding` 0x768 bit 6 (mask 0x40),
+  `player.bIsSkydiving` 0x243b, `player.bIsParachuteOpen` 0x243c and
+  `weapon.bIsTargeting` 0x1298 bit 6 (mask 0x40). Masks are optional keys
+  (`bIsCrouchedMask`, `bIsSlidingMask`, `bIsTargetingMask`). Old
+  offsets.json files without these keys do no extra reads and the flags stay
+  off.
+- Next zone warning: the zone chip now adds "next N m" when you are outside
+  the next circle, and the chip turns yellow while you need to rotate. The
+  Info page Storm row falls back to the camera position when the local root is
+  missing.
+- Nearby list fixes: the Advanced Info page now reads the held weapon and ammo
+  even when the ESP info toggles are off. Long names and details are clipped
+  with "..." so they never overlap the label.
+- `--verify` and `--info` read full info: `--verify` prints a zone line,
+  state flags and weapon / ammo per player. `--info` adds `crouched`,
+  `sliding`, `targeting`, `skydiving`, `parachute` and computed zone
+  fields (`distance_m`, `inside`, `next_distance_m`, `next_inside`).
+- Preview tool: the ESP scene and Info page show state flags and the next zone
+  warning.
+- Version 1.75 everywhere; 6315 checks.
+
 ## 1.74 - storm circle, ammo / reload, nearby players
 
 - Storm / safe zone ESP: the radar draws the current safe zone circle and the
