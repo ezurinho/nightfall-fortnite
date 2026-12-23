@@ -28,7 +28,9 @@ State readState(nf::Game& game, bool fullInfo)
         || gSet.advancedView.load();
     st.listOk = game.readPlayers(st.players, st.camera, readWeapon);
     st.listCount = static_cast<int>(st.players.size());
-    if (gSet.lootEsp.load() || gSet.radarLoot.load()) game.readLoot(st.loot, st.camera);
+    if (gSet.lootEsp.load() || gSet.radarLoot.load() || gSet.containerEsp.load() || gSet.radarContainers.load())
+        game.readWorld(st.loot, st.containers, st.camera); // 1.77: loot + containers in one walk
+    if (gSet.spectators.load() || fullInfo) game.readSpectators(st.spectators); // 1.77: spectator names
     if (fullInfo || gSet.stormEsp.load()) game.readZone(st.zone); // 1.74: storm circle
     return st;
 }

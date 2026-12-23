@@ -1477,9 +1477,9 @@ inline std::string playerInfoText(const std::string& platform, bool hasPlatform,
 }
 
 // 1.75: compact player state flags for the info line and nearby list.
-// 1.76: adds driving and storm flags.
+// 1.76: adds driving and storm flags. 1.77: adds redeploy and jetpack flags.
 inline std::string playerStateText(bool crouched, bool sliding, bool targeting, bool skydiving, bool parachute,
-    bool show = true, bool driving = false, bool inStorm = false)
+    bool show = true, bool driving = false, bool inStorm = false, bool redeploy = false, bool jetpack = false)
 {
     if (!show) return {};
     std::string out;
@@ -1494,6 +1494,8 @@ inline std::string playerStateText(bool crouched, bool sliding, bool targeting, 
     if (parachute) add("glide");
     if (driving) add("driving");
     if (inStorm) add("storm");
+    if (redeploy) add("redeploy");
+    if (jetpack) add("jetpack");
     return out;
 }
 
@@ -1595,13 +1597,43 @@ inline bool lootWeaponClassVisible(LootWeaponClass cls, bool rifles, bool shotgu
     }
 }
 
+// 1.77: ammo type for the loot ammo filters.
+enum class LootAmmoClass { Light = 0, Medium, Heavy, Shells, Rockets, Other };
+
+inline LootAmmoClass lootAmmoClass(const std::string& raw)
+{
+    const std::string s = lowerAscii(raw);
+    if (s.empty()) return LootAmmoClass::Other;
+    if (containsNoCase(s, "shell") || containsNoCase(s, "shotgun ammo")) return LootAmmoClass::Shells;
+    if (containsNoCase(s, "rocket") || containsNoCase(s, "explosive") || containsNoCase(s, "grenade")
+        || containsNoCase(s, "missile")) return LootAmmoClass::Rockets;
+    if (containsNoCase(s, "heavy")) return LootAmmoClass::Heavy;
+    if (containsNoCase(s, "medium")) return LootAmmoClass::Medium;
+    if (containsNoCase(s, "light")) return LootAmmoClass::Light;
+    return LootAmmoClass::Other;
+}
+
+inline bool lootAmmoClassVisible(LootAmmoClass cls, bool light, bool medium, bool heavy,
+    bool shells, bool rockets, bool other)
+{
+    switch (cls) {
+    case LootAmmoClass::Light: return light;
+    case LootAmmoClass::Medium: return medium;
+    case LootAmmoClass::Heavy: return heavy;
+    case LootAmmoClass::Shells: return shells;
+    case LootAmmoClass::Rockets: return rockets;
+    default: return other;
+    }
+}
+
 // 1.76: all loot filters in one place so the ESP and the radar apply the same
-// rules (rarity, range, category and weapon type).
+// rules (rarity, range, category and weapon type). 1.77: ammo types.
 struct LootFilter {
     int minRarity = 0;
     float maxDistance = 250.f;
     bool weapons = true, ammo = true, heals = true, materials = true, other = true;
     bool rifles = true, shotguns = true, smgs = true, pistols = true, snipers = true, otherGuns = true;
+    bool ammoLight = true, ammoMedium = true, ammoHeavy = true, ammoShells = true, ammoRockets = true, ammoOther = true;
 
     bool passes(const std::string& name, int rarity, double distance) const
     {
@@ -1611,9 +1643,61 @@ struct LootFilter {
         if (cat == LootCategory::Weapon
             && !lootWeaponClassVisible(lootWeaponClass(name), rifles, shotguns, smgs, pistols, snipers, otherGuns))
             return false;
+        if (cat == LootCategory::Ammo
+            && !lootAmmoClassVisible(lootAmmoClass(name), ammoLight, ammoMedium, ammoHeavy,
+                ammoShells, ammoRockets, ammoOther))
+            return false;
         return true;
     }
 };
+
+// 1.77: world containers and spectator list entries.
+enum class ContainerKind { Chest = 0, AmmoBox, Llama, SupplyDrop, Vehicle, Generic };
+
+struct Spectator {
+    std::string name;
+    std::string platform;
+    bool hasPlatform = false;
+};
+
+// 1.77: container ESP filters (kind and range).
+struct ContainerFilter {
+    bool chests = true, ammo = true, llamas = true, supply = true, vehicles = true;
+    float maxDistance = 200.f;
+
+    bool passes(ContainerKind kind, double distance) const
+    {
+        if (!std::isfinite(distance) || distance < 0.0) return false;
+        if (maxDistance > 0.f && distance > maxDistance) return false;
+        switch (kind) {
+        case ContainerKind::Chest: return chests;
+        case ContainerKind::AmmoBox: return ammo;
+        case ContainerKind::Llama: return llamas;
+        case ContainerKind::SupplyDrop: return supply;
+        case ContainerKind::Vehicle: return vehicles;
+        default: return chests || ammo || llamas || supply || vehicles;
+        }
+    }
+};
+
+// 1.77: spectator list text for the HUD and Info page.
+inline std::string spectatorListText(const std::vector<Spectator>& list, size_t maxNames = 3)
+{
+    if (list.empty()) return {};
+    if (maxNames == 0) maxNames = 1;
+    std::string out;
+    size_t shown = 0;
+    for (const auto& s : list) {
+        if (shown >= maxNames) break;
+        std::string part = s.name.empty() ? "player" : s.name;
+        if (s.hasPlatform && !s.platform.empty()) part += " (" + platformShortName(s.platform) + ")";
+        if (!out.empty()) out += ", ";
+        out += part;
+        ++shown;
+    }
+    if (list.size() > shown) out += " +" + std::to_string(list.size() - shown);
+    return clipText(out, 64);
+}
 
 // Visibility gate for aim and trigger: the global visible-only filter and the
 // per-feature filter both hide players the render check marks as hidden.

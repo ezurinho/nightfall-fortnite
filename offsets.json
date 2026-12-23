@@ -33,7 +33,23 @@
     "LastRenderTimeAlt": "0x32C",
     "ServerWorldTime": "0x2B0",
     "DeltaSeconds": "0x7E4",
-    "ActorLocation": "0x138"
+    "ActorLocation": "0x138",
+    "GNames": "0x1C603B00",
+    "UObjectClass": "0x20",
+    "UObjectName": "0x18"
+  },
+  "fname": {
+    "Pool": "0x1C603B00",
+    "ChunkOff": "0x10",
+    "EntryStride": 2,
+    "HdrShift": 0,
+    "HdrMask": "0x3FF",
+    "HdrXor": "0x5F",
+    "WideBit": 15,
+    "NumberedIdOff": 2,
+    "NumberedNumOff": 6,
+    "NumberedSize": "0xA",
+    "IndexFallback": "0xC67C4A66"
   },
   "player": {
     "LocalPlayers": "0x38",
@@ -59,12 +75,18 @@
     "CurrentVehicle": "0x2dd0",
     "bIsInAnyStorm": "0x2860",
     "bIsInAnyStormMask": "0x01",
+    "bInGliderRedeploy": "0x243E",
+    "bInGliderRedeployMask": "0x04",
+    "bIsUsingJetpack": "0x243F",
+    "bIsUsingJetpackMask": "0x40",
     "Platform": "0x408",
     "HabaneroComponent": "0x9A0",
     "MeshLastSubmit": "0x0",
     "MeshLastRender": "0x0",
     "Spectators": "0xB48",
     "SpectatorArray": "0x48",
+    "SpectatorItemSize": "0x18",
+    "SpectatorItemState": "0x10",
     "Health": "0xD9C",
     "MaxHealth": "0xDA0",
     "Shield": "0xDA4",
@@ -115,7 +137,9 @@
   "loot": {
     "SpawnSourceOverride": "0xBC8",
     "SearchedFlags": "0xD32",
+    "SearchedMask": "0x10",
     "SearchText": "0xD90",
+    "HighestRarity": "0xD30",
     "ChosenRandomUpgrade": "0xC14",
     "PickupItemDef": "0x380"
   },

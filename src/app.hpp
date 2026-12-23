@@ -206,6 +206,23 @@ struct Settings {
     std::atomic<bool> lootPistols{ true };
     std::atomic<bool> lootSnipers{ true };
     std::atomic<bool> lootOtherGuns{ true };
+    // 1.77: ammo type filters for loot ESP and radar loot blips.
+    std::atomic<bool> lootAmmoLight{ true };
+    std::atomic<bool> lootAmmoMedium{ true };
+    std::atomic<bool> lootAmmoHeavy{ true };
+    std::atomic<bool> lootAmmoShells{ true };
+    std::atomic<bool> lootAmmoRockets{ true };
+    std::atomic<bool> lootAmmoOther{ true };
+    // 1.77: container ESP (chests, ammo boxes, llamas, supply drops, vehicles).
+    std::atomic<bool> containerEsp{ false };
+    std::atomic<bool> containerChests{ true };
+    std::atomic<bool> containerAmmo{ true };
+    std::atomic<bool> containerLlamas{ true };
+    std::atomic<bool> containerSupply{ true };
+    std::atomic<bool> containerVehicles{ true };
+    std::atomic<float> containerRange{ 200.f };
+    std::atomic<bool> containerDistance{ true };
+    std::atomic<bool> radarContainers{ false };
     std::atomic<bool> radarLoot{ false };
     std::atomic<bool> stormEsp{ true }; // 1.74: storm circle on radar + zone HUD chip
 };
@@ -241,6 +258,8 @@ extern std::atomic<uintptr_t> gAimTarget;
 struct State {
     std::vector<nf::Player> players;
     std::vector<nf::LootItem> loot; // 1.11: world loot actors
+    std::vector<nf::ContainerItem> containers; // 1.77: chests, ammo boxes, supply drops, vehicles
+    std::vector<nf::Spectator> spectators; // 1.77: local pawn spectator list
     nf::SafeZone zone{}; // 1.74: safe zone / storm circle
     nf::Camera camera{};
     uintptr_t world = 0;

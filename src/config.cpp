@@ -311,6 +311,22 @@ void loadSettings(const nlohmann::json& j)
     gSet.lootPistols = jsonBool(s, "loot_pistols", gSet.lootPistols.load());
     gSet.lootSnipers = jsonBool(s, "loot_snipers", gSet.lootSnipers.load());
     gSet.lootOtherGuns = jsonBool(s, "loot_other_guns", gSet.lootOtherGuns.load());
+    // 1.77: ammo type filters and container ESP.
+    gSet.lootAmmoLight = jsonBool(s, "loot_ammo_light", gSet.lootAmmoLight.load());
+    gSet.lootAmmoMedium = jsonBool(s, "loot_ammo_medium", gSet.lootAmmoMedium.load());
+    gSet.lootAmmoHeavy = jsonBool(s, "loot_ammo_heavy", gSet.lootAmmoHeavy.load());
+    gSet.lootAmmoShells = jsonBool(s, "loot_ammo_shells", gSet.lootAmmoShells.load());
+    gSet.lootAmmoRockets = jsonBool(s, "loot_ammo_rockets", gSet.lootAmmoRockets.load());
+    gSet.lootAmmoOther = jsonBool(s, "loot_ammo_other", gSet.lootAmmoOther.load());
+    gSet.containerEsp = jsonBool(s, "container_esp", gSet.containerEsp.load());
+    gSet.containerChests = jsonBool(s, "container_chests", gSet.containerChests.load());
+    gSet.containerAmmo = jsonBool(s, "container_ammo", gSet.containerAmmo.load());
+    gSet.containerLlamas = jsonBool(s, "container_llamas", gSet.containerLlamas.load());
+    gSet.containerSupply = jsonBool(s, "container_supply", gSet.containerSupply.load());
+    gSet.containerVehicles = jsonBool(s, "container_vehicles", gSet.containerVehicles.load());
+    gSet.containerRange = clampFloat(jsonFloat(s, "container_range", gSet.containerRange.load()), 20.f, 500.f);
+    gSet.containerDistance = jsonBool(s, "container_distance", gSet.containerDistance.load());
+    gSet.radarContainers = jsonBool(s, "radar_containers", gSet.radarContainers.load());
     app::gMenuScale = clampInt(static_cast<int>(jsonFloat(s, "menu_scale", static_cast<float>(app::gMenuScale.load()))), 80, 140);
     if (s.contains("name_filter") && s["name_filter"].is_string()) {
         const std::string f = s["name_filter"].get<std::string>();
@@ -403,6 +419,11 @@ void resetSettingsDefaults()
     gSet.showLevel = true;
     gSet.lootRifles = true; gSet.lootShotguns = true; gSet.lootSmgs = true;
     gSet.lootPistols = true; gSet.lootSnipers = true; gSet.lootOtherGuns = true;
+    gSet.lootAmmoLight = true; gSet.lootAmmoMedium = true; gSet.lootAmmoHeavy = true;
+    gSet.lootAmmoShells = true; gSet.lootAmmoRockets = true; gSet.lootAmmoOther = true;
+    gSet.containerEsp = false; gSet.containerChests = true; gSet.containerAmmo = true;
+    gSet.containerLlamas = true; gSet.containerSupply = true; gSet.containerVehicles = true;
+    gSet.containerRange = 200.f; gSet.containerDistance = true; gSet.radarContainers = false;
     app::gMenuScale = 100;
     for (int i = 0; i < 32; ++i) gSet.nameFilter[i].store(0);
 }
@@ -552,6 +573,21 @@ bool saveSettings(const std::string& path)
         { "loot_pistols", gSet.lootPistols.load() },
         { "loot_snipers", gSet.lootSnipers.load() },
         { "loot_other_guns", gSet.lootOtherGuns.load() },
+        { "loot_ammo_light", gSet.lootAmmoLight.load() },
+        { "loot_ammo_medium", gSet.lootAmmoMedium.load() },
+        { "loot_ammo_heavy", gSet.lootAmmoHeavy.load() },
+        { "loot_ammo_shells", gSet.lootAmmoShells.load() },
+        { "loot_ammo_rockets", gSet.lootAmmoRockets.load() },
+        { "loot_ammo_other", gSet.lootAmmoOther.load() },
+        { "container_esp", gSet.containerEsp.load() },
+        { "container_chests", gSet.containerChests.load() },
+        { "container_ammo", gSet.containerAmmo.load() },
+        { "container_llamas", gSet.containerLlamas.load() },
+        { "container_supply", gSet.containerSupply.load() },
+        { "container_vehicles", gSet.containerVehicles.load() },
+        { "container_range", gSet.containerRange.load() },
+        { "container_distance", gSet.containerDistance.load() },
+        { "radar_containers", gSet.radarContainers.load() },
         { "menu_scale", app::gMenuScale.load() },
         { "name_filter", std::string(gSet.nameFilter[0].load() == 0 ? "" : nameFilterString()) }
     };
@@ -621,9 +657,20 @@ std::string stateJson(const State& state, const std::string& offsetsBuild)
         pj["parachute"] = p.parachute;
         pj["driving"] = p.driving;
         pj["in_storm"] = p.inStorm;
+        pj["redeploy"] = p.redeploy;
+        pj["jetpack"] = p.jetpack;
         j["players"].push_back(pj);
     }
     j["loot"] = state.loot.size();
+    j["containers"] = state.containers.size();
+    j["spectators"] = nlohmann::json::array();
+    for (const auto& s : state.spectators) {
+        nlohmann::json sj;
+        sj["name"] = s.name;
+        sj["platform"] = s.platform;
+        sj["has_platform"] = s.hasPlatform;
+        j["spectators"].push_back(sj);
+    }
     j["camera_ok"] = state.camera.valid;
     if (state.zone.valid) {
         nlohmann::json zj;
@@ -770,6 +817,21 @@ std::string exportProfileJson()
         { "loot_pistols", gSet.lootPistols.load() },
         { "loot_snipers", gSet.lootSnipers.load() },
         { "loot_other_guns", gSet.lootOtherGuns.load() },
+        { "loot_ammo_light", gSet.lootAmmoLight.load() },
+        { "loot_ammo_medium", gSet.lootAmmoMedium.load() },
+        { "loot_ammo_heavy", gSet.lootAmmoHeavy.load() },
+        { "loot_ammo_shells", gSet.lootAmmoShells.load() },
+        { "loot_ammo_rockets", gSet.lootAmmoRockets.load() },
+        { "loot_ammo_other", gSet.lootAmmoOther.load() },
+        { "container_esp", gSet.containerEsp.load() },
+        { "container_chests", gSet.containerChests.load() },
+        { "container_ammo", gSet.containerAmmo.load() },
+        { "container_llamas", gSet.containerLlamas.load() },
+        { "container_supply", gSet.containerSupply.load() },
+        { "container_vehicles", gSet.containerVehicles.load() },
+        { "container_range", gSet.containerRange.load() },
+        { "container_distance", gSet.containerDistance.load() },
+        { "radar_containers", gSet.radarContainers.load() },
         { "menu_scale", app::gMenuScale.load() },
         { "name_filter", std::string(gSet.nameFilter[0].load() == 0 ? "" : nameFilterString()) }
     };
