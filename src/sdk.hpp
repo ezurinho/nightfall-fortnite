@@ -2,6 +2,7 @@
 
 #include "memory.hpp"
 #include "espmodel.hpp"
+#include "fname.hpp"
 
 #include <nlohmann/json.hpp>
 
@@ -9,6 +10,7 @@
 #include <cstdint>
 #include <fstream>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 // Fortnite (Unreal Engine 5) external reader.
@@ -338,6 +340,14 @@ struct Offsets {
     uintptr_t zonePaused = 0, zoneTimeRemainingPaused = 0;
     // 1.11: world loot ESP
     uintptr_t lootPickupDef = 0, rarityIndex = 0;
+    // 1.77: container ESP, FName class names and spectator names.
+    uintptr_t lootSearchedFlags = 0, lootSearchedMask = 0x10;
+    uintptr_t lootSearchText = 0, lootHighestRarity = 0;
+    uintptr_t gnames = 0, uobjectClass = 0x20, uobjectName = 0x18;
+    FNameParams fname{};
+    uintptr_t spectatorItemSize = 0x18, spectatorItemState = 0x10;
+    uintptr_t bInGliderRedeploy = 0, redeployMask = 0x04;
+    uintptr_t bIsUsingJetpack = 0, jetpackMask = 0x40;
 
     // bones
     int boneHead = 68, boneNeck = 67, boneSpine = 5, bonePelvis = 2;
@@ -394,6 +404,28 @@ struct Offsets {
             rotationLayout = c["RotationLayout"].get<std::string>();
         rotationB = jsonHex(c, "RotationB", rotationB);
         rotationC = jsonHex(c, "RotationC", rotationC);
+        gnames = jsonHex(c, "GNames", gnames);
+        uobjectClass = jsonHex(c, "UObjectClass", uobjectClass);
+        uobjectName = jsonHex(c, "UObjectName", uobjectName);
+
+        const auto& fn = j.contains("fname") ? j["fname"] : nlohmann::json::object();
+        fname.pool = jsonHex(fn, "Pool", fname.pool);
+        fname.chunkOff = jsonHex(fn, "ChunkOff", fname.chunkOff);
+        fname.entryStride = jsonHex(fn, "EntryStride", fname.entryStride);
+        fname.hdrShift = jsonHex(fn, "HdrShift", fname.hdrShift);
+        fname.hdrMask = jsonHex(fn, "HdrMask", fname.hdrMask);
+        fname.hdrXor = jsonHex(fn, "HdrXor", fname.hdrXor);
+        fname.wideBit = jsonHex(fn, "WideBit", fname.wideBit);
+        fname.numberedIdOff = jsonHex(fn, "NumberedIdOff", fname.numberedIdOff);
+        fname.numberedNumOff = jsonHex(fn, "NumberedNumOff", fname.numberedNumOff);
+        fname.numberedSize = jsonHex(fn, "NumberedSize", fname.numberedSize);
+        fname.indexFallback = jsonHex(fn, "IndexFallback", fname.indexFallback);
+        if (gnames == 0) gnames = fname.pool;
+        if (fname.pool == 0) fname.pool = gnames;
+        if (fname.entryStride < 1 || fname.entryStride > 8) fname.entryStride = 2;
+        if (fname.hdrMask == 0 || fname.hdrMask > 0xFFFF) fname.hdrMask = 0x3FF;
+        if (fname.hdrShift > 15) fname.hdrShift = 0;
+        if (fname.wideBit > 15) fname.wideBit = 15;
 
         const auto& p = j.contains("player") ? j["player"] : nlohmann::json::object();
         localPlayers = jsonHex(p, "LocalPlayers", localPlayers);
@@ -425,6 +457,13 @@ struct Offsets {
         inStormMask = jsonMask(p, "bIsInAnyStormMask", inStormMask);
         spectators = jsonHex(p, "Spectators", spectators);
         spectatorArray = jsonHex(p, "SpectatorArray", spectatorArray);
+        spectatorItemSize = jsonHex(p, "SpectatorItemSize", spectatorItemSize);
+        spectatorItemState = jsonHex(p, "SpectatorItemState", spectatorItemState);
+        if (spectatorItemSize < 8 || spectatorItemSize > 64) spectatorItemSize = 0x18;
+        bInGliderRedeploy = jsonHex(p, "bInGliderRedeploy", bInGliderRedeploy);
+        redeployMask = jsonMask(p, "bInGliderRedeployMask", redeployMask);
+        bIsUsingJetpack = jsonHex(p, "bIsUsingJetpack", bIsUsingJetpack);
+        jetpackMask = jsonMask(p, "bIsUsingJetpackMask", jetpackMask);
         health = jsonHex(p, "Health", health);
         maxHealth = jsonHex(p, "MaxHealth", maxHealth);
         shield = jsonHex(p, "Shield", shield);
@@ -486,6 +525,10 @@ struct Offsets {
 
         const auto& l = j.contains("loot") ? j["loot"] : nlohmann::json::object();
         lootPickupDef = jsonHex(l, "PickupItemDef", lootPickupDef);
+        lootSearchedFlags = jsonHex(l, "SearchedFlags", lootSearchedFlags);
+        lootSearchedMask = jsonMask(l, "SearchedMask", lootSearchedMask);
+        lootSearchText = jsonHex(l, "SearchText", lootSearchText);
+        lootHighestRarity = jsonHex(l, "HighestRarity", lootHighestRarity);
         const auto& pk = j.contains("pickup") ? j["pickup"] : nlohmann::json::object();
         rarityIndex = jsonHex(pk, "RarityIndex", rarityIndex);
 
@@ -583,6 +626,8 @@ struct Player {
     bool parachute = false;
     bool driving = false; // 1.76: CurrentVehicle is a valid pointer
     bool inStorm = false; // 1.76: bIsInAnyStorm bit
+    bool redeploy = false; // 1.77: bInGliderRedeploy bit
+    bool jetpack = false; // 1.77: bIsUsingJetpack bit
     // 1.71: optional vitals from the PlayerState (AFortPlayerStateZone).
     float health = 0.f, maxHealth = 0.f;
     float shield = 0.f, maxShield = 0.f;
@@ -625,7 +670,7 @@ inline std::vector<NearbyRow> nearbyPlayerRows(const std::vector<Player>& player
         std::string detail = std::to_string(static_cast<int>(std::lround(p->distance))) + " m";
         if (p->hasLevel && p->level > 0) detail += " \u00b7 Lv " + std::to_string(p->level);
         const std::string state = playerStateText(p->crouched, p->sliding, p->targeting,
-            p->skydiving, p->parachute, true, p->driving, p->inStorm);
+            p->skydiving, p->parachute, true, p->driving, p->inStorm, p->redeploy, p->jetpack);
         if (!state.empty()) detail += " \u00b7 " + state;
         const std::string info = playerInfoText(p->platform, p->hasPlatform, p->kills, p->hasKills,
             p->weapon, p->hasWeapon, true, true, true, p->ammo, p->hasAmmo, p->reloading, true,
@@ -649,6 +694,73 @@ struct LootItem {
     double distance = 0.0;
     int rarity = 0; // 0..5 (grey, green, blue, purple, gold, mythic)
 };
+
+// 1.77: world containers and vehicles.
+struct ContainerItem {
+    uintptr_t actor = 0;
+    ContainerKind kind = ContainerKind::Generic;
+    std::string label;
+    Vec3 location{};
+    double distance = 0.0;
+    int rarity = 0;
+};
+
+// 1.77: class name helpers for the world actor walk.
+inline bool isPickupClass(const std::string& cls)
+{
+    if (!containsNoCase(cls, "FortPickup")) return false;
+    return !containsNoCase(cls, "Effect") && !containsNoCase(cls, "Component")
+        && !containsNoCase(cls, "Capsule") && !containsNoCase(cls, "Movement");
+}
+
+inline bool isContainerClass(const std::string& cls)
+{
+    return containsNoCase(cls, "BuildingContainer") || containsNoCase(cls, "Tiered_Chest")
+        || containsNoCase(cls, "Tiered_Ammo") || containsNoCase(cls, "Llama");
+}
+
+inline bool isSupplyDropClass(const std::string& cls)
+{
+    return containsNoCase(cls, "SupplyDrop");
+}
+
+inline bool isVehicleClass(const std::string& cls)
+{
+    return containsNoCase(cls, "Vehicle") || containsNoCase(cls, "Valet_")
+        || containsNoCase(cls, "Meatball") || containsNoCase(cls, "Motorboat")
+        || containsNoCase(cls, "Biplane") || containsNoCase(cls, "Helicopter")
+        || containsNoCase(cls, "Tank");
+}
+
+inline std::string vehicleLabelFromClass(const std::string& cls)
+{
+    if (containsNoCase(cls, "Valet_")) return "Car";
+    if (containsNoCase(cls, "Motorboat") || containsNoCase(cls, "Boat")) return "Boat";
+    if (containsNoCase(cls, "Biplane") || containsNoCase(cls, "Plane")) return "Plane";
+    if (containsNoCase(cls, "Helicopter") || containsNoCase(cls, "Chopper")) return "Heli";
+    if (containsNoCase(cls, "Tank")) return "Tank";
+    if (containsNoCase(cls, "Meatball")) return "Vehicle";
+    return "Vehicle";
+}
+
+inline ContainerKind containerKindFromClass(const std::string& cls, const std::string& searchText, std::string& label)
+{
+    const std::string text = searchText.empty() ? cls : searchText;
+    if (containsNoCase(cls, "Tiered_Chest") || containsNoCase(text, "chest")) {
+        label = "Chest";
+        return ContainerKind::Chest;
+    }
+    if (containsNoCase(cls, "Tiered_Ammo") || containsNoCase(text, "ammo")) {
+        label = "Ammo Box";
+        return ContainerKind::AmmoBox;
+    }
+    if (containsNoCase(cls, "Llama") || containsNoCase(text, "llama")) {
+        label = "Llama";
+        return ContainerKind::Llama;
+    }
+    label = "Container";
+    return ContainerKind::Generic;
+}
 
 class Game {
 public:
@@ -716,11 +828,55 @@ public:
         return cam;
     }
 
-    // 1.11: world loot walk: UWorld -> PersistentLevel -> Actors (TArray), each
-    // actor location from RootComponent+0x138 or UWorld.ActorLocation (0x138).
-    bool readLoot(std::vector<LootItem>& out, const Camera& cam) const
+    // 1.77: reads the actor class name from UObject::Class -> UClass::Name (FName).
+    std::string readClassName(uintptr_t actor) const
+    {
+        if (off_.gnames == 0 || off_.uobjectClass == 0 || off_.uobjectName == 0) return {};
+        const uintptr_t cls = pm_.readOr<uintptr_t>(actor + off_.uobjectClass, 0);
+        if (!wraith::Process::plausible(cls)) return {};
+        const auto it = classNameCache_.find(cls);
+        if (it != classNameCache_.end()) return it->second;
+        const uint32_t raw = pm_.readOr<uint32_t>(cls + off_.uobjectName, 0);
+        std::string name = readFName(raw);
+        if (classNameCache_.size() > 4096) classNameCache_.clear();
+        classNameCache_[cls] = name;
+        return name;
+    }
+
+    // 1.77: spectator list with names and platforms from the local pawn.
+    bool readSpectators(std::vector<Spectator>& out) const
     {
         out.clear();
+        if (off_.spectators == 0 || !wraith::Process::plausible(localPawn_)) return false;
+        const uintptr_t list = pm_.readOr<uintptr_t>(localPawn_ + off_.spectators, 0);
+        if (!wraith::Process::plausible(list)) return false;
+        const uintptr_t data = pm_.readOr<uintptr_t>(list + off_.spectatorArray, 0);
+        int32_t count = 0;
+        if (!wraith::Process::plausible(data) || !pm_.readT(list + off_.spectatorArray + 8, count)) return false;
+        if (count <= 0 || count > 16) return false;
+        for (int i = 0; i < count; ++i) {
+            const uintptr_t item = data + static_cast<uintptr_t>(i) * off_.spectatorItemSize;
+            const uintptr_t state = pm_.readOr<uintptr_t>(item + off_.spectatorItemState, 0);
+            if (!wraith::Process::plausible(state)) continue;
+            Spectator s;
+            s.name = readName(state);
+            if (off_.platform != 0) {
+                const std::string plat = readFString(state + off_.platform);
+                if (!plat.empty()) {
+                    s.platform = plat;
+                    s.hasPlatform = true;
+                }
+            }
+            out.push_back(std::move(s));
+        }
+        return true;
+    }
+
+    // 1.77: one actor walk for pickups, containers, supply drops and vehicles.
+    bool readWorld(std::vector<LootItem>& loot, std::vector<ContainerItem>& containers, const Camera& cam) const
+    {
+        loot.clear();
+        containers.clear();
         if (!off_.actors || !wraith::Process::plausible(world_)) return false;
         uintptr_t level = 0;
         if (off_.persistentLevel != 0)
@@ -732,39 +888,96 @@ public:
         if (!wraith::Process::plausible(data) || !pm_.readT(actorsArray + 8, count)) return false;
         if (count <= 0 || count > 20000) return false;
         const int limit = count > 6000 ? 6000 : count;
+        const bool useNames = off_.gnames != 0 && off_.uobjectClass != 0 && off_.uobjectName != 0;
         for (int i = 0; i < limit; ++i) {
             const uintptr_t actor = pm_.readOr<uintptr_t>(data + static_cast<uintptr_t>(i) * 8, 0);
             if (!wraith::Process::plausible(actor)) continue;
-            LootItem item;
-            item.actor = actor;
-            Vec3 loc{};
-            bool haveLoc = false;
-            if (off_.actorLocation != 0 && pm_.readT(actor + off_.actorLocation, loc) && plausibleVec(loc))
-                haveLoc = true;
-            if (!haveLoc && off_.rootComponent != 0 && off_.componentToWorld != 0) {
-                const uintptr_t root = pm_.readOr<uintptr_t>(actor + off_.rootComponent, 0);
-                if (wraith::Process::plausible(root)
-                    && pm_.readT(root + off_.componentToWorld + 0x20, loc) && plausibleVec(loc))
-                    haveLoc = true;
+            std::string cls;
+            if (useNames) {
+                cls = readClassName(actor);
+                if (cls.empty()) {
+                    // FName failed: keep the old pickup-only path so loot ESP still works.
+                    cls.clear();
+                }
             }
-            if (!haveLoc) continue;
-            uintptr_t def = 0;
-            if (off_.lootPickupDef != 0)
-                def = pm_.readOr<uintptr_t>(actor + off_.lootPickupDef, 0);
-            if (!wraith::Process::plausible(def)) continue;
-            item.name = readFStringName(def);
-            if (item.name.empty() || item.name.size() < 3) continue;
-            if (item.name.find("Default") != std::string::npos) continue;
-            item.location = loc;
-            if (off_.rarityIndex != 0)
-                item.rarity = pm_.readOr<int32_t>(actor + off_.rarityIndex, 0);
+            const bool pickup = !useNames || cls.empty() || isPickupClass(cls);
+            const bool container = useNames && !cls.empty() && isContainerClass(cls);
+            const bool supply = useNames && !cls.empty() && isSupplyDropClass(cls);
+            const bool vehicle = useNames && !cls.empty() && isVehicleClass(cls);
+            if (!pickup && !container && !supply && !vehicle) continue;
+            Vec3 loc{};
+            if (!readActorLocation(actor, loc)) continue;
+            double dist = 0.0;
             if (cam.valid) {
                 const Vec3 d = loc - cam.location;
-                item.distance = std::sqrt(dot(d, d)) / 100.0;
+                dist = std::sqrt(dot(d, d)) / 100.0;
             }
-            out.push_back(std::move(item));
+            if (pickup) {
+                LootItem item;
+                item.actor = actor;
+                uintptr_t def = 0;
+                if (off_.lootPickupDef != 0)
+                    def = pm_.readOr<uintptr_t>(actor + off_.lootPickupDef, 0);
+                if (!wraith::Process::plausible(def)) continue;
+                item.name = readFStringName(def);
+                if (item.name.empty() || item.name.size() < 3) continue;
+                if (item.name.find("Default") != std::string::npos) continue;
+                item.location = loc;
+                if (off_.rarityIndex != 0)
+                    item.rarity = pm_.readOr<int32_t>(actor + off_.rarityIndex, 0);
+                item.distance = dist;
+                loot.push_back(std::move(item));
+                continue;
+            }
+            if (container) {
+                if (off_.lootSearchedFlags != 0) {
+                    const uint8_t flags = pm_.readOr<uint8_t>(actor + off_.lootSearchedFlags, 0);
+                    if ((flags & static_cast<uint8_t>(off_.lootSearchedMask)) != 0) continue;
+                }
+                std::string searchText;
+                if (off_.lootSearchText != 0)
+                    searchText = readFText(actor + off_.lootSearchText);
+                ContainerItem item;
+                item.actor = actor;
+                item.kind = containerKindFromClass(cls, searchText, item.label);
+                item.location = loc;
+                item.distance = dist;
+                if (off_.lootHighestRarity != 0) {
+                    const int32_t r = pm_.readOr<int32_t>(actor + off_.lootHighestRarity, 0);
+                    if (r >= 0 && r <= 5) item.rarity = r;
+                }
+                containers.push_back(std::move(item));
+                continue;
+            }
+            if (supply) {
+                ContainerItem item;
+                item.actor = actor;
+                item.kind = ContainerKind::SupplyDrop;
+                item.label = "Supply Drop";
+                item.location = loc;
+                item.distance = dist;
+                item.rarity = 5;
+                containers.push_back(std::move(item));
+                continue;
+            }
+            if (vehicle) {
+                ContainerItem item;
+                item.actor = actor;
+                item.kind = ContainerKind::Vehicle;
+                item.label = vehicleLabelFromClass(cls);
+                item.location = loc;
+                item.distance = dist;
+                containers.push_back(std::move(item));
+            }
         }
         return true;
+    }
+
+    // 1.11: world loot walk (pickups only; kept for callers and tests).
+    bool readLoot(std::vector<LootItem>& out, const Camera& cam) const
+    {
+        std::vector<ContainerItem> ignored;
+        return readWorld(out, ignored, cam);
     }
 
     // 1.74: safe zone / storm circle. The indicator lives on the game state
@@ -945,6 +1158,14 @@ public:
                 const uint8_t flags = pm_.readOr<uint8_t>(p.pawn + off_.bIsInAnyStorm, 0);
                 p.inStorm = (flags & static_cast<uint8_t>(off_.inStormMask)) != 0;
             }
+            if (off_.bInGliderRedeploy != 0) {
+                const uint8_t flags = pm_.readOr<uint8_t>(p.pawn + off_.bInGliderRedeploy, 0);
+                p.redeploy = (flags & static_cast<uint8_t>(off_.redeployMask)) != 0;
+            }
+            if (off_.bIsUsingJetpack != 0) {
+                const uint8_t flags = pm_.readOr<uint8_t>(p.pawn + off_.bIsUsingJetpack, 0);
+                p.jetpack = (flags & static_cast<uint8_t>(off_.jetpackMask)) != 0;
+            }
 
             uintptr_t weapon = 0;
             if (off_.weaponCurrent != 0 && (readWeapon || off_.bIsTargeting != 0)) {
@@ -1066,6 +1287,60 @@ private:
         return pm_.readT(rotPtr, rot);
     }
 
+    bool readActorLocation(uintptr_t actor, Vec3& loc) const
+    {
+        if (off_.actorLocation != 0 && pm_.readT(actor + off_.actorLocation, loc) && plausibleVec(loc))
+            return true;
+        if (off_.rootComponent != 0 && off_.componentToWorld != 0) {
+            const uintptr_t root = pm_.readOr<uintptr_t>(actor + off_.rootComponent, 0);
+            if (wraith::Process::plausible(root)
+                && pm_.readT(root + off_.componentToWorld + 0x20, loc) && plausibleVec(loc))
+                return true;
+        }
+        return false;
+    }
+
+    std::string readFName(uint32_t raw) const
+    {
+        if (off_.gnames == 0 || raw == 0) return {};
+        const uint32_t index = fnameIndexFromRaw(raw, static_cast<uint32_t>(off_.fname.indexFallback));
+        return readFNameByIndex(index, 0);
+    }
+
+    std::string readFNameByIndex(uint32_t index, int depth) const
+    {
+        if (index == 0 || depth > 2) return {};
+        const uintptr_t pool = pm_.base() + off_.gnames;
+        const uintptr_t chunk = index >> 16;
+        const uintptr_t offset = index & 0xFFFFu;
+        const uintptr_t block = pm_.readOr<uintptr_t>(pool + off_.fname.chunkOff + chunk * 8, 0);
+        if (!wraith::Process::plausible(block)) return {};
+        const uintptr_t entry = block + offset * off_.fname.entryStride;
+        uint16_t hdr = 0;
+        if (!pm_.readT(entry, hdr)) return {};
+        if (fnameEntryNumbered(hdr, off_.fname)) {
+            uint32_t baseId = 0, rawNum = 0;
+            if (!pm_.readT(entry + off_.fname.numberedIdOff, baseId)) return {};
+            if (!pm_.readT(entry + off_.fname.numberedNumOff, rawNum)) return {};
+            const uint32_t num = fnameNumberFromRaw(rawNum);
+            std::string base = readFNameByIndex(baseId, depth + 1);
+            if (base.empty())
+                base = readFNameByIndex(fnameIndexFromRaw(baseId, static_cast<uint32_t>(off_.fname.indexFallback)), depth + 1);
+            if (base.empty()) return {};
+            if (num > 0) base += "_" + std::to_string(num - 1);
+            return base;
+        }
+        const uint32_t len = fnameEntryLen(hdr, off_.fname);
+        const bool wide = fnameEntryWide(hdr, off_.fname);
+        if (len == 0 || len > 1024) return {};
+        const uint32_t bytes = wide ? len * 2u : len;
+        std::vector<uint8_t> data(bytes);
+        if (!pm_.read(entry + 2, data.data(), data.size())) return {};
+        std::string out;
+        if (!fnameDecodeChars(data.data(), len, wide, out)) return {};
+        return out;
+    }
+
     bool walkWorld()
     {
         engine_ = pm_.readOr<uintptr_t>(pm_.base() + off_.gEngine, 0);
@@ -1142,7 +1417,7 @@ private:
     {
         uintptr_t data = 0;
         if (!pm_.readT(addr, data) || !wraith::Process::plausible(data)) return {};
-        for (uintptr_t off : { uintptr_t(0x8), uintptr_t(0x28), uintptr_t(0x30) }) {
+        for (uintptr_t off : { uintptr_t(0x8), uintptr_t(0x20), uintptr_t(0x28), uintptr_t(0x30) }) {
             const std::string s = readFString(data + off);
             if (!s.empty()) return s;
         }
@@ -1290,6 +1565,7 @@ private:
     uintptr_t controller_ = 0;
     uintptr_t localPawn_ = 0;
     uintptr_t gameState_ = 0;
+    mutable std::unordered_map<uintptr_t, std::string> classNameCache_;
 };
 
 } // namespace nf

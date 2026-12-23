@@ -136,6 +136,16 @@ int main(int argc, char** argv)
         app::gSnapshot.state.zone.finishShrinkTime = 160.f;
         app::gSnapshot.state.zone.worldTime = 120.f;
         app::gSnapshot.state.zone.hasNext = true;
+        app::gSnapshot.state.spectators = {
+            { "Ttv_SweatyBuilder", "Windows", true },
+            { "RampKing99", "Switch", true },
+        };
+        app::gSnapshot.state.containers = {
+            { 0x3001, nf::ContainerKind::Chest, "Chest", { 600.0, 120.0, -80.0 }, 6.2, 4 },
+            { 0x3002, nf::ContainerKind::AmmoBox, "Ammo Box", { 760.0, -220.0, -80.0 }, 8.0, 0 },
+            { 0x3003, nf::ContainerKind::SupplyDrop, "Supply Drop", { 1200.0, 260.0, -80.0 }, 12.4, 5 },
+            { 0x3004, nf::ContainerKind::Vehicle, "Car", { 900.0, -360.0, -80.0 }, 9.8, 0 },
+        };
     }
 
     ID3D11Device* device = nullptr;
@@ -324,6 +334,10 @@ int main(int argc, char** argv)
             app::gSnapshot.state.players[0].distance = 27.4;
             app::gSnapshot.state.players[1].self = true;
             app::gSnapshot.state.players[1].spectators = 2;
+            app::gSnapshot.state.spectators = {
+                { "Ttv_SweatyBuilder", "Windows", true },
+                { "RampKing99", "Switch", true },
+            };
         }
         for (int frame = 0; frame < 3; ++frame) {
             ImGui_ImplDX11_NewFrame();
@@ -603,6 +617,9 @@ int main(int argc, char** argv)
         app::gSet.showPlatform = true; app::gSet.showKills = true; app::gSet.showWeapon = true; // 1.73
         app::gSet.showAmmo = true; app::gSet.stormEsp = true; // 1.74
         app::gSet.radarLoot = true;
+        app::gSet.containerEsp = true; // 1.77: show containers in the ESP scene
+        app::gSet.radarContainers = true;
+        app::gSet.containerRange = 40.f;
         app::gSet.radarRange = 30.f; // 1.73: tighter radar so blips and loot dots spread out
         {
             std::lock_guard<std::mutex> lock(app::gSnapshot.mtx);
@@ -679,6 +696,18 @@ int main(int argc, char** argv)
                 { 0x2007, "Sniper Rifle", { 1300.0, -120.0, -80.0 }, 13.0, 4 },
             };
             for (const auto& it : items) st.loot.push_back(it);
+            st.containers.clear();
+            const nf::ContainerItem boxes[] = {
+                { 0x3001, nf::ContainerKind::Chest, "Chest", { 500.0, -260.0, -80.0 }, 5.7, 4 },
+                { 0x3002, nf::ContainerKind::AmmoBox, "Ammo Box", { 700.0, 320.0, -80.0 }, 7.8, 0 },
+                { 0x3003, nf::ContainerKind::SupplyDrop, "Supply Drop", { 1300.0, -420.0, -80.0 }, 13.7, 5 },
+                { 0x3004, nf::ContainerKind::Vehicle, "Car", { 1000.0, 420.0, -80.0 }, 10.9, 0 },
+            };
+            for (const auto& b : boxes) st.containers.push_back(b);
+            st.spectators = {
+                { "Ttv_SweatyBuilder", "Windows", true },
+                { "RampKing99", "Switch", true },
+            };
             // 1.74: sample storm circle for the HUD chip and radar rings.
             st.zone.valid = true;
             st.zone.radiusCm = 2500.f;
@@ -742,6 +771,50 @@ int main(int argc, char** argv)
                 }
                 const std::string path = prefix + "-esp.bmp";
                 std::printf("[preview] %s %s\n", path.c_str(), writeBmp(path, px, cw, ch) ? "ok" : "failed");
+                if (std::getenv("NF_PREVIEW_CONTAINERS")) {
+                    app::gSet.box = false; app::gSet.skeleton = false; app::gSet.names = false;
+                    app::gSet.distance = false; app::gSet.snaplines = false; app::gSet.headDot = false;
+                    app::gSet.lootEsp = false; app::gSet.radarLoot = false; app::gSet.containerEsp = true;
+                    app::gSet.radarContainers = true; app::gSet.crosshairOn = false;
+                    app::gSet.aimbot = false; app::gSet.fovCircle = false; app::gSet.fovArrows = false;
+                    app::gSet.targetHud = false; app::gAimTarget = 0;
+                    for (int frame = 0; frame < 4; ++frame) {
+                        ImGui_ImplDX11_NewFrame();
+                        ImGuiIO& io = ImGui::GetIO();
+                        io.DisplaySize = ImVec2(static_cast<float>(cw), static_cast<float>(ch));
+                        io.DeltaTime = 1.f / 60.f;
+                        io.MousePos = ImVec2(-FLT_MAX, -FLT_MAX);
+                        ImGui::NewFrame();
+                        ImDrawList* bg = ImGui::GetBackgroundDrawList();
+                        bg->AddRectFilledMultiColor(ImVec2(0, 0), ImVec2(cw, ch * 0.55f),
+                            IM_COL32(38, 58, 92, 255), IM_COL32(52, 78, 118, 255), IM_COL32(24, 34, 52, 255), IM_COL32(20, 28, 44, 255));
+                        bg->AddRectFilledMultiColor(ImVec2(0, ch * 0.55f), ImVec2(cw, ch),
+                            IM_COL32(28, 40, 34, 255), IM_COL32(24, 34, 30, 255), IM_COL32(12, 16, 16, 255), IM_COL32(10, 14, 14, 255));
+                        bg->AddLine(ImVec2(0, ch * 0.55f), ImVec2(cw, ch * 0.55f), IM_COL32(120, 150, 170, 60), 2.f);
+                        app::drawHud(app::gSnapshot.state);
+                        app::drawLoot();
+                        app::drawRadar();
+                        app::drawHudStrip(app::gSnapshot.state);
+                        ImGui::Render();
+                        context->OMSetRenderTargets(1, &r2, nullptr);
+                        const float clear[4] = { 0.062f, 0.068f, 0.078f, 1.f };
+                        context->ClearRenderTargetView(r2, clear);
+                        D3D11_VIEWPORT vp{}; vp.Width = static_cast<float>(cw); vp.Height = static_cast<float>(ch); vp.MaxDepth = 1.f;
+                        context->RSSetViewports(1, &vp);
+                        ImGui_ImplDX11_RenderDrawData(ImGui::GetDrawData());
+                    }
+                    context->CopyResource(s2, t2);
+                    D3D11_MAPPED_SUBRESOURCE mapped2{};
+                    if (SUCCEEDED(context->Map(s2, 0, D3D11_MAP_READ, 0, &mapped2))) {
+                        const size_t rowBytes = static_cast<size_t>(cw) * 4u;
+                        for (int y = 0; y < ch; ++y)
+                            std::memcpy(px.data() + static_cast<size_t>(y) * rowBytes,
+                                static_cast<const uint8_t*>(mapped2.pData) + static_cast<size_t>(y) * mapped2.RowPitch, rowBytes);
+                        context->Unmap(s2, 0);
+                    }
+                    const std::string cpath = prefix + "-containers.bmp";
+                    std::printf("[preview] %s %s\n", cpath.c_str(), writeBmp(cpath, px, cw, ch) ? "ok" : "failed");
+                }
                 s2->Release();
             }
             if (r2) r2->Release();

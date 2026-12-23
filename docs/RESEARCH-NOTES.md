@@ -1196,3 +1196,77 @@ underscores.dev `/api/export.json` (44.10 SDK), cheatoffsets 44.10 page and
 43.11 page snippets (`SeasonLevelUIDisplay`, `CurrentVehicle`,
 `bIsInAnyStorm`, `bIsInsideSafeZone`), itsunderscores `offsets.h`. Live
 Fortnite verification is still not possible in this environment.
+
+## 1.77 research: container ESP, spectator names, ammo type filters, redeploy / jetpack flags
+
+What was still missing or weak after 1.76:
+
+- Container ESP was the biggest missing feature. Nightfall had the level actor
+  walk and the `loot` offsets (`SearchedFlags`, `SearchText`, `HighestRarity`)
+  but no way to read actor class names, so it could only find pickups by the
+  item-definition pointer.
+- The spectator badge showed only a count. The local pawn spectator array
+  already had a `PlayerState` pointer per item, so names and platforms were
+  readable with the existing name and FString helpers.
+- Loot ammo was one broad category. Calamari's loot guide and common Fortnite
+  ESP tools split ammo by type (light, medium, heavy, shells, rockets).
+- Player state flags had crouch, slide, ADS, skydive, glide, driving and storm,
+  but not redeploy or jetpack.
+
+Research findings:
+
+- The public Vespra SDK API (`https://vespra.space/api/sdk/v1/`, build
+  `++Fortnite+Release-44.10-CL-61568780`) publishes a resolved FName decoder:
+  pool `0x1C603B00`, chunk offset `0x10`, entry stride `2`, header mask `0x3FF`,
+  header xor `0x5F`, wide bit `15`, numbered entry layout (`base id` at `+2`,
+  encoded number at `+6`, size `0xA`) and the index/number/character transforms.
+  The same API lists `core.GNames`, `core.UObjectClass` `0x20`,
+  `core.UObjectName` `0x18`, `unreflected.ftext_string` `0x20` and the
+  `FFortSpectatorZoneArray` / `FFortSpectatorZoneItem` layout (`SpectatorArray`
+  `0x48`, item size `0x18`, `PlayerState` `+0x10`).
+- Vespra `/resolve` confirms the bit masks: `ABuildingContainer::bAlreadySearched`
+  `0xD32` mask `0x10`, `AFortPlayerPawn::bInGliderRedeploy` `0x243E` mask `0x04`,
+  `AFortPlayerPawn::bIsUsingJetpack` `0x243F` mask `0x40`.
+- Public container ESP code (`gmh5225/Fortnite-Leak5`, `features.hpp`) confirms
+  the class names `Tiered_Chest` and `Tiered_Ammo` under `BuildingContainer`.
+  Other class names used by the walk: `BuildingContainer`, `Llama`,
+  `FortAthenaSupplyDrop`, `Valet_*`, `FortAthenaVehicle`, `FortPickup` /
+  `FortPickupAthena`. `FortPickupEffect` and component classes are skipped.
+- Ammo type filters are a pure string classification on the pickup name
+  (`Ammo: Light Bullets`, `Ammo: Medium Bullets`, `Ammo: Heavy Bullets`,
+  `Ammo: Shells`, `Ammo: Rockets`, `Ammo: Grenades`).
+
+Decisions:
+
+- The FName decoder lives in `src/fname.hpp` as pure helpers, with the 44.10
+  constants in `offsets.json` (`core.GNames`, `core.UObjectClass`,
+  `core.UObjectName`, `fname.*`). Old offsets.json files without `core.GNames`
+  keep the old pickup-only walk and containers stay hidden.
+- The world walk reads the actor class name once per class (cached by UClass
+  pointer) and reads the actor location only for pickups, containers, supply
+  drops and vehicles. Searched containers are skipped. Container labels come
+  from the class name or `SearchText`; chests use `HighestRarity` for color.
+- Container ESP is off by default. The master toggle is in Visuals > EXTRAS
+  (Simple and Advanced); kind toggles, range and distance label are in
+  Advanced. Radar container blips are a separate toggle in Radar > Advanced.
+- Spectator names are read from each item's PlayerState. The HUD adds a
+  "watching: ..." line under the badge, the Info page has a Spectators card,
+  `--verify` prints the list and `--info` adds a `spectators` array.
+- Ammo type filters are part of the same `LootFilter` used by the loot ESP and
+  radar loot blips. New toggles are in Advanced > Visuals > AMMO TYPES.
+- Redeploy and jetpack are optional bitfield keys with configurable masks;
+  missing keys do no extra reads and the flags stay off.
+
+Still skipped: rank ESP (no simple rank field in the 44.10
+`AFortPlayerStateAthena` dump), animal ESP (no verified class names), and live
+verification of the FName decoder and container class names. The fixture tests
+prove the decoder against encoded entries and the actor walk against a fake
+graph; a live `--verify` is still needed.
+
+Sources checked: Vespra SDK API (`/api/sdk/v1/`, `/decryptions/fname`,
+`/offsets?hex=1`, `/resolve`, `/classes/ABuildingContainer`,
+`/classes/AFortPickupAthena`, `/classes/AFortAthenaSupplyDrop`,
+`/classes/AFortAthenaVehicle`), `gmh5225/Fortnite-Leak5` `features.hpp` and
+`dllmain.cpp`, itsunderscores 44.10 SDK export, kittyhook FNamePool constants
+(cross-check for `gnames 0x1C603B00` and header constants). Live Fortnite
+verification is still not possible in this environment.

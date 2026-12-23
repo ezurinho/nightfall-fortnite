@@ -67,6 +67,24 @@ nf::LootFilter lootFilterFromSettings()
     f.pistols = gSet.lootPistols.load();
     f.snipers = gSet.lootSnipers.load();
     f.otherGuns = gSet.lootOtherGuns.load();
+    f.ammoLight = gSet.lootAmmoLight.load();
+    f.ammoMedium = gSet.lootAmmoMedium.load();
+    f.ammoHeavy = gSet.lootAmmoHeavy.load();
+    f.ammoShells = gSet.lootAmmoShells.load();
+    f.ammoRockets = gSet.lootAmmoRockets.load();
+    f.ammoOther = gSet.lootAmmoOther.load();
+    return f;
+}
+
+nf::ContainerFilter containerFilterFromSettings()
+{
+    nf::ContainerFilter f;
+    f.chests = gSet.containerChests.load();
+    f.ammo = gSet.containerAmmo.load();
+    f.llamas = gSet.containerLlamas.load();
+    f.supply = gSet.containerSupply.load();
+    f.vehicles = gSet.containerVehicles.load();
+    f.maxDistance = gSet.containerRange.load();
     return f;
 }
 
@@ -515,6 +533,14 @@ std::string snapshotState()
     j["lootRifles"] = gSet.lootRifles.load(); j["lootShotguns"] = gSet.lootShotguns.load(); // 1.76
     j["lootSmgs"] = gSet.lootSmgs.load(); j["lootPistols"] = gSet.lootPistols.load();
     j["lootSnipers"] = gSet.lootSnipers.load(); j["lootOtherGuns"] = gSet.lootOtherGuns.load();
+    j["lootAmmoLight"] = gSet.lootAmmoLight.load(); j["lootAmmoMedium"] = gSet.lootAmmoMedium.load(); // 1.77
+    j["lootAmmoHeavy"] = gSet.lootAmmoHeavy.load(); j["lootAmmoShells"] = gSet.lootAmmoShells.load();
+    j["lootAmmoRockets"] = gSet.lootAmmoRockets.load(); j["lootAmmoOther"] = gSet.lootAmmoOther.load();
+    j["containerEsp"] = gSet.containerEsp.load(); j["containerChests"] = gSet.containerChests.load();
+    j["containerAmmo"] = gSet.containerAmmo.load(); j["containerLlamas"] = gSet.containerLlamas.load();
+    j["containerSupply"] = gSet.containerSupply.load(); j["containerVehicles"] = gSet.containerVehicles.load();
+    j["containerRange"] = gSet.containerRange.load(); j["containerDistance"] = gSet.containerDistance.load();
+    j["radarContainers"] = gSet.radarContainers.load();
     return j.dump();
 }
 
@@ -605,6 +631,14 @@ void applySnapshotState(const std::string& state)
     flag("lootRifles", gSet.lootRifles); flag("lootShotguns", gSet.lootShotguns); // 1.76
     flag("lootSmgs", gSet.lootSmgs); flag("lootPistols", gSet.lootPistols);
     flag("lootSnipers", gSet.lootSnipers); flag("lootOtherGuns", gSet.lootOtherGuns);
+    flag("lootAmmoLight", gSet.lootAmmoLight); flag("lootAmmoMedium", gSet.lootAmmoMedium); // 1.77
+    flag("lootAmmoHeavy", gSet.lootAmmoHeavy); flag("lootAmmoShells", gSet.lootAmmoShells);
+    flag("lootAmmoRockets", gSet.lootAmmoRockets); flag("lootAmmoOther", gSet.lootAmmoOther);
+    flag("containerEsp", gSet.containerEsp); flag("containerChests", gSet.containerChests);
+    flag("containerAmmo", gSet.containerAmmo); flag("containerLlamas", gSet.containerLlamas);
+    flag("containerSupply", gSet.containerSupply); flag("containerVehicles", gSet.containerVehicles);
+    flt("containerRange", gSet.containerRange); flag("containerDistance", gSet.containerDistance);
+    flag("radarContainers", gSet.radarContainers);
 }
 
 // Undo stack (pure logic in undostack.hpp so it is unit tested).
@@ -873,6 +907,16 @@ void drawHud(const State& state)
                 theme::textColor, badge.c_str());
             nextY += bh + 6.f;
         }
+        const std::string names = nf::spectatorListText(state.spectators, 2);
+        if (!names.empty()) {
+            const std::string line = "watching: " + names;
+            const ImVec2 ns = widgets::textSize(theme::smallFont, 13.f, line.c_str());
+            const ImVec2 atNames(narrow ? 10.f : 18.f, nextY);
+            widgets::text(draw, theme::smallFont, 13.f, ImVec2(atNames.x + 1.f, atNames.y + 1.f),
+                IM_COL32(0, 0, 0, 180), line.c_str());
+            widgets::text(draw, theme::smallFont, 13.f, atNames, theme::mutedText, line.c_str());
+            nextY += ns.y + 4.f;
+        }
     }
 
     // 1.15: locked target chip (aimbot tracking a player): name + distance.
@@ -898,7 +942,7 @@ void drawHud(const State& state)
                     p.ammo, p.hasAmmo, p.reloading, gSet.showAmmo.load(),
                     p.level, p.hasLevel, gSet.showLevel.load()); // 1.73 / 1.74 / 1.76
                 const std::string stateText = nf::playerStateText(p.crouched, p.sliding, p.targeting,
-                    p.skydiving, p.parachute, gSet.showState.load(), p.driving, p.inStorm); // 1.75 / 1.76
+                    p.skydiving, p.parachute, gSet.showState.load(), p.driving, p.inStorm, p.redeploy, p.jetpack); // 1.75 / 1.76 / 1.77
                 if (!stateText.empty()) {
                     if (!targetInfo.empty()) targetInfo += " \u00b7 ";
                     targetInfo += stateText;
@@ -1375,7 +1419,7 @@ void drawEsp()
                 p.ammo, p.hasAmmo, p.reloading, gSet.showAmmo.load(),
                 p.level, p.hasLevel, gSet.showLevel.load()); // 1.76: level
             const std::string state = nf::playerStateText(p.crouched, p.sliding, p.targeting,
-                p.skydiving, p.parachute, gSet.showState.load(), p.driving, p.inStorm); // 1.75 / 1.76
+                p.skydiving, p.parachute, gSet.showState.load(), p.driving, p.inStorm, p.redeploy, p.jetpack); // 1.75 / 1.76 / 1.77
             if (!state.empty()) {
                 if (!info.empty()) info += " \u00b7 ";
                 info += state;
@@ -1423,37 +1467,86 @@ void drawEsp()
     }
 }
 
+// 1.77: container color by kind.
+ImU32 containerColor(nf::ContainerKind kind, int rarity)
+{
+    switch (kind) {
+    case nf::ContainerKind::Chest: {
+        int r = 0, g = 0, b = 0;
+        nf::rarityColor(rarity > 0 ? rarity : 4, r, g, b);
+        return IM_COL32(r, g, b, 235);
+    }
+    case nf::ContainerKind::AmmoBox: return IM_COL32(120, 220, 255, 235);
+    case nf::ContainerKind::Llama: return IM_COL32(255, 205, 70, 235);
+    case nf::ContainerKind::SupplyDrop: return IM_COL32(255, 120, 90, 235);
+    case nf::ContainerKind::Vehicle: return IM_COL32(120, 180, 255, 235);
+    default: return IM_COL32(210, 210, 210, 235);
+    }
+}
+
+// 1.77: chests, ammo boxes, llamas, supply drops and vehicles.
+void drawContainers(ImDrawList* draw, const State& st, int width, int height)
+{
+    if (!gSet.containerEsp.load() || st.containers.empty() || !st.camera.valid) return;
+    const ImVec2 display = ImGui::GetIO().DisplaySize;
+    const nf::ContainerFilter filter = containerFilterFromSettings();
+    const bool showDist = gSet.containerDistance.load();
+    for (const auto& item : st.containers) {
+        if (!filter.passes(item.kind, item.distance)) continue;
+        if (!nf::passesDistanceFilter(item.distance, gSet.minDistance.load())) continue;
+        float sx = 0.f, sy = 0.f;
+        if (!nf::worldToScreen(st.camera, item.location, width, height, sx, sy)) continue;
+        if (sx < -40.f || sy < -40.f || sx > display.x + 40.f || sy > display.y + 40.f) continue;
+        const ImU32 col = containerColor(item.kind, item.rarity);
+        std::string label = item.label.empty() ? "Container" : item.label;
+        if (showDist) label += " " + std::to_string(static_cast<int>(std::lround(item.distance))) + "m";
+        const ImVec2 ts = widgets::textSize(theme::tinyFont, 12.f, label.c_str());
+        const float d = 4.0f;
+        const ImVec2 pts[4] = { ImVec2(sx, sy - d), ImVec2(sx + d, sy), ImVec2(sx, sy + d), ImVec2(sx - d, sy) };
+        draw->AddConvexPolyFilled(pts, 4, IM_COL32(0, 0, 0, 150));
+        const float d2 = d - 1.2f;
+        const ImVec2 pts2[4] = { ImVec2(sx, sy - d2), ImVec2(sx + d2, sy), ImVec2(sx, sy + d2), ImVec2(sx - d2, sy) };
+        draw->AddConvexPolyFilled(pts2, 4, col);
+        widgets::text(draw, theme::tinyFont, 12.f, ImVec2(sx + 9.f, sy - ts.y * 0.5f + 1.f), IM_COL32(0, 0, 0, 190), label.c_str());
+        widgets::text(draw, theme::tinyFont, 12.f, ImVec2(sx + 8.f, sy - ts.y * 0.5f), col, label.c_str());
+    }
+}
+
 // 1.11: world loot ESP: draw non-player loot actors (names + rarity color) when
-// the loot toggle is on and the world walk produced items.
+// the loot toggle is on and the world walk produced items. 1.77: containers too.
 void drawLoot()
 {
-    if (!gSet.esp.load() || !gSet.lootEsp.load() || gPanic.load() || !snapshotReady()) return;
+    if (!gSet.esp.load() || gPanic.load() || !snapshotReady()) return;
+    if (!gSet.lootEsp.load() && !gSet.containerEsp.load()) return;
     const State st = copyState();
-    if (st.loot.empty() || !st.camera.valid) return;
+    if (!st.camera.valid) return;
     const ImVec2 display = ImGui::GetIO().DisplaySize;
     const int width = static_cast<int>(display.x);
     const int height = static_cast<int>(display.y);
     if (width < 2 || height < 2) return;
     ImDrawList* draw = ImGui::GetBackgroundDrawList();
-    const bool showLootDist = gSet.lootDistance.load();
-    const nf::LootFilter lootFilter = lootFilterFromSettings();
-    for (const auto& item : st.loot) {
-        // 1.69 / 1.73 / 1.76: rarity, range, category and weapon type filters.
-        if (!lootFilter.passes(item.name, item.rarity, item.distance)) continue;
-        if (!nf::passesDistanceFilter(item.distance, gSet.minDistance.load())) continue;
-        float sx = 0.f, sy = 0.f;
-        if (!nf::worldToScreen(st.camera, item.location, width, height, sx, sy)) continue;
-        if (sx < -40.f || sy < -40.f || sx > display.x + 40.f || sy > display.y + 40.f) continue;
-        int r = 0, g = 0, b = 0;
-        nf::rarityColor(item.rarity, r, g, b);
-        const ImU32 col = IM_COL32(r, g, b, 230);
-        const std::string label = nf::lootLabel(item.name, 22, item.distance, showLootDist);
-        const ImVec2 ts = widgets::textSize(theme::tinyFont, 12.f, label.c_str());
-        draw->AddCircleFilled(ImVec2(sx, sy), 3.f, col);
-        draw->AddCircle(ImVec2(sx, sy), 5.f, IM_COL32(0, 0, 0, 130), 12, 1.f);
-        widgets::text(draw, theme::tinyFont, 12.f, ImVec2(sx + 9.f, sy - ts.y * 0.5f + 1.f), IM_COL32(0, 0, 0, 190), label.c_str());
-        widgets::text(draw, theme::tinyFont, 12.f, ImVec2(sx + 8.f, sy - ts.y * 0.5f), col, label.c_str());
+    if (gSet.lootEsp.load() && !st.loot.empty()) {
+        const bool showLootDist = gSet.lootDistance.load();
+        const nf::LootFilter lootFilter = lootFilterFromSettings();
+        for (const auto& item : st.loot) {
+            // 1.69 / 1.73 / 1.76 / 1.77: rarity, range, category, weapon and ammo filters.
+            if (!lootFilter.passes(item.name, item.rarity, item.distance)) continue;
+            if (!nf::passesDistanceFilter(item.distance, gSet.minDistance.load())) continue;
+            float sx = 0.f, sy = 0.f;
+            if (!nf::worldToScreen(st.camera, item.location, width, height, sx, sy)) continue;
+            if (sx < -40.f || sy < -40.f || sx > display.x + 40.f || sy > display.y + 40.f) continue;
+            int r = 0, g = 0, b = 0;
+            nf::rarityColor(item.rarity, r, g, b);
+            const ImU32 col = IM_COL32(r, g, b, 230);
+            const std::string label = nf::lootLabel(item.name, 22, item.distance, showLootDist);
+            const ImVec2 ts = widgets::textSize(theme::tinyFont, 12.f, label.c_str());
+            draw->AddCircleFilled(ImVec2(sx, sy), 3.f, col);
+            draw->AddCircle(ImVec2(sx, sy), 5.f, IM_COL32(0, 0, 0, 130), 12, 1.f);
+            widgets::text(draw, theme::tinyFont, 12.f, ImVec2(sx + 9.f, sy - ts.y * 0.5f + 1.f), IM_COL32(0, 0, 0, 190), label.c_str());
+            widgets::text(draw, theme::tinyFont, 12.f, ImVec2(sx + 8.f, sy - ts.y * 0.5f), col, label.c_str());
+        }
     }
+    drawContainers(draw, st, width, height);
 }
 
 namespace {
@@ -1678,6 +1771,25 @@ void drawRadarAt(ImDrawList* draw, const ImVec2& center, float radius, float ran
             const ImVec2 pts2[4] = { ImVec2(at.x, at.y - d2), ImVec2(at.x + d2, at.y),
                 ImVec2(at.x, at.y + d2), ImVec2(at.x - d2, at.y) };
             draw->AddConvexPolyFilled(pts2, 4, IM_COL32(r, g, b, 235));
+        }
+    }
+
+    // 1.77: container blips — small squares for chests, ammo boxes, supply drops and vehicles.
+    if (gSet.radarContainers.load() && !st.containers.empty()) {
+        const nf::ContainerFilter filter = containerFilterFromSettings();
+        for (const auto& item : st.containers) {
+            if (!filter.passes(item.kind, item.distance)) continue;
+            if (!nf::passesDistanceFilter(item.distance, gSet.minDistance.load())) continue;
+            const nf::Vec3 delta = item.location - origin;
+            const nf::RadarBlip blip = nf::radarBlipWorld(
+                static_cast<float>(delta.x), static_cast<float>(delta.y), yawDeg, range, northUp);
+            if (blip.onEdge) continue;
+            const ImVec2 at(center.x + blip.x * radius, center.y - blip.y * radius);
+            const ImU32 col = containerColor(item.kind, item.rarity);
+            const float d = 2.8f;
+            draw->AddRectFilled(ImVec2(at.x - d, at.y - d), ImVec2(at.x + d, at.y + d), IM_COL32(0, 0, 0, 160), 1.f);
+            const float d2 = d - 1.0f;
+            draw->AddRectFilled(ImVec2(at.x - d2, at.y - d2), ImVec2(at.x + d2, at.y + d2), col, 1.f);
         }
     }
 
@@ -1915,7 +2027,7 @@ void drawEspPreviewPanel(ImDrawList* draw, const ImVec2& pos, float width)
             gSet.showPlatform.load(), gSet.showKills.load(), gSet.showWeapon.load(),
             24, true, false, gSet.showAmmo.load(), 42, true, gSet.showLevel.load()); // 1.76: level
         const std::string state = nf::playerStateText(true, false, true, false, false,
-            gSet.showState.load(), false, false); // 1.75
+            gSet.showState.load(), false, false, false, false); // 1.75 / 1.77
         if (!state.empty()) {
             if (!info.empty()) info += " \u00b7 ";
             info += state;
@@ -2604,6 +2716,31 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
                         toggle("lootsniper", "Snipers", gSet.lootSnipers, "Show snipers, DMRs and hunting rifles");
                         toggle("lootgunother", "Other guns", gSet.lootOtherGuns, "Show launchers, bows and other weapons");
                     }
+                    if (gSet.lootAmmo.load()) {
+                        widgets::sectionLabel("AMMO TYPES"); // 1.77
+                        toggle("lootammolight", "Light ammo", gSet.lootAmmoLight, "Show light ammo pickups");
+                        toggle("lootammomed", "Medium ammo", gSet.lootAmmoMedium, "Show medium ammo pickups");
+                        toggle("lootammoheavy", "Heavy ammo", gSet.lootAmmoHeavy, "Show heavy ammo pickups");
+                        toggle("lootammoshells", "Shells", gSet.lootAmmoShells, "Show shotgun shell pickups");
+                        toggle("lootammorockets", "Rockets", gSet.lootAmmoRockets, "Show rocket and explosive ammo pickups");
+                        toggle("lootammoother", "Other ammo", gSet.lootAmmoOther, "Show any other ammo pickups");
+                    }
+                }
+                toggle("containeresp", "Container ESP", gSet.containerEsp,
+                    "Chests, ammo boxes, llamas, supply drops and vehicles"); // 1.77
+                if (gSet.containerEsp.load() && advOnly()) {
+                    widgets::sectionLabel("CONTAINERS"); // 1.77
+                    toggle("containerchest", "Chests", gSet.containerChests, "Show unsearched chests");
+                    toggle("containerammo", "Ammo boxes", gSet.containerAmmo, "Show unsearched ammo boxes");
+                    toggle("containerllama", "Llamas", gSet.containerLlamas, "Show supply llamas");
+                    toggle("containersupply", "Supply drops", gSet.containerSupply, "Show supply drops");
+                    toggle("containervehicle", "Vehicles", gSet.containerVehicles, "Show cars, boats, planes and other vehicles");
+                    float containerRange = gSet.containerRange.load();
+                    if (widgets::sliderRow("containerrange", "Container distance", &containerRange, 20.f, 500.f, "%.0f m",
+                            "Hide containers farther than this"))
+                        gSet.containerRange = containerRange;
+                    toggle("containerdist", "Container distance label", gSet.containerDistance,
+                        "Show metres next to each container");
                 }
                 if (advOnly())
                     toggle("specalert", "Spectator alert", gSet.spectatorAlert, "Flash an eyes chip when someone starts watching"); // 1.34
@@ -2848,6 +2985,8 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
                         "Pulsing ring around the nearest enemy blip (visual only)");
                     toggle("radarloot", "Loot blips", gSet.radarLoot,
                         "Small rarity-colored dots for nearby loot"); // 1.73
+                    toggle("radarcont", "Container blips", gSet.radarContainers,
+                        "Small squares for chests, ammo boxes, supply drops and vehicles"); // 1.77
                 }
                 if (advOnly()) {
                     widgets::sectionLabel("STYLE");
@@ -3146,6 +3285,14 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
             infoRow("Version", app::versionString());
             infoRow("Offsets", app::offsetsStatusText());
             infoRow("View", "Simple (toggle Advanced in the top bar)");
+            {
+                std::string watching;
+                {
+                    std::lock_guard<std::mutex> lock(gSnapshot.mtx);
+                    watching = nf::spectatorListText(gSnapshot.state.spectators, 3);
+                }
+                infoRow("Spectators", watching.empty() ? "none" : watching);
+            }
             widgets::sectionLabel("ACTIONS");
             {
                 const float bw = (widgets::rowWidth() - 24.f) / 3.f;
@@ -3189,6 +3336,7 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
         }
         if (page == 4 && advView) {
             std::string players;
+            std::string containers;
             bool cameraOk = false;
             nf::SafeZone zone;
             double localX = 0.0, localY = 0.0;
@@ -3197,6 +3345,7 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
             {
                 std::lock_guard<std::mutex> lock(gSnapshot.mtx);
                 players = std::to_string(gSnapshot.state.players.size());
+                containers = std::to_string(gSnapshot.state.containers.size());
                 cameraOk = gSnapshot.state.camera.valid;
                 cameraLoc = gSnapshot.state.camera.location;
                 zone = gSnapshot.state.zone;
@@ -3232,6 +3381,23 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
                 }
             }
             {
+                std::vector<nf::Spectator> spectators;
+                {
+                    std::lock_guard<std::mutex> lock(gSnapshot.mtx);
+                    spectators = gSnapshot.state.spectators;
+                }
+                widgets::Card card("spectators", "Spectators", "Players watching you right now", 3);
+                widgets::sectionLabel("WATCHING");
+                if (spectators.empty()) {
+                    noteLine("No spectators in the snapshot.");
+                } else {
+                    for (const auto& s : spectators) {
+                        const std::string detail = s.hasPlatform ? nf::platformShortName(s.platform) : "unknown platform";
+                        infoRow(s.name.c_str(), detail);
+                    }
+                }
+            }
+            {
                 widgets::Card card("runtime", "Runtime", "Live snapshot from the read-only worker", 8);
                 widgets::sectionLabel("POINTERS");
                 infoRow("World", worldHex);
@@ -3240,6 +3406,7 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
                 infoRow("Game state", stateHex);
                 widgets::sectionLabel("STATE");
                 infoRow("Players", players);
+                infoRow("Containers", containers);
                 infoRow("Storm", zone.valid ? nf::zoneChipText(nf::zoneView(zone, localX, localY, hasLocal)) : "n/a");
                 infoRow("Camera", cameraOk ? "ok" : "none");
                 {

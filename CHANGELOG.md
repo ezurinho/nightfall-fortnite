@@ -1,5 +1,43 @@
 # nightfall changelog
 
+## 1.77 - container ESP, spectator names, ammo type filters, redeploy / jetpack flags
+
+- Container ESP: chests, ammo boxes, supply llamas, supply drops and vehicles.
+  The reader walks the level actors once, reads each actor class name from the
+  FName pool and draws a small marker with a label and optional distance. New
+  "Container ESP" toggle in Visuals > EXTRAS (off by default) with kind toggles,
+  a 20-500 m range slider and a distance label toggle in Advanced. The radar
+  can also draw container blips ("Container blips" in Radar > Advanced).
+- FName reader: new `src/fname.hpp` decodes the 44.10 FName pool (narrow, wide
+  and numbered entries) with the public Vespra constants. New `core.GNames`,
+  `core.UObjectClass`, `core.UObjectName` and `fname.*` keys in `offsets.json`.
+  Old offsets.json files without `core.GNames` keep the old pickup-only loot
+  walk and skip containers.
+- Container offsets: `loot.SearchedFlags` 0xD32 bit 4 (mask 0x10),
+  `loot.SearchText` 0xD90 (FText, string at +0x20), `loot.HighestRarity` 0xD30.
+  Searched containers are skipped. Class names: `Tiered_Chest`, `Tiered_Ammo`,
+  `BuildingContainer`, `Llama`, `FortAthenaSupplyDrop`, `Valet_*`,
+  `FortAthenaVehicle`, `FortPickup` / `FortPickupAthena`.
+- Spectator list: the local pawn spectator array now reads each item's
+  PlayerState (`SpectatorItemSize` 0x18, `SpectatorItemState` 0x10) and shows
+  the watcher names and platforms. The HUD adds a "watching: ..." line under
+  the spectator badge, the Info page has a new Spectators card, `--verify`
+  prints the list and `--info` adds a `spectators` array.
+- Ammo type filters: ammo pickups can be filtered by light, medium, heavy,
+  shells, rockets and other ammo. New "AMMO TYPES" toggles in Advanced >
+  Visuals > LOOT CATEGORIES (shown when Ammo is on). The same filter drives the
+  loot ESP and the radar loot blips.
+- State flags: new `redeploy` and `jetpack` flags from
+  `player.bInGliderRedeploy` (0x243E bit 2, mask 0x04) and
+  `player.bIsUsingJetpack` (0x243F bit 6, mask 0x40). Both are optional keys;
+  old offsets.json files do no extra reads and the flags stay off.
+- `--verify` and `--info` read full info: `--verify` prints the spectator list
+  and the new flags; `--info` adds `redeploy`, `jetpack`, `containers` and
+  `spectators`.
+- Preview tool: the ESP scene shows chests, ammo boxes, supply drops, vehicles
+  and container radar blips; the HUD and Info page show spectator names.
+- Version 1.77 everywhere; 6614 checks.
+
 ## 1.76 - player level, driving / storm flags, weapon type filters, next zone arrow
 
 - Player level: the info line, target HUD chip, Visuals preview and nearby list

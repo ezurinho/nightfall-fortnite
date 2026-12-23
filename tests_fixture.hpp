@@ -92,6 +92,29 @@ constexpr uintptr_t kZoneIndicator = 0x38000;
 constexpr uintptr_t kGameStateComponents = 0x39000;
 // 1.76: vehicle actor for the driving flag.
 constexpr uintptr_t kEnemyVehicle = 0x3A000;
+// 1.77: FName pool, class objects, containers and spectator items.
+constexpr uintptr_t kFNameBlock = 0x3C000;
+constexpr uintptr_t kClassPickup = 0x3D000;
+constexpr uintptr_t kClassPickupAthena = 0x3D100;
+constexpr uintptr_t kClassChest = 0x3D200;
+constexpr uintptr_t kClassAmmo = 0x3D300;
+constexpr uintptr_t kClassContainer = 0x3D400;
+constexpr uintptr_t kClassSupply = 0x3D500;
+constexpr uintptr_t kClassVehicle = 0x3D600;
+constexpr uintptr_t kClassPickupEffect = 0x3D700;
+constexpr uintptr_t kClassChestNumbered = 0x3D800;
+constexpr uintptr_t kChestActor = 0x3E000;
+constexpr uintptr_t kChestSearchedActor = 0x3E100;
+constexpr uintptr_t kAmmoActor = 0x3E200;
+constexpr uintptr_t kSupplyActor = 0x3E300;
+constexpr uintptr_t kVehicleActor = 0x3E400;
+constexpr uintptr_t kChestNumberedActor = 0x3E500;
+constexpr uintptr_t kPickupEffectActor = 0x3E600;
+constexpr uintptr_t kChestTextData = 0x3E700;
+constexpr uintptr_t kChestText = 0x3E800;
+constexpr uintptr_t kAmmoTextData = 0x3E900;
+constexpr uintptr_t kAmmoText = 0x3EA00;
+constexpr uintptr_t kSpectatorItems = 0x3F000;
 
 // Offsets used by the fake graph. They are small and spaced so no two fields
 // of the same object overlap.
@@ -148,6 +171,15 @@ constexpr uintptr_t oIsParachuteOpen = 0x579;
 constexpr uintptr_t oIsTargeting = 0x580;
 constexpr uintptr_t oIsInAnyStorm = 0x588;
 constexpr uintptr_t oCurrentVehicle = 0x590;
+constexpr uintptr_t oIsRedeploy = 0x598;
+constexpr uintptr_t oIsJetpack = 0x599;
+constexpr uintptr_t oLootSearchedFlags = 0x5A0;
+constexpr uintptr_t oLootSearchText = 0x5B0;
+constexpr uintptr_t oLootHighestRarity = 0x5C0;
+constexpr uintptr_t oUObjectClass = 0x20;
+constexpr uintptr_t oUObjectName = 0x18;
+constexpr uintptr_t oSpectatorItemSize = 0x18;
+constexpr uintptr_t oSpectatorItemState = 0x10;
 constexpr uintptr_t oZoneComponents = 0x258;
 constexpr uintptr_t oZoneComponentsAlt = 0x268;
 constexpr uintptr_t oZoneIndicator = 0x358;
@@ -181,6 +213,7 @@ inline const char* const kPatternText = "DE AD BE EF 13 37 C0 DE 42 5A 99 01 7F 
 // The fixture writes the fake UEngine pointer here. The test uses its RVA as
 // core.gEngine, so the normal reader finds the graph from the module base.
 inline uintptr_t g_engineSlot = 0;
+inline alignas(16) uint8_t g_fnamePool[0x100]{};
 
 // ---- helpers ----------------------------------------------------------------
 
@@ -209,6 +242,7 @@ inline void putF32(uint8_t* r, uintptr_t at, float v) { std::memcpy(r + at, &v, 
 inline void putF64(uint8_t* r, uintptr_t at, double v) { std::memcpy(r + at, &v, sizeof(v)); }
 inline void putPtr(uint8_t* r, uintptr_t at, uintptr_t v) { std::memcpy(r + at, &v, sizeof(v)); }
 inline void putU16(uint8_t* r, uintptr_t at, uint16_t v) { std::memcpy(r + at, &v, sizeof(v)); }
+inline void putU32(uint8_t* r, uintptr_t at, uint32_t v) { std::memcpy(r + at, &v, sizeof(v)); }
 
 inline void putVec3(uint8_t* r, uintptr_t at, const nf::Vec3& v)
 {
@@ -252,6 +286,81 @@ inline void putEncryptedName(uint8_t* r, uintptr_t base, uintptr_t holder, uintp
     putI32(r, holder + 0x10, static_cast<int32_t>(enc.size()));
     for (size_t i = 0; i < enc.size(); ++i)
         putU16(r, text + static_cast<uintptr_t>(i) * 2, enc[i]);
+}
+
+// 1.77: inverse of the FName transforms, for fixture entries.
+inline uint32_t fnameEncodeIndex(uint32_t index)
+{
+    uint32_t v = index;
+    v -= 1u;
+    v *= 0x0078452Fu;
+    v ^= 0xA3D73374u;
+    v = nf::ror8(v);
+    v ^= 0x8C1E2Du;
+    v += 1u;
+    return v;
+}
+
+inline uint32_t fnameEncodeNumber(uint32_t number)
+{
+    uint32_t v = number;
+    v -= 1u;
+    v *= 0x0078452Fu;
+    v ^= 0x63FF6FCAu;
+    v = nf::ror8(v);
+    v ^= 0x8C1E2Du;
+    v += 1u;
+    return v;
+}
+
+inline std::vector<uint8_t> fnameEncodeChars(const std::string& text, bool wide = false)
+{
+    const uint32_t len = static_cast<uint32_t>(text.size());
+    std::vector<uint8_t> raw;
+    raw.reserve(wide ? len * 2 : len);
+    for (char ch : text) {
+        const uint8_t c = static_cast<uint8_t>(ch);
+        raw.push_back(c);
+        if (wide) raw.push_back(0);
+    }
+    const uint32_t n = static_cast<uint32_t>(raw.size());
+    const uint32_t t0 = (len * 0x2164u) + 0x15AB9Du;
+    uint32_t s = (t0 >> 13) ^ t0;
+    uint8_t prev = static_cast<uint8_t>(s * 0xB7E15163u);
+    std::vector<uint8_t> out(n);
+    for (uint32_t i = 0; i < n; ++i) {
+        const uint32_t t2 = (s * 0x2164u) + 0x15AB9Du;
+        const uint32_t sNext = t2 ^ (t2 >> 13);
+        const uint8_t x = static_cast<uint8_t>(raw[i] * 0x7Fu);
+        const uint8_t rot = static_cast<uint8_t>(x ^ static_cast<uint8_t>(s));
+        const uint8_t t1 = static_cast<uint8_t>((rot << 4) | (rot >> 4));
+        const uint8_t c = static_cast<uint8_t>(prev + (t1 ^ 0x4Au));
+        out[i] = c;
+        prev = c;
+        s = sNext;
+    }
+    return out;
+}
+
+inline void putFNameEntry(uint8_t* r, uintptr_t base, uint32_t index, const std::string& text, bool wide = false)
+{
+    (void)base;
+    const uintptr_t at = kFNameBlock + static_cast<uintptr_t>(index) * 2;
+    const uint32_t len = static_cast<uint32_t>(text.size());
+    const uint32_t hdr = (((len ^ 0x5Fu) & 0x3FFu) << 0) | ((wide ? 1u : 0u) << 15);
+    putU16(r, at, static_cast<uint16_t>(hdr));
+    const std::vector<uint8_t> chars = fnameEncodeChars(text, wide);
+    std::memcpy(r + at + 2, chars.data(), chars.size());
+}
+
+inline void putFNameNumberedEntry(uint8_t* r, uintptr_t base, uint32_t index, uint32_t baseId, uint32_t number)
+{
+    (void)base;
+    const uintptr_t at = kFNameBlock + static_cast<uintptr_t>(index) * 2;
+    const uint32_t hdr = (0x5Fu & 0x3FFu) << 0;
+    putU16(r, at, static_cast<uint16_t>(hdr));
+    putU32(r, at + 2, baseId);
+    putU32(r, at + 6, fnameEncodeNumber(number));
 }
 
 inline void putBones(uint8_t* r, uintptr_t base)
@@ -324,7 +433,10 @@ inline void buildGraph(uint8_t* r)
     // Local pawn spectator list: 2 spectators.
     putPtr(r, kLocalPawn + oSpectators, b + kSpectatorList);
     putI32(r, kLocalPawn + oSpectators + 8, 1);
+    putPtr(r, kSpectatorList + oSpectatorArray, b + kSpectatorItems);
     putI32(r, kSpectatorList + oSpectatorArray + 8, 2);
+    putPtr(r, kSpectatorItems + 0 * oSpectatorItemSize + oSpectatorItemState, b + kEnemyState);
+    putPtr(r, kSpectatorItems + 1 * oSpectatorItemSize + oSpectatorItemState, b + kAltState);
 
     // Self player: team 1, name "Me", visible, bones at (1000, 2000, 300).
     putPtr(r, kLocalState + oPawnPrivate, b + kLocalPawn);
@@ -387,6 +499,9 @@ inline void buildGraph(uint8_t* r)
     // 1.76: driving and storm flags on the enemy pawn.
     putU8(r, kEnemyPawn + oIsInAnyStorm, 0x01);
     putPtr(r, kEnemyPawn + oCurrentVehicle, b + kEnemyVehicle);
+    // 1.77: redeploy and jetpack flags.
+    putU8(r, kEnemyPawn + oIsRedeploy, 0x04);
+    putU8(r, kEnemyPawn + oIsJetpack, 0x40);
     putPtr(r, kEnemyPawn + oMesh, b + kEnemyMesh);
     putPtr(r, kEnemyPawn + oRootComponent, b + kEnemyRoot);
     putTransform(r, kEnemyMesh + oComponentToWorld, 1500.0, 2000.0, 300.0);
@@ -416,13 +531,42 @@ inline void buildGraph(uint8_t* r)
     putF32(r, kAltMesh + oLastRenderTime, 0.0f);
     putF32(r, kAltMesh + oLastRenderTimeAlt, 9.99f);
 
+    // 1.77: FName pool entries and class objects.
+    putFNameEntry(r, b, 0x100, "FortPickup");
+    putFNameEntry(r, b, 0x120, "FortPickupAthena");
+    putFNameEntry(r, b, 0x140, "Tiered_Chest");
+    putFNameEntry(r, b, 0x160, "Tiered_Ammo");
+    putFNameEntry(r, b, 0x180, "BuildingContainer");
+    putFNameEntry(r, b, 0x1A0, "FortAthenaSupplyDrop", true);
+    putFNameEntry(r, b, 0x1C0, "Valet_BasicCar_C");
+    putFNameEntry(r, b, 0x1E0, "FortPickupEffect");
+    putFNameEntry(r, b, 0x200, "FortPlayerPawnAthena");
+    putFNameNumberedEntry(r, b, 0x220, 0x140, 2);
+    putU32(r, kClassPickup + oUObjectName, fnameEncodeIndex(0x100));
+    putU32(r, kClassPickupAthena + oUObjectName, fnameEncodeIndex(0x120));
+    putU32(r, kClassChest + oUObjectName, fnameEncodeIndex(0x140));
+    putU32(r, kClassAmmo + oUObjectName, fnameEncodeIndex(0x160));
+    putU32(r, kClassContainer + oUObjectName, fnameEncodeIndex(0x180));
+    putU32(r, kClassSupply + oUObjectName, fnameEncodeIndex(0x1A0));
+    putU32(r, kClassVehicle + oUObjectName, fnameEncodeIndex(0x1C0));
+    putU32(r, kClassPickupEffect + oUObjectName, fnameEncodeIndex(0x1E0));
+    putU32(r, kClassChestNumbered + oUObjectName, fnameEncodeIndex(0x220));
+
     // Loot: one real item, one Default__ item and one actor with no location.
     putPtr(r, kLevel + oActors, b + kActorsArray);
-    putI32(r, kLevel + oActors + 8, 3);
+    putI32(r, kLevel + oActors + 8, 10);
     putPtr(r, kActorsArray + 0, b + kLootActor);
     putPtr(r, kActorsArray + 8, b + kLootActorDefault);
     putPtr(r, kActorsArray + 16, b + kLootActorBad);
+    putPtr(r, kActorsArray + 24, b + kChestActor);
+    putPtr(r, kActorsArray + 32, b + kChestSearchedActor);
+    putPtr(r, kActorsArray + 40, b + kAmmoActor);
+    putPtr(r, kActorsArray + 48, b + kSupplyActor);
+    putPtr(r, kActorsArray + 56, b + kVehicleActor);
+    putPtr(r, kActorsArray + 64, b + kChestNumberedActor);
+    putPtr(r, kActorsArray + 72, b + kPickupEffectActor);
     putVec3(r, kLootActor + oActorLocation, { 1200.0, 2100.0, 320.0 });
+    putPtr(r, kLootActor + oUObjectClass, b + kClassPickupAthena);
     putPtr(r, kLootActor + oLootPickupDef, b + kLootDef);
     putI32(r, kLootActor + oRarityIndex, 4);
     putPtr(r, kLootDef, b + kLootFStringData);
@@ -430,11 +574,40 @@ inline void buildGraph(uint8_t* r)
     putPtr(r, kLootFStringData, b + kLootFString);
     putFString(r, b, kLootFString, kLootText, "Rifle");
     putVec3(r, kLootActorDefault + oActorLocation, { 1300.0, 2100.0, 320.0 });
+    putPtr(r, kLootActorDefault + oUObjectClass, b + kClassPickup);
     putPtr(r, kLootActorDefault + oLootPickupDef, b + kLootDefDefault);
     putPtr(r, kLootDefDefault, b + kLootFStringDataDefault);
     putI32(r, kLootDefDefault + 8, 1);
     putPtr(r, kLootFStringDataDefault, b + kLootFStringDefault);
     putFString(r, b, kLootFStringDefault, kLootTextDefault, "Default__Pickup");
+    putPtr(r, kLootActorBad + oUObjectClass, b + kClassPickup);
+
+    // 1.77: containers, supply drop, vehicle and a searched chest.
+    putVec3(r, kChestActor + oActorLocation, { 1400.0, 2100.0, 320.0 });
+    putPtr(r, kChestActor + oUObjectClass, b + kClassChest);
+    putU8(r, kChestActor + oLootSearchedFlags, 0);
+    putPtr(r, kChestActor + oLootSearchText, b + kChestTextData);
+    putI32(r, kChestActor + oLootHighestRarity, 4);
+    putInlineFString(r, b, kChestTextData + 0x20, kChestText, "Chest");
+    putVec3(r, kChestSearchedActor + oActorLocation, { 1500.0, 2100.0, 320.0 });
+    putPtr(r, kChestSearchedActor + oUObjectClass, b + kClassChest);
+    putU8(r, kChestSearchedActor + oLootSearchedFlags, 0x10);
+    putPtr(r, kChestSearchedActor + oLootSearchText, b + kChestTextData);
+    putVec3(r, kAmmoActor + oActorLocation, { 1600.0, 2100.0, 320.0 });
+    putPtr(r, kAmmoActor + oUObjectClass, b + kClassAmmo);
+    putU8(r, kAmmoActor + oLootSearchedFlags, 0);
+    putPtr(r, kAmmoActor + oLootSearchText, b + kAmmoTextData);
+    putInlineFString(r, b, kAmmoTextData + 0x20, kAmmoText, "Ammo Box");
+    putVec3(r, kSupplyActor + oActorLocation, { 1700.0, 2100.0, 320.0 });
+    putPtr(r, kSupplyActor + oUObjectClass, b + kClassSupply);
+    putVec3(r, kVehicleActor + oActorLocation, { 1800.0, 2100.0, 320.0 });
+    putPtr(r, kVehicleActor + oUObjectClass, b + kClassVehicle);
+    putVec3(r, kChestNumberedActor + oActorLocation, { 1900.0, 2100.0, 320.0 });
+    putPtr(r, kChestNumberedActor + oUObjectClass, b + kClassChestNumbered);
+    putU8(r, kChestNumberedActor + oLootSearchedFlags, 0);
+    putI32(r, kChestNumberedActor + oLootHighestRarity, 2);
+    putVec3(r, kPickupEffectActor + oActorLocation, { 2000.0, 2100.0, 320.0 });
+    putPtr(r, kPickupEffectActor + oUObjectClass, b + kClassPickupEffect);
 
     // 1.74: game state component array with a safe zone indicator.
     putPtr(r, kGameState + oZoneComponents, b + kGameStateComponents);
@@ -478,18 +651,21 @@ inline int runFixture(const char* infoPath, const char* stopPath)
 
     buildGraph(region);
     g_engineSlot = reinterpret_cast<uintptr_t>(region + kEngine);
+    putPtr(g_fnamePool, 0x10, reinterpret_cast<uintptr_t>(region + kFNameBlock));
     const uintptr_t engineRva = reinterpret_cast<uintptr_t>(&g_engineSlot) - base;
+    const uintptr_t fnameRva = reinterpret_cast<uintptr_t>(g_fnamePool) - base;
     const uintptr_t patternRva = reinterpret_cast<uintptr_t>(g_pattern) - base;
     unsigned patternSum = 0;
     for (unsigned char c : g_pattern) patternSum += c;
 
     char text[512]{};
     std::snprintf(text, sizeof(text),
-        "pid=%lu\nbase=0x%llX\nregion=0x%llX\nengine_rva=0x%llX\npattern_rva=0x%llX\npattern_sum=%u\n",
+        "pid=%lu\nbase=0x%llX\nregion=0x%llX\nengine_rva=0x%llX\nfname_rva=0x%llX\npattern_rva=0x%llX\npattern_sum=%u\n",
         static_cast<unsigned long>(GetCurrentProcessId()),
         static_cast<unsigned long long>(base),
         static_cast<unsigned long long>(reinterpret_cast<uintptr_t>(region)),
         static_cast<unsigned long long>(engineRva),
+        static_cast<unsigned long long>(fnameRva),
         static_cast<unsigned long long>(patternRva),
         patternSum);
 

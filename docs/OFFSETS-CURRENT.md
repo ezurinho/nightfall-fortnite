@@ -817,3 +817,61 @@ Notes on the mapping:
 10. **UnknownCheats/cheatoffsets/kittyhook were unreachable** (Cloudflare 403 / TLS / 403), so
     no forum cross-check was possible; all corroboration is from GitHub raw/API and
     underscores.dev.
+
+---
+
+## 9. 1.77 additions (2026-12-23)
+
+Sources checked this round:
+
+- **Vespra public SDK API** (`https://vespra.space/api/sdk/v1/`, build
+  `++Fortnite+Release-44.10-CL-61568780`): `/decryptions/fname` (FName pool decode
+  source), `/offsets?hex=1` (globals, unreflected, generated), `/resolve?keys=...`
+  (class member offsets and bit masks) and `/classes/<Name>` (class layouts).
+- **`gmh5225/Fortnite-Leak5`** (`features.hpp`, `dllmain.cpp`): public container ESP
+  code confirms the class names `Tiered_Chest`, `Tiered_Ammo` and the
+  `BuildingContainer` base class. Treated as untrusted data; only the class-name
+  strings were used.
+
+### 9.1 FName pool (44.10)
+
+| Key | 44.10 value | Source / note |
+|---|---|---|
+| `core.GNames` / `fname.Pool` | `0x1C603B00` | Vespra globals `gnames`; kittyhook `gnames` matches |
+| `fname.ChunkOff` | `0x10` | Vespra `chunk_off` |
+| `fname.EntryStride` | `2` | Vespra `entry_stride` (pool index -> byte offset in block) |
+| `fname.HdrShift` / `HdrMask` / `HdrXor` | `0` / `0x3FF` / `0x5F` | Vespra header fields; numbered when the length field equals `0x5F` |
+| `fname.WideBit` | `15` | Vespra `wide_bit` (UTF-16 flag) |
+| `fname.NumberedIdOff` / `NumberedNumOff` / `NumberedSize` | `2` / `6` / `0xA` | Vespra numbered entry layout |
+| `fname.IndexFallback` | `0xC67C4A66` | Vespra `index_fallback` |
+| `core.UObjectClass` / `core.UObjectName` | `0x20` / `0x18` | Vespra `uobject_class` / `uobject_name` |
+
+The raw FName index is decoded with the Vespra `index_of` transform; numbered
+entries decode the base-name id at `+2` and the encoded number at `+6` (name =
+base + `_` + number - 1). The character stream is decrypted with the Vespra
+`decrypt` loop (length-dependent seed, rotate/xor/multiply per byte). The
+implementation lives in `src/fname.hpp` and is covered by pure tests and the
+process fixture (narrow, wide and numbered entries).
+
+### 9.2 Containers, spectators and state flags
+
+| Key | 44.10 value | Source / note |
+|---|---|---|
+| `loot.SearchedFlags` / `loot.SearchedMask` | `0xD32` / `0x10` | Vespra `ABuildingContainer::bAlreadySearched` offset 3378, mask 16 |
+| `loot.SearchText` | `0xD90` | Vespra `ABuildingContainer::SearchText`; FText string at `+0x20` (`unreflected.ftext_string`) |
+| `loot.HighestRarity` | `0xD30` | Vespra `ABuildingContainer::HighestRarity` |
+| `player.SpectatorItemSize` / `SpectatorItemState` | `0x18` / `0x10` | Vespra `FFortSpectatorZoneItem` size 0x18, `PlayerState` at +0x10 |
+| `player.bInGliderRedeploy` / mask | `0x243E` / `0x04` | Vespra `AFortPlayerPawn::bInGliderRedeploy` offset 9278, mask 4 |
+| `player.bIsUsingJetpack` / mask | `0x243F` / `0x40` | Vespra `AFortPlayerPawn::bIsUsingJetpack` offset 9279, mask 64 |
+
+Class names used by the container walk: `Tiered_Chest`, `Tiered_Ammo`,
+`BuildingContainer`, `Llama`, `FortAthenaSupplyDrop`, `Valet_*`,
+`FortAthenaVehicle`, `FortPickup` / `FortPickupAthena`. The walk skips
+`FortPickupEffect` / component classes and searched containers. Without
+`core.GNames` the old pickup-only walk runs and containers stay hidden.
+
+**Still unverified live:** the FName decoder and class names come from public
+44.10 sources but were not checked against a running Fortnite client. The
+fixture tests prove the decoder against encoded entries and the actor walk
+against a fake graph; a live `--verify` is still needed to confirm the class
+names and FText layout.
