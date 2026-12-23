@@ -158,6 +158,7 @@ struct Settings {
     // 1.38: box corner radius px (0 = square) + FOV circle style (0 solid,
     // 1 dashed).
     std::atomic<int> boxRadiusPx{ 0 };
+    std::atomic<float> boxThickness{ 1.8f }; // 1.82: box line thickness
     std::atomic<int> fovCircleStyle{ 0 };
     // 1.39: trigger fire mode (0 hold, 1 tap) + ms between shots in tap mode.
     std::atomic<int> triggerFireMode{ 0 };
@@ -200,6 +201,9 @@ struct Settings {
     std::atomic<bool> radarNorthUp{ false };
     std::atomic<bool> radarGrid{ false }; // 1.78: radar grid lines
     std::atomic<int> radarCorner{ 0 };   // 1.78: 0 bottom-left, 1 bottom-right, 2 top-left, 3 top-right
+    std::atomic<bool> radarDistance{ false }; // 1.82: distance labels on radar blips
+    std::atomic<int> radarBlipPct{ 100 };   // 1.82: radar blip size percent
+    std::atomic<int> radarOpacity{ 100 };   // 1.82: radar background opacity percent
     // 1.79: battle mode hides loot and container extras during fights.
     std::atomic<bool> battleMode{ false };
     std::atomic<float> battleModeRange{ 60.f };

@@ -646,6 +646,8 @@ std::string snapshotState()
     j["lootDotSize"] = gSet.lootDotSize.load(); j["targetLine"] = gSet.targetLine.load();
     j["fovArrowRadius"] = gSet.fovArrowRadius.load(); j["fovArrowSize"] = gSet.fovArrowSize.load();
     j["fovArrowDistance"] = gSet.fovArrowDistance.load();
+    j["radarDistance"] = gSet.radarDistance.load(); j["radarBlipPct"] = gSet.radarBlipPct.load(); j["radarOpacity"] = gSet.radarOpacity.load(); // 1.82
+    j["boxThickness"] = gSet.boxThickness.load();
     return j.dump();
 }
 
@@ -773,6 +775,8 @@ void applySnapshotState(const std::string& state)
     flt("lootDotSize", gSet.lootDotSize); flag("targetLine", gSet.targetLine);
     flt("fovArrowRadius", gSet.fovArrowRadius); flt("fovArrowSize", gSet.fovArrowSize);
     flag("fovArrowDistance", gSet.fovArrowDistance);
+    flag("radarDistance", gSet.radarDistance); num("radarBlipPct", gSet.radarBlipPct); num("radarOpacity", gSet.radarOpacity); // 1.82
+    flt("boxThickness", gSet.boxThickness);
 }
 
 // Undo stack (pure logic in undostack.hpp so it is unit tested).
@@ -1552,6 +1556,7 @@ void drawEsp()
         // the popular external references.
         const int style = gSet.boxStyle.load(); // 0 full, 1 corners, 2 filled, 3 3D (1.24)
         const float pulse = reduceMotion ? 0.5f : (0.5f + 0.5f * std::sin(static_cast<float>(ImGui::GetTime()) * 5.f));
+        const float boxLine = nf::boxThicknessClamp(gSet.boxThickness.load()); // 1.82
         if (gSet.box.load() && style == 3) {
             // 1.24: 3D box — project the eight world corners and draw the 12
             // edges. Same corner bit order as nf::box3DCorners: 1 = +x, 2 = +y,
@@ -1563,7 +1568,7 @@ void drawEsp()
                 if (nf::worldToScreen(st.camera, b3.c[i], width, height, sc[i].x, sc[i].y)) projOk |= 1 << i;
             if (projOk == 0xFF) { // one unreadable corner would tear the cage
                 static const int kEdges[12][2] = { {0,1},{2,3},{4,5},{6,7}, {0,2},{1,3},{4,6},{5,7}, {0,4},{1,5},{2,6},{3,7} };
-                const float thick = locked ? 2.2f : 1.5f;
+                const float thick = locked ? boxLine + 0.6f : boxLine;
                 for (const auto& e : kEdges)
                     draw->AddLine(sc[e[0]], sc[e[1]], IM_COL32(0, 0, 0, 95), thick + 2.2f);
                 for (const auto& e : kEdges)
@@ -1576,7 +1581,7 @@ void drawEsp()
             const float cornerR = nf::boxCornerRadius(static_cast<float>(gSet.boxRadiusPx.load()),
                 boxWidth, bottom - top); // 1.38
             drawEspBox(draw, ImVec2(left, top), ImVec2(left + boxWidth, bottom), style, color,
-                static_cast<float>(fillA), cornerR, locked ? 2.4f : 1.6f, locked, pulse);
+                static_cast<float>(fillA), cornerR, locked ? boxLine + 0.6f : boxLine, locked, pulse);
         }
         // 1.71: health, shield and overshield bars left of the box.
         drawVitalsBars(draw, left, top, bottom, p, distFade * visA);
@@ -1607,11 +1612,12 @@ void drawEsp()
         }
 
         if (gSet.snaplines.load()) {
-            // 1.27: anchor styles — 0 bottom-centre, 1 bottom-left corner, 2 top-centre.
+            // 1.27: anchor styles — 0 bottom-centre, 1 bottom-left corner, 2 top-centre, 3 crosshair.
             ImVec2 from(cx, display.y);
             const int slStyle = gSet.snaplineStyle.load();
             if (slStyle == 1) from = ImVec2(0.f, display.y);
             else if (slStyle == 2) from = ImVec2(display.x * 0.5f, 0.f);
+            else if (slStyle == 3) from = ImVec2(display.x * 0.5f, display.y * 0.5f);
             const float slW = static_cast<float>(nf::snaplineWidthClamp(gSet.snaplineWidth.load())); // 1.49
             draw->AddLine(from, ImVec2(rx, bottom), IM_COL32(0, 0, 0, 90), slW + 2.0f);
             draw->AddLine(from, ImVec2(rx, bottom), color, slW);
@@ -1822,11 +1828,13 @@ void drawRadarAt(ImDrawList* draw, const ImVec2& center, float radius, float ran
     localTeamCache = myTeam;
     const ImVec2 display = ImGui::GetIO().DisplaySize;
     const bool reduceMotion = gSet.reduceMotion.load();
+    const int backdropOpacity = gSet.radarOpacity.load();
+    const float blipScale = nf::radarBlipScale(gSet.radarBlipPct.load());
 
     // Backdrop: dark disc with a soft inner gradient and a thin outer ring.
-    draw->AddCircleFilled(center, radius + 2.f, IM_COL32(0, 0, 0, 70), 64);
-    draw->AddCircleFilled(center, radius, IM_COL32(8, 10, 14, 178), 64);
-    draw->AddCircleFilled(center, radius * 0.72f, IM_COL32(20, 24, 32, 90), 48);
+    draw->AddCircleFilled(center, radius + 2.f, IM_COL32(0, 0, 0, nf::radarBackdropAlpha(70, backdropOpacity)), 64);
+    draw->AddCircleFilled(center, radius, IM_COL32(8, 10, 14, nf::radarBackdropAlpha(178, backdropOpacity)), 64);
+    draw->AddCircleFilled(center, radius * 0.72f, IM_COL32(20, 24, 32, nf::radarBackdropAlpha(90, backdropOpacity)), 48);
 
     // 1.46: threat ring — nearest visible enemy in range reddens the border.
     bool enemyInRange = false;
@@ -2064,6 +2072,7 @@ void drawRadarAt(ImDrawList* draw, const ImVec2& center, float radius, float ran
     const bool pulseOn = gSet.radarPulse.load();
     const float pulseT = static_cast<float>(ImGui::GetTime());
     const bool pulseActive = pulseOn && nf::radarPulseActive(pulseT);
+    std::vector<ImVec4> labelRects; // 1.82: keep distance labels from stacking on top of each other
 
     for (size_t pi = 0; pi < st.players.size(); ++pi) {
         const auto& p = st.players[pi];
@@ -2094,7 +2103,42 @@ void drawRadarAt(ImDrawList* draw, const ImVec2& center, float radius, float ran
             }
         }
         // 1.17: distance-scaled blip radius (5 px close -> 2 px at range).
-        const float blipR = static_cast<float>(nf::radarBlipSize(p.distance, range, 3));
+        const float blipR = static_cast<float>(nf::radarBlipSize(p.distance, range, 3)) * blipScale;
+        // 1.82: optional distance label next to the blip.
+        const auto drawDistLabel = [&]() {
+            if (!gSet.radarDistance.load() || radius < 40.f) return;
+            const int dm = static_cast<int>(std::lround(std::max(0.0, p.distance)));
+            const std::string ds = std::to_string(dm) + "m";
+            const float fs = 10.5f;
+            const ImVec2 ts = widgets::textSize(theme::tinyFont, fs, ds.c_str());
+            const float outR = blipR + 2.5f;
+            const ImVec2 cand[10] = {
+                ImVec2(at.x + outR, at.y - ts.y * 0.5f),
+                ImVec2(at.x - outR - ts.x, at.y - ts.y * 0.5f),
+                ImVec2(at.x + outR, at.y - ts.y - 1.f),
+                ImVec2(at.x - outR - ts.x, at.y - ts.y - 1.f),
+                ImVec2(at.x + outR, at.y + 1.f),
+                ImVec2(at.x - outR - ts.x, at.y + 1.f),
+                ImVec2(at.x + 3.f, at.y - blipR - ts.y - 2.f),
+                ImVec2(at.x - ts.x - 3.f, at.y - blipR - ts.y - 2.f),
+                ImVec2(at.x + 3.f, at.y + blipR + 2.f),
+                ImVec2(at.x - ts.x - 3.f, at.y + blipR + 2.f),
+            };
+            for (const ImVec2& c : cand) {
+                const ImVec4 r(c.x - 1.f, c.y - 1.f, c.x + ts.x + 1.f, c.y + ts.y + 1.f);
+                if (!(r.x >= center.x - radius + 1.f && r.z <= center.x + radius - 1.f
+                        && r.y >= center.y - radius + 1.f && r.w <= center.y + radius - 1.f))
+                    continue;
+                bool clash = false;
+                for (const ImVec4& q : labelRects)
+                    if (!(r.x >= q.z || r.z <= q.x || r.y >= q.w || r.w <= q.y)) { clash = true; break; }
+                if (clash) continue;
+                labelRects.push_back(r);
+                widgets::text(draw, theme::tinyFont, fs, ImVec2(c.x + 1.f, c.y + 1.f), IM_COL32(0, 0, 0, 220), ds.c_str());
+                widgets::text(draw, theme::tinyFont, fs, c, IM_COL32(240, 240, 240, 235), ds.c_str());
+                return;
+            }
+        };
         // 1.8: smart radar classifies a blip as on-screen, far (rim) or
         // off-camera (dim marker), matching the public external method.
         bool inViewNow = true;
@@ -2111,25 +2155,27 @@ void drawRadarAt(ImDrawList* draw, const ImVec2& center, float radius, float ran
         const int cls = nf::smartRadarClass(inViewNow, blip.onEdge, p.distance, gSet.maxDistance.load());
         if (cls == 2) {
             // Off camera: small dim marker so it does not read as close.
-            draw->AddCircleFilled(at, locked ? 3.4f : 2.6f, IM_COL32(0, 0, 0, 120), 10);
-            draw->AddCircleFilled(at, locked ? 2.6f : 1.9f, teamColor(p.team) & 0x80FFFFFFu, 10);
+            draw->AddCircleFilled(at, (locked ? 3.4f : 2.6f) * blipScale, IM_COL32(0, 0, 0, 120), 10);
+            draw->AddCircleFilled(at, (locked ? 2.6f : 1.9f) * blipScale, teamColor(p.team) & 0x80FFFFFFu, 10);
+            drawDistLabel();
             continue;
         }
         if (pi == nearestIdx && (pulseActive || (pulseOn && reduceMotion))) {
             // 1.17: subtle pulsing ring around the nearest enemy blip.
-            draw->AddCircle(at, blipR + 4.f, IM_COL32(255, 205, 70, reduceMotion ? 90 : 140), 18, 1.5f);
+            draw->AddCircle(at, blipR + 4.f * blipScale, IM_COL32(255, 205, 70, reduceMotion ? 90 : 140), 18, 1.5f);
         }
         if (locked) {
             // Locked target: a gold diamond with a dark outline reads differently
             // from the round team blips.
-            const float d = blipR + 2.2f;
+            const float d = blipR + 2.2f * blipScale;
             const ImVec2 pts[4] = { ImVec2(at.x, at.y - d), ImVec2(at.x + d, at.y),
                 ImVec2(at.x, at.y + d), ImVec2(at.x - d, at.y) };
             draw->AddConvexPolyFilled(pts, 4, IM_COL32(0, 0, 0, 150));
-            const float d2 = d - 1.4f;
+            const float d2 = d - 1.4f * blipScale;
             const ImVec2 pts2[4] = { ImVec2(at.x, at.y - d2), ImVec2(at.x + d2, at.y),
                 ImVec2(at.x, at.y + d2), ImVec2(at.x - d2, at.y) };
             draw->AddConvexPolyFilled(pts2, 4, IM_COL32(255, 205, 70, 255));
+            drawDistLabel();
             continue;
         }
         if (blip.onEdge) {
@@ -2140,6 +2186,7 @@ void drawRadarAt(ImDrawList* draw, const ImVec2& center, float radius, float ran
             draw->AddCircleFilled(at, blipR + 1.4f, IM_COL32(0, 0, 0, 130), 12);
             draw->AddCircleFilled(at, blipR, teamColor(p.team), 12);
         }
+        drawDistLabel();
     }
 
     // Player marker: white triangle with a dark outline. In north-up mode it
@@ -2218,26 +2265,28 @@ void drawEspPreviewPanel(ImDrawList* draw, const ImVec2& pos, float width)
     const ImU32 color = teamColor(1);
     const int style = gSet.boxStyle.load();
     if (gSet.box.load()) {
+        const float boxLine = nf::boxThicknessClamp(gSet.boxThickness.load()); // 1.82
         if (style == 3) {
             const float dx = boxW * 0.22f, dy = -boxH * 0.18f;
             const ImVec2 back(bmin.x + dx, bmin.y + dy), backR(bmax.x + dx, bmax.y + dy);
             const ImU32 edge = IM_COL32(0, 0, 0, 95);
-            draw->AddRect(bmin, bmax, edge, 0.f, 0, 3.4f);
-            draw->AddRect(back, backR, edge, 0.f, 0, 3.0f);
-            draw->AddLine(bmin, back, edge, 3.0f);
-            draw->AddLine(ImVec2(bmax.x, bmin.y), ImVec2(backR.x, back.y), edge, 3.0f);
-            draw->AddLine(ImVec2(bmin.x, bmax.y), ImVec2(back.x, backR.y), edge, 3.0f);
-            draw->AddLine(bmax, backR, edge, 3.0f);
-            draw->AddRect(bmin, bmax, color, 0.f, 0, 1.6f);
-            draw->AddRect(back, backR, (color & 0x00FFFFFFu) | (150u << 24), 0.f, 0, 1.2f);
-            draw->AddLine(bmin, back, color, 1.2f);
-            draw->AddLine(ImVec2(bmax.x, bmin.y), ImVec2(backR.x, back.y), color, 1.2f);
-            draw->AddLine(ImVec2(bmin.x, bmax.y), ImVec2(back.x, backR.y), color, 1.2f);
-            draw->AddLine(bmax, backR, color, 1.2f);
+            const float innerLine = std::max(0.6f, boxLine - 0.6f);
+            draw->AddRect(bmin, bmax, edge, 0.f, 0, boxLine + 1.6f);
+            draw->AddRect(back, backR, edge, 0.f, 0, boxLine + 1.2f);
+            draw->AddLine(bmin, back, edge, boxLine + 1.2f);
+            draw->AddLine(ImVec2(bmax.x, bmin.y), ImVec2(backR.x, back.y), edge, boxLine + 1.2f);
+            draw->AddLine(ImVec2(bmin.x, bmax.y), ImVec2(back.x, backR.y), edge, boxLine + 1.2f);
+            draw->AddLine(bmax, backR, edge, boxLine + 1.2f);
+            draw->AddRect(bmin, bmax, color, 0.f, 0, boxLine);
+            draw->AddRect(back, backR, (color & 0x00FFFFFFu) | (150u << 24), 0.f, 0, innerLine);
+            draw->AddLine(bmin, back, color, innerLine);
+            draw->AddLine(ImVec2(bmax.x, bmin.y), ImVec2(backR.x, back.y), color, innerLine);
+            draw->AddLine(ImVec2(bmin.x, bmax.y), ImVec2(back.x, backR.y), color, innerLine);
+            draw->AddLine(bmax, backR, color, innerLine);
         } else {
             const float cornerR = nf::boxCornerRadius(static_cast<float>(gSet.boxRadiusPx.load()), boxW, boxH);
             drawEspBox(draw, bmin, bmax, style, color,
-                static_cast<float>(nf::boxFillAlpha(gSet.boxFillPct.load())), cornerR, 1.8f, false, 0.5f);
+                static_cast<float>(nf::boxFillAlpha(gSet.boxFillPct.load())), cornerR, boxLine, false, 0.5f);
         }
     }
     {
@@ -2930,12 +2979,12 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
                     if (widgets::sliderIntRow("snapw", "Snapline width", &snapW, 1, 4, "%d px",
                             "Line thickness for snaplines"))
                         gSet.snaplineWidth = snapW; // 1.49
-                    static const char* kSnapStyles[] = { "Bottom", "Corner", "Top" };
+                    static const char* kSnapStyles[] = { "Bottom", "Corner", "Top", "Crosshair" };
                     int snapStyle = gSet.snaplineStyle.load();
                     if (!nf::snaplineStyleValid(snapStyle)) snapStyle = 0;
-                    if (widgets::comboRow("snapstyle", "Snapline anchor", &snapStyle, kSnapStyles, 3,
+                    if (widgets::comboRow("snapstyle", "Snapline anchor", &snapStyle, kSnapStyles, nf::snaplineStyleCount(),
                             "Where the lines start"))
-                        gSet.snaplineStyle = snapStyle;
+                        gSet.snaplineStyle = snapStyle; // 1.82: crosshair anchor
                     widgets::sectionLabel("STYLE");
                     toggle("hitstreak", "Hit streak", gSet.hitStreak, "Chained trigger fires tint the marker gold and show the count"); // 1.43
                     { // 1.61: how long hits keep chaining into the streak
@@ -2955,6 +3004,10 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
                     if (widgets::sliderIntRow("boxradius", "Corner radius", &radiusPx, 0, 16, "%d px",
                             "Rounded box corners (0 = square)"))
                         gSet.boxRadiusPx = radiusPx; // 1.38
+                    float boxLine = gSet.boxThickness.load();
+                    if (widgets::sliderRow("boxthick", "Box thickness", &boxLine, 1.f, 4.f, "%.1f px",
+                            "Box line width"))
+                        gSet.boxThickness = boxLine; // 1.82
                     int skelPct = gSet.skeletonWidthPct.load();
                     if (widgets::sliderIntRow("skelw", "Skeleton width", &skelPct, 50, 300, "%d %%",
                             "Bone line thickness (100 = the classic 1.3 px)"))
@@ -3360,6 +3413,8 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
                     "Keep the map fixed north-up; the player arrow turns with the camera"); // 1.69
                 toggle("stormesp", "Storm circle", gSet.stormEsp,
                     "Safe zone and next circle on the radar, plus a zone chip in the HUD"); // 1.74
+                toggle("radardist", "Distance labels", gSet.radarDistance,
+                    "Show metres next to each player blip on the radar"); // 1.82
                 if (advOnly()) {
                     toggle("cone", "View cone", gSet.radarCone, "Shade the area your camera is looking at");
                     toggle("smart", "Smart radar", gSet.smartRadar,
@@ -3389,6 +3444,16 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
                 float range = gSet.radarRange.load();
                 if (widgets::sliderRow("rrange", "Range", &range, nf::kRadarRangeMin, nf::kRadarRangeMax, "%.0f m"))
                     gSet.radarRange = range;
+                if (advOnly()) {
+                    int blipPct = gSet.radarBlipPct.load();
+                    if (widgets::sliderIntRow("rblip", "Blip size", &blipPct, 50, 200, "%d %%",
+                            "Scale radar player blips"))
+                        gSet.radarBlipPct = blipPct; // 1.82
+                    int opacity = gSet.radarOpacity.load();
+                    if (widgets::sliderIntRow("ropacity", "Background", &opacity, 30, 100, "%d %%",
+                            "Radar background opacity"))
+                        gSet.radarOpacity = opacity; // 1.82
+                }
                 noteLine(advOnly() ? "Blips beyond range sit on the rim (circular clamp). Smart radar dims off-camera blips."
                                    : "Blips beyond range sit on the rim (circular clamp).");
             }
