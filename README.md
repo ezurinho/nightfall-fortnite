@@ -5,7 +5,7 @@ Read-only external overlay for **Fortnite** (Unreal Engine 5,
 rights, follows a public pointer chain, and draws in its own layered window.
 No DLL injection, no hooks, no writes to the game process.
 
-[![Download nightfall.exe](https://img.shields.io/badge/Download-v1.85-2f855a?style=for-the-badge&logo=github)](https://github.com/ezurinho/nightfall-fortnite/releases/latest)
+[![Download nightfall.exe](https://img.shields.io/badge/Download-v1.86-2f855a?style=for-the-badge&logo=github)](https://github.com/ezurinho/nightfall-fortnite/releases/latest)
 
 ## What it does
 
@@ -13,7 +13,7 @@ No DLL injection, no hooks, no writes to the game process.
   boxes with a 1-4 px thickness slider and near emphasis (heavier boxes and
   bones inside 20-150 m), 16-bone skeleton with lines / joints / both styles
   and its own 0-500 m range (0 = max distance),
-  names, distance, snaplines with four anchors (bottom, corner, top,
+  names, distance (metres or feet), snaplines with four anchors (bottom, corner, top,
   crosshair), three endpoints (feet, middle, head) and a visible-only filter,
   head marker shapes (dot, circle, cross, box, diamond, triangle, X) with a
   2-8 px size slider,
@@ -48,9 +48,11 @@ No DLL injection, no hooks, no writes to the game process.
   mode, smart off-camera markers, FOV arrows, optional loot blips, optional
   container blips, an optional grid, four corner positions, storm circles
   (current safe zone and next circle) and a nearest-enemy distance chip.
-  Optional distance labels show metres next to player blips, a blip size
-  slider scales them from 50% to 200%, and a background slider sets radar
-  backdrop opacity from 30% to 100%. Optional bearing lines draw from the
+  Optional distance labels show metres or feet next to player blips, a blip
+  size slider scales them from 50% to 200%, and a background slider sets radar
+  backdrop opacity from 30% to 100%. Range rings can be turned off, the view
+  cone length slider sets how far the cone reaches (25-100%), and Border only
+  skips the backdrop fill. Optional bearing lines draw from the
   radar center to each player blip, and blip outlines add a bright ring. Blips
   can draw as dots, outward arrows or both, and an optional fade dims far
   blips. A HUD
@@ -66,13 +68,15 @@ No DLL injection, no hooks, no writes to the game process.
   other) set FOV, smooth and hitbox for each weapon class. Optional projectile
   lead predicts travel time and bullet drop from the weapon projectile speed
   and gravity. New deadzone slider leaves the mouse alone inside a small ring,
-  new max speed slider caps the aim step, and a second aim key can be bound.
-  The FOV circle and FOV arrows now follow the weapon profile FOV. Optional
-  filled FOV circle and deadzone ring help tuning. Optional target line draws
+  new max speed slider caps the aim step, and a second aim key can be bound
+  with its own hitbox choice. The FOV circle and FOV arrows now follow the
+  weapon profile FOV. FOV circle styles are Solid, Dashed, Gradient and RGB
+  rotating. Optional filled FOV circle and deadzone ring help tuning. Optional target line draws
   a line from the crosshair to the locked target. FOV arrows can use a custom
   radius (0 = aim FOV), size, triangle / chevron / outline style and optional
   distance labels. Moves the mouse with relative `SendInput`.
-- **Triggerbot**: delayed, randomized click inside a pixel radius. Tests the
+- **Triggerbot**: delayed, randomized click inside a pixel radius with an
+  adjustable cooldown (0-1000 ms, default 60). Tests the
   chosen hitbox plus head, neck, spine and pelvis, and has its own visible-only
   filter. Safety toggles: scoped only, head only, never while holding LMB and
   shotgun only. A separate trigger max distance slider can override the aim
@@ -101,18 +105,20 @@ No DLL injection, no hooks, no writes to the game process.
   has a storm row and falls back to the camera position when the local root is
   missing. The HUD adds a "watching: ..." line under the spectator badge.
 - **Current settings**: hit chain window slider (300-2000 ms), three profile
-  quick slots, aim toggle, aim hitbox and priority, head marker shape and size,
-  box style shapes, near emphasis and range, skeleton style and range,
-  trigger-requires-aim, per-weapon aim
-  profiles, projectile lead, deadzone, max speed, filled FOV, deadzone circle,
-  second aim key, trigger scoped / head / LMB / shotgun safety, trigger max
-  distance, battle mode and range, compass bar, loot rarity,
+  quick slots, aim toggle, aim hitbox and priority, key 2 hitbox, head marker
+  shape and size, box style shapes, near emphasis and range, skeleton style
+  and range, distance units (metres or feet), trigger-requires-aim, per-weapon aim
+  profiles, projectile lead, deadzone, max speed, FOV circle style, filled FOV,
+  deadzone circle, second aim key, trigger cooldown, trigger scoped / head /
+  LMB / shotgun safety, trigger max distance, battle mode and range, compass
+  bar, loot rarity,
   range, category, throwables / consumables / traps, smart heals with health
   and shield thresholds, hide loot on ADS, loot FOV with radius, circle, dot
   mode and dot size, target line, FOV arrow radius / size / style / distance, weapon
   type and ammo type filters, container ESP with kind toggles and range, radar
   compass, north-up mode, grid, corner position, distance labels, blip size,
-  background opacity, bearing lines, blip outlines, blip style, distance fade,
+  background opacity, range rings, view cone length, border only, bearing
+  lines, blip outlines, blip style, distance fade,
   snapline anchor, end and
   visible-only mode, box thickness, loot blips and container
   blips, dim hidden players, health / shield / overshield bars (solid or
@@ -142,7 +148,7 @@ The release exe is unsigned.
 
 ```bat
 build.bat        :: build nightfall.exe
-tests.bat        :: headless checks (7361 checks, 0 failures at 1.85)
+tests.bat        :: headless checks (7439 checks, 0 failures at 1.86)
 ```
 
 Start Fortnite, get in a match, then run `run.bat` (`--no-console`).
@@ -190,7 +196,7 @@ docs/                offsets notes, render previews, research notes
 
 ## Tested and not tested
 
-- Tested headless: `tests.bat` prints **7361 checks, 0 failures** at 1.85.
+- Tested headless: `tests.bat` prints **7439 checks, 0 failures** at 1.86.
   The checks cover projection, name decrypt, JSON, offsets loading, humanize
   helpers, FName decode, radar basis and compass angles, loot filters,
   categories, throwables / consumables / traps, smart heals thresholds, hide
@@ -200,7 +206,9 @@ docs/                offsets notes, render previews, research notes
   right-side bars, snapline end and visible-only mode, radar bearing lines and
   blip outlines, snapline style 3 save/load fix, box shape points, near
   emphasis, arrow styles, aim hitboxes and low-health priority, skeleton
-  style and range, radar blip style and fade, weapon types and ammo types,
+  style and range, radar blip style and fade, distance units and feet labels,
+  FOV circle styles, key 2 hitbox, trigger cooldown, radar range rings, view
+  cone length and border only, weapon types and ammo types,
   container filters and class names,
   aim profiles, projectile lead, aim deadzone, max speed, trigger distance,
   shotgun-only trigger, battle mode, compass bar, radar grid and corners,
@@ -231,11 +239,11 @@ docs/                offsets notes, render previews, research notes
   `--verify` in a match. The FName decoder, container class names, the
   weapon FText layout, the vehicle pointer and the safe zone component scan
   may differ in live builds; the reader falls back to empty text, hides the
-  field or keeps the pickup-only loot walk. 1.85 adds no new memory offsets;
-  pelvis and closest-bone aim hitboxes, low-health priority, skeleton style
-  and range, the diamond / triangle / X head markers, radar blip style and
-  radar distance fade are local settings and existing render paths. Closest
-  bone picks from the existing head, neck, spine and pelvis bones.
+  field or keeps the pickup-only loot walk. 1.86 adds no new memory offsets;
+  distance units, FOV circle styles, radar range rings / view cone length /
+  border only, the key 2 hitbox and the trigger cooldown are local settings
+  and existing render paths. Distance labels convert the existing distance
+  value; the key 2 hitbox reuses the existing bone list.
 - **The packaged exe was not launched on the user's PC** in this round. The
   build and tests ran headless.
 - A read-only external overlay still has a visible process handle and window to

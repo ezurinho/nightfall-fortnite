@@ -149,6 +149,7 @@ void loadSettings(const nlohmann::json& j)
     gSet.menuKey = jsonInt(s, "menu_key", gSet.menuKey.load());
     gSet.aimKey = jsonInt(s, "aim_key", gSet.aimKey.load());
     gSet.aimKey2 = jsonInt(s, "aim_key_2", gSet.aimKey2.load()); // 1.79
+    gSet.aimKey2Hitbox = clampInt(jsonInt(s, "aim_key2_hitbox", gSet.aimKey2Hitbox.load()), 0, nf::aimKey2HitboxCount() - 1); // 1.86
     gSet.triggerKey = jsonInt(s, "trigger_key", gSet.triggerKey.load());
     gSet.esp = jsonBool(s, "esp_enabled", gSet.esp.load());
     gSet.box = jsonBool(s, "box", gSet.box.load());
@@ -158,6 +159,7 @@ void loadSettings(const nlohmann::json& j)
     gSet.snaplines = jsonBool(s, "snaplines", gSet.snaplines.load());
     gSet.names = jsonBool(s, "names", gSet.names.load());
     gSet.distance = jsonBool(s, "distance", gSet.distance.load());
+    gSet.distanceUnit = clampInt(jsonInt(s, "distance_unit", gSet.distanceUnit.load()), 0, nf::distanceUnitCount() - 1); // 1.86
     gSet.skeleton = jsonBool(s, "skeleton", gSet.skeleton.load());
     gSet.teamCheck = jsonBool(s, "team_check", gSet.teamCheck.load());
     gSet.showBots = jsonBool(s, "show_bots", gSet.showBots.load());
@@ -171,8 +173,12 @@ void loadSettings(const nlohmann::json& j)
     gSet.maxDistance = clampFloat(jsonFloat(s, "max_distance", gSet.maxDistance.load()), 0.f, 1000.f);
     gSet.triggerRadius = clampFloat(jsonFloat(s, "trigger_radius", gSet.triggerRadius.load()), 1.f, 40.f);
     gSet.triggerDelay = clampInt(jsonInt(s, "trigger_delay_ms", gSet.triggerDelay.load()), 0, 1000);
+    gSet.triggerCooldownMs = clampInt(jsonInt(s, "trigger_cooldown_ms", gSet.triggerCooldownMs.load()), 0, 1000); // 1.86
     gSet.radar = jsonBool(s, "radar", gSet.radar.load());
     gSet.radarCone = jsonBool(s, "radar_cone", gSet.radarCone.load());
+    gSet.radarConeLength = clampInt(jsonInt(s, "radar_cone_length", gSet.radarConeLength.load()), 25, 100); // 1.86
+    gSet.radarRings = jsonBool(s, "radar_rings", gSet.radarRings.load()); // 1.86
+    gSet.radarBorderOnly = jsonBool(s, "radar_border_only", gSet.radarBorderOnly.load()); // 1.86
     gSet.smartRadar = jsonBool(s, "smart_radar", gSet.smartRadar.load());
     gSet.radarSize = clampFloat(jsonFloat(s, "radar_size", gSet.radarSize.load()), 80.f, 360.f);
     gSet.radarRange = clampFloat(jsonFloat(s, "radar_range", gSet.radarRange.load()),
@@ -249,7 +255,7 @@ void loadSettings(const nlohmann::json& j)
     gSet.boxThickness = clampFloat(jsonFloat(s, "box_thickness", gSet.boxThickness.load()), 1.f, 4.f); // 1.82
     gSet.nearEmphasis = jsonBool(s, "near_emphasis", gSet.nearEmphasis.load()); // 1.84
     gSet.nearRange = clampFloat(jsonFloat(s, "near_range", gSet.nearRange.load()), 20.f, 150.f); // 1.84
-    gSet.fovCircleStyle = clampInt(jsonInt(s, "fov_circle_style", gSet.fovCircleStyle.load()), 0, 1);
+    gSet.fovCircleStyle = clampInt(jsonInt(s, "fov_circle_style", gSet.fovCircleStyle.load()), 0, nf::fovCircleStyleCount() - 1); // 1.86: + gradient, RGB
     // 1.39: trigger fire mode + tap cadence.
     gSet.triggerFireMode = clampInt(jsonInt(s, "trigger_fire_mode", gSet.triggerFireMode.load()), 0, 1);
     gSet.triggerTapMs = clampInt(jsonInt(s, "trigger_tap_ms", gSet.triggerTapMs.load()), 50, 2000);
@@ -428,13 +434,13 @@ static std::string nameFilterString()
 // std::atomic members are not copy-assignable, so each field is assigned directly.
 void resetSettingsDefaults()
 {
-    gSet.menuKey = VK_INSERT; gSet.aimKey = VK_RBUTTON; gSet.aimKey2 = 0; gSet.triggerKey = VK_XBUTTON2; // 1.79
-    gSet.esp = true; gSet.box = true; gSet.snaplines = false; gSet.names = true; gSet.distance = true;
+    gSet.menuKey = VK_INSERT; gSet.aimKey = VK_RBUTTON; gSet.aimKey2 = 0; gSet.aimKey2Hitbox = 0; gSet.triggerKey = VK_XBUTTON2; // 1.79 / 1.86
+    gSet.esp = true; gSet.box = true; gSet.snaplines = false; gSet.names = true; gSet.distance = true; gSet.distanceUnit = 0; // 1.86
     gSet.skeleton = true; gSet.teamCheck = true; gSet.showBots = false; gSet.showDbno = true;
     gSet.aimbot = false; gSet.triggerbot = false;
     gSet.aimFov = 140.f; gSet.aimSmooth = 8.f; gSet.maxDistance = 400.f; gSet.triggerRadius = 4.f;
-    gSet.triggerDelay = 120; gSet.boxStyle = 0; gSet.badges = true; gSet.visibleOnly = false;
-    gSet.radar = true; gSet.radarCone = true; gSet.smartRadar = true;
+    gSet.triggerDelay = 120; gSet.triggerCooldownMs = 60; gSet.boxStyle = 0; gSet.badges = true; gSet.visibleOnly = false; // 1.86
+    gSet.radar = true; gSet.radarCone = true; gSet.radarConeLength = 100; gSet.radarRings = true; gSet.radarBorderOnly = false; gSet.smartRadar = true; // 1.86
     gSet.radarSize = 170.f; gSet.radarRange = 150.f; gSet.fovCircle = true; gSet.fovArrows = true;
     gSet.hud = true; gSet.humanize = true; gSet.humanizeJitter = 0.45f; gSet.humanizeCurve = 1;
     gSet.aimReactionMs = 110; gSet.aimHitbox = 0; gSet.aimPrediction = true; gSet.aimSticky = 120.f;
@@ -546,6 +552,7 @@ bool saveSettings(const std::string& path)
         { "menu_key", gSet.menuKey.load() },
         { "aim_key", gSet.aimKey.load() },
         { "aim_key_2", gSet.aimKey2.load() }, // 1.79
+        { "aim_key2_hitbox", gSet.aimKey2Hitbox.load() }, // 1.86
         { "trigger_key", gSet.triggerKey.load() },
         { "esp_enabled", gSet.esp.load() },
         { "box", gSet.box.load() },
@@ -555,6 +562,7 @@ bool saveSettings(const std::string& path)
         { "snaplines", gSet.snaplines.load() },
         { "names", gSet.names.load() },
         { "distance", gSet.distance.load() },
+        { "distance_unit", gSet.distanceUnit.load() }, // 1.86
         { "skeleton", gSet.skeleton.load() },
         { "team_check", gSet.teamCheck.load() },
         { "show_bots", gSet.showBots.load() },
@@ -566,8 +574,12 @@ bool saveSettings(const std::string& path)
         { "max_distance", gSet.maxDistance.load() },
         { "trigger_radius", gSet.triggerRadius.load() },
         { "trigger_delay_ms", gSet.triggerDelay.load() },
+        { "trigger_cooldown_ms", gSet.triggerCooldownMs.load() }, // 1.86
         { "radar", gSet.radar.load() },
         { "radar_cone", gSet.radarCone.load() },
+        { "radar_cone_length", gSet.radarConeLength.load() }, // 1.86
+        { "radar_rings", gSet.radarRings.load() }, // 1.86
+        { "radar_border_only", gSet.radarBorderOnly.load() }, // 1.86
         { "smart_radar", gSet.smartRadar.load() },
         { "radar_size", gSet.radarSize.load() },
         { "radar_range", gSet.radarRange.load() },
@@ -884,16 +896,23 @@ std::string exportProfileJson()
     j["preset"] = presetName(detectPreset());
     j["settings"] = {
         { "menu_key", gSet.menuKey.load() }, { "aim_key", gSet.aimKey.load() }, { "aim_key_2", gSet.aimKey2.load() }, { "trigger_key", gSet.triggerKey.load() },
+        { "aim_key2_hitbox", gSet.aimKey2Hitbox.load() }, // 1.86
         { "esp_enabled", gSet.esp.load() }, { "box", gSet.box.load() }, { "box_style", gSet.boxStyle.load() },
         { "badges", gSet.badges.load() }, { "visible_only", gSet.visibleOnly.load() },
         { "snaplines", gSet.snaplines.load() }, { "names", gSet.names.load() },
-        { "distance", gSet.distance.load() }, { "skeleton", gSet.skeleton.load() },
+        { "distance", gSet.distance.load() },
+        { "distance_unit", gSet.distanceUnit.load() }, // 1.86
+        { "skeleton", gSet.skeleton.load() },
         { "team_check", gSet.teamCheck.load() }, { "show_bots", gSet.showBots.load() },
         { "show_dbno", gSet.showDbno.load() }, { "aimbot", gSet.aimbot.load() },
         { "triggerbot", gSet.triggerbot.load() }, { "aim_fov", gSet.aimFov.load() },
         { "aim_smooth", gSet.aimSmooth.load() }, { "max_distance", gSet.maxDistance.load() },
         { "trigger_radius", gSet.triggerRadius.load() }, { "trigger_delay_ms", gSet.triggerDelay.load() },
+        { "trigger_cooldown_ms", gSet.triggerCooldownMs.load() }, // 1.86
         { "radar", gSet.radar.load() }, { "radar_cone", gSet.radarCone.load() },
+        { "radar_cone_length", gSet.radarConeLength.load() }, // 1.86
+        { "radar_rings", gSet.radarRings.load() }, // 1.86
+        { "radar_border_only", gSet.radarBorderOnly.load() }, // 1.86
         { "smart_radar", gSet.smartRadar.load() }, { "radar_size", gSet.radarSize.load() },
         { "radar_range", gSet.radarRange.load() }, { "fov_circle", gSet.fovCircle.load() },
         { "fov_arrows", gSet.fovArrows.load() }, { "hud", gSet.hud.load() },

@@ -1684,3 +1684,57 @@ Sources checked: Calamari Fortnite External, ESHUB cheat wiki, ExeEdge
 Fortnite External, Lunar Fortnite, DEVIN Fortnite DMA, NAZG demo, Shadows
 Squad feature list, unnamedtech cheat wiki and the existing 44.10 SDK data.
 Live Fortnite verification is still not possible in this environment.
+
+## 1.86 research: distance units, FOV styles, radar display
+
+What was still missing or weak after 1.85:
+
+- Distance labels were metres only. Public tools list metres / feet units.
+- FOV circle had Solid and Dashed only. Public tools list gradient and RGB
+  rotating styles.
+- Radar had fixed rings and view cone length, and always drew a backdrop.
+  Public tools list range rings toggle, view cone length and border only.
+- The second aim key shared the main hitbox. Public tools list a separate
+  key 2 hitbox.
+- Triggerbot used a fixed 60 ms cooldown. Public tools list an adjustable
+  trigger cooldown.
+
+Research findings:
+
+- ESHUB, Sint, Edner and Hack vs Hack list distance units Metres / Feet.
+- Lunar lists gradient and RGB rotating FOV circle styles.
+- Edner, Calamari and Lunar list radar range rings, view cone length and
+  border-only display.
+- PrivateDMA lists a Key 2 hitbox and trigger cooldown.
+- Calamari and DMACHEESE list an active keybind overlay; still skipped.
+- Still skipped: reload / ammo bars (no magazine size offset), view direction
+  (needs player rotation), rank ESP (no simple field), weapon rarity
+  (DisplayTier is not EFortRarity), radar square layout, reboot van ESP
+  (class name not confirmed in the 44.10 dump) and active keybind overlay.
+- No new offsets are needed: distance units convert the existing distance
+  value, FOV styles and radar display only change draw paths, the key 2
+  hitbox reuses the existing bone list and the trigger cooldown is a local
+  setting.
+
+Decisions:
+
+- Add `distance_unit` 0 Metres, 1 Feet. `distanceLabel` converts metres to
+  feet (x 3.280839895) and adds `m` or `ft`. All ESP, loot, container, radar,
+  HUD, arrow, preview and nearby list labels use it.
+- Add `fov_circle_style` 2 Gradient and 3 RGB rotating (four styles total).
+  Gradient blends accent to warm color around the circle; RGB rotating uses
+  HSV and stops with Reduce motion.
+- Add `radar_rings` (default on), `radar_cone_length` 25-100% (default 100)
+  and `radar_border_only` (default off). Border only skips the backdrop fill.
+- Add `aim_key2_hitbox` 0-5: Same as main, Head, Neck, Chest, Pelvis, Closest
+  bone. While the second aim key is held and the value is above 0, aim uses
+  that hitbox.
+- Add `trigger_cooldown_ms` 0-1000 (default 60) and use it in the trigger
+  loop instead of the fixed 60 ms wait.
+- Update distance descriptions in the menu so they do not say metres when
+  Feet is selected.
+
+Sources checked: ESHUB cheat wiki, Sint Fortnite, Edner Fortnite, Hack vs Hack
+Fortnite, Lunar Fortnite, Calamari Fortnite External, PrivateDMA Fortnite and
+the existing 44.10 SDK data. Live Fortnite verification is still not possible
+in this environment.

@@ -559,7 +559,7 @@ static void testOffsetsFeed()
 static void testSelfUpdate()
 {
     using namespace app;
-            CHECK(std::string(versionString()) == "1.85");
+            CHECK(std::string(versionString()) == "1.86");
     // 1.10: Simple / Advanced view defaults to Simple and round-trips through config.
     CHECK(app::gSet.advancedView.load() == false);
     // 1.16: null bullet fallback helper + null_aim_fallback persistence.
@@ -825,7 +825,7 @@ static void testSelfUpdate()
         bool parsed = true;
         try { profile = nlohmann::json::parse(profileText); } catch (...) { parsed = false; }
         CHECK(parsed);
-        CHECK(profile.contains("version") && profile["version"] == "1.85");
+        CHECK(profile.contains("version") && profile["version"] == "1.86");
         CHECK(profile.contains("preset"));
         CHECK(profile.contains("settings") && profile["settings"].is_object());
         CHECK(profile["settings"].contains("aim_fov"));
@@ -5010,6 +5010,137 @@ static void testRound28_85()
     }
 }
 
+static void testRound29_86()
+{
+    using namespace nf;
+    using namespace app;
+    // 1.86: distance units, FOV circle styles, key 2 hitbox, trigger cooldown and radar display helpers.
+    {
+        CHECK(distanceUnitCount() == 2);
+        CHECK(std::string(distanceUnitName(0)) == "Metres");
+        CHECK(std::string(distanceUnitName(1)) == "Feet");
+        CHECK(std::string(distanceUnitName(9)) == "Metres");
+        CHECK(distanceUnitValid(0) && distanceUnitValid(1));
+        CHECK(!distanceUnitValid(-1) && !distanceUnitValid(2));
+        CHECK(std::string(distanceUnitSuffix(0)) == "m");
+        CHECK(std::string(distanceUnitSuffix(1)) == "ft");
+        CHECK_NEAR(distanceUnitValue(10.0, 0), 10.0, 1e-9);
+        CHECK_NEAR(distanceUnitValue(10.0, 1), 32.80839895, 1e-6);
+        CHECK(distanceUnitValue(-5.0, 0) == 0.0);
+        CHECK(distanceUnitValue(std::nan(""), 0) == 0.0);
+        CHECK(distanceLabel(42.4, 0) == "42 m");
+        CHECK(distanceLabel(42.4, 1) == "139 ft");
+        CHECK(distanceLabel(42.4, 0, true) == "42m");
+        CHECK(distanceLabel(42.4, 1, true) == "139ft");
+        CHECK(targetBadge("Bob", 27.4, true, 1) == "locked  Bob  90 ft");
+        CHECK(lootLabel("BP_AssaultRifle", 22, 42.4, true, 1) == "AssaultRifle  139 ft");
+        CHECK(hudStripText(true, 7, 42.0, true, 60.f, "nf", 0.f, 1).find("nearest 138 ft") != std::string::npos);
+        CHECK(hudNarrowText(true, 7, 42.0, true, 60.f, 0.f, 1).find("138 ft") != std::string::npos);
+    }
+    {
+        CHECK(fovCircleStyleCount() == 4);
+        CHECK(std::string(fovCircleStyleName(0)) == "Solid");
+        CHECK(std::string(fovCircleStyleName(1)) == "Dashed");
+        CHECK(std::string(fovCircleStyleName(2)) == "Gradient");
+        CHECK(std::string(fovCircleStyleName(3)) == "RGB rotating");
+        CHECK(std::string(fovCircleStyleName(9)) == "Solid");
+        CHECK(fovCircleStyleValid(0) && fovCircleStyleValid(3));
+        CHECK(!fovCircleStyleValid(-1) && !fovCircleStyleValid(4));
+        CHECK(aimKey2HitboxCount() == 6);
+        CHECK(std::string(aimKey2HitboxName(0)) == "Same as main");
+        CHECK(std::string(aimKey2HitboxName(1)) == "Head");
+        CHECK(std::string(aimKey2HitboxName(2)) == "Neck");
+        CHECK(std::string(aimKey2HitboxName(3)) == "Chest");
+        CHECK(std::string(aimKey2HitboxName(4)) == "Pelvis");
+        CHECK(std::string(aimKey2HitboxName(5)) == "Closest bone");
+        CHECK(std::string(aimKey2HitboxName(9)) == "Same as main");
+        CHECK(aimKey2HitboxValid(0) && aimKey2HitboxValid(5));
+        CHECK(!aimKey2HitboxValid(-1) && !aimKey2HitboxValid(6));
+        CHECK(triggerCooldownClamp(-5) == 0);
+        CHECK(triggerCooldownClamp(0) == 0);
+        CHECK(triggerCooldownClamp(60) == 60);
+        CHECK(triggerCooldownClamp(1000) == 1000);
+        CHECK(triggerCooldownClamp(5000) == 1000);
+        CHECK(radarConeLengthScale(0) == 0.25f);
+        CHECK(radarConeLengthScale(25) == 0.25f);
+        CHECK(radarConeLengthScale(75) == 0.75f);
+        CHECK(radarConeLengthScale(100) == 1.f);
+        CHECK(radarConeLengthScale(200) == 1.f);
+    }
+    // 1.86: new settings defaults, round-trip, clamp and save.
+    {
+        resetSettingsDefaults();
+        CHECK(gSet.distanceUnit.load() == 0);
+        CHECK(gSet.aimKey2Hitbox.load() == 0);
+        CHECK(gSet.triggerCooldownMs.load() == 60);
+        CHECK(gSet.fovCircleStyle.load() == 0);
+        CHECK(gSet.radarConeLength.load() == 100 && gSet.radarRings.load() && !gSet.radarBorderOnly.load());
+        gSet.distanceUnit = 1;
+        gSet.aimKey2Hitbox = 5;
+        gSet.triggerCooldownMs = 250;
+        gSet.fovCircleStyle = 3;
+        gSet.radarConeLength = 60;
+        gSet.radarRings = false;
+        gSet.radarBorderOnly = true;
+        const std::string bundle = exportProfileJson();
+        const nlohmann::json parsed = nlohmann::json::parse(bundle);
+        CHECK(parsed["settings"]["distance_unit"] == 1);
+        CHECK(parsed["settings"]["aim_key2_hitbox"] == 5);
+        CHECK(parsed["settings"]["trigger_cooldown_ms"] == 250);
+        CHECK(parsed["settings"]["fov_circle_style"] == 3);
+        CHECK(parsed["settings"]["radar_cone_length"] == 60);
+        CHECK(parsed["settings"]["radar_rings"] == false);
+        CHECK(parsed["settings"]["radar_border_only"] == true);
+        resetSettingsDefaults();
+        std::string error;
+        CHECK(importProfileJsonText(bundle, error));
+        CHECK(gSet.distanceUnit.load() == 1 && gSet.aimKey2Hitbox.load() == 5);
+        CHECK(gSet.triggerCooldownMs.load() == 250 && gSet.fovCircleStyle.load() == 3);
+        CHECK(gSet.radarConeLength.load() == 60 && !gSet.radarRings.load() && gSet.radarBorderOnly.load());
+        loadSettings(nlohmann::json::parse(R"({"settings":{"distance_unit":9,"aim_key2_hitbox":99,"trigger_cooldown_ms":9999,"fov_circle_style":99,"radar_cone_length":999}})"));
+        CHECK(gSet.distanceUnit.load() == 1 && gSet.aimKey2Hitbox.load() == 5);
+        CHECK(gSet.triggerCooldownMs.load() == 1000 && gSet.fovCircleStyle.load() == 3);
+        CHECK(gSet.radarConeLength.load() == 100);
+        loadSettings(nlohmann::json::parse(R"({"settings":{"distance_unit":-2,"aim_key2_hitbox":-1,"trigger_cooldown_ms":-5,"fov_circle_style":-1,"radar_cone_length":1}})"));
+        CHECK(gSet.distanceUnit.load() == 0 && gSet.aimKey2Hitbox.load() == 0);
+        CHECK(gSet.triggerCooldownMs.load() == 0 && gSet.fovCircleStyle.load() == 0);
+        CHECK(gSet.radarConeLength.load() == 25);
+        std::error_code ec;
+        const std::filesystem::path savePath = std::filesystem::temp_directory_path(ec)
+            / ("nightfall-186-test-" + std::to_string(GetCurrentProcessId()) + ".json");
+        {
+            std::ofstream out(savePath, std::ios::binary | std::ios::trunc);
+            const std::string init = "{\"meta\":{\"build\":\"test\"},\"settings\":{}}\n";
+            out.write(init.data(), static_cast<std::streamsize>(init.size()));
+        }
+        resetSettingsDefaults();
+        gSet.distanceUnit = 1;
+        gSet.aimKey2Hitbox = 4;
+        gSet.triggerCooldownMs = 180;
+        gSet.fovCircleStyle = 2;
+        gSet.radarConeLength = 80;
+        gSet.radarRings = false;
+        gSet.radarBorderOnly = true;
+        CHECK(saveSettings(savePath.string()));
+        nlohmann::json saved;
+        {
+            std::ifstream in(savePath, std::ios::binary);
+            in >> saved;
+        }
+        CHECK(saved["settings"]["distance_unit"] == 1 && saved["settings"]["aim_key2_hitbox"] == 4);
+        CHECK(saved["settings"]["trigger_cooldown_ms"] == 180 && saved["settings"]["fov_circle_style"] == 2);
+        CHECK(saved["settings"]["radar_cone_length"] == 80);
+        CHECK(saved["settings"]["radar_rings"] == false && saved["settings"]["radar_border_only"] == true);
+        resetSettingsDefaults();
+        loadSettings(saved);
+        CHECK(gSet.distanceUnit.load() == 1 && gSet.aimKey2Hitbox.load() == 4);
+        CHECK(gSet.triggerCooldownMs.load() == 180 && gSet.fovCircleStyle.load() == 2);
+        CHECK(gSet.radarConeLength.load() == 80 && !gSet.radarRings.load() && gSet.radarBorderOnly.load());
+        std::filesystem::remove(savePath, ec);
+        resetSettingsDefaults();
+    }
+}
+
 static std::string fixtureReadFile(const std::wstring& path)
 {
     std::ifstream in(path, std::ios::binary);
@@ -5594,6 +5725,7 @@ int main(int argc, char** argv)
     testRound26_83();
     testRound27_84();
     testRound28_85();
+    testRound29_86();
     // 1.70: offsets refresh schedule while waiting for the game.
     {
         CHECK(!nf::offsetsRefreshDue(0, false));

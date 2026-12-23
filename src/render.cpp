@@ -463,10 +463,11 @@ void drawHudStripImpl(const State& state)
     const bool narrow = nf::narrowHud(display.x);
     std::string text;
     if (narrow) {
-        text = nf::hudNarrowText(state.world != 0, alive, nearest, state.camera.valid, stripFps, sStripPeak);
+        text = nf::hudNarrowText(state.world != 0, alive, nearest, state.camera.valid, stripFps, sStripPeak,
+            gSet.distanceUnit.load());
     } else {
         text = nf::hudStripText(state.world != 0, alive, nearest,
-            state.camera.valid, stripFps, app::versionString(), sStripPeak);
+            state.camera.valid, stripFps, app::versionString(), sStripPeak, gSet.distanceUnit.load());
         text += nf::fpsLowText(sStripFpsWin.count, sStripFpsWin.avg(), sStripFpsWin.low1());
         // 1.58: the average frame time, named whenever the average itself is.
         text += nf::frameMsText(sStripFpsWin.avg());
@@ -655,6 +656,8 @@ std::string snapshotState()
     j["nearEmphasis"] = gSet.nearEmphasis.load(); j["nearRange"] = gSet.nearRange.load(); j["fovArrowStyle"] = gSet.fovArrowStyle.load(); // 1.84
     j["skeletonStyle"] = gSet.skeletonStyle.load(); j["skeletonRange"] = gSet.skeletonRange.load(); // 1.85
     j["radarBlipStyle"] = gSet.radarBlipStyle.load(); j["radarFade"] = gSet.radarFade.load(); // 1.85
+    j["distanceUnit"] = gSet.distanceUnit.load(); j["aimKey2Hitbox"] = gSet.aimKey2Hitbox.load(); j["triggerCooldownMs"] = gSet.triggerCooldownMs.load(); // 1.86
+    j["radarConeLength"] = gSet.radarConeLength.load(); j["radarRings"] = gSet.radarRings.load(); j["radarBorderOnly"] = gSet.radarBorderOnly.load(); // 1.86
     return j.dump();
 }
 
@@ -791,6 +794,8 @@ void applySnapshotState(const std::string& state)
     flag("nearEmphasis", gSet.nearEmphasis); flt("nearRange", gSet.nearRange); num("fovArrowStyle", gSet.fovArrowStyle); // 1.84
     num("skeletonStyle", gSet.skeletonStyle); flt("skeletonRange", gSet.skeletonRange); // 1.85
     num("radarBlipStyle", gSet.radarBlipStyle); flag("radarFade", gSet.radarFade); // 1.85
+    num("distanceUnit", gSet.distanceUnit); num("aimKey2Hitbox", gSet.aimKey2Hitbox); num("triggerCooldownMs", gSet.triggerCooldownMs); // 1.86
+    num("radarConeLength", gSet.radarConeLength); flag("radarRings", gSet.radarRings); flag("radarBorderOnly", gSet.radarBorderOnly); // 1.86
 }
 
 // Undo stack (pure logic in undostack.hpp so it is unit tested).
@@ -941,7 +946,7 @@ void drawHud(const State& state)
     float nextY = 14.f;
     if (narrow) {
         const std::string narrowText = nf::hudNarrowText(state.world != 0, alive, nearest,
-            state.camera.valid, curFps, sPeakFps);
+            state.camera.valid, curFps, sPeakFps, gSet.distanceUnit.load());
         const char* narrowHint = nf::hudNarrowHint(state.world != 0, state.listOk,
             !state.players.empty(), state.camera.valid);
         const ImVec2 ts = widgets::textSize(theme::smallFont, 14.f, narrowText.c_str());
@@ -965,7 +970,7 @@ void drawHud(const State& state)
         }
     } else {
         const nf::HudStatusModel model = nf::hudStatusModel(state.world != 0, alive, nearest,
-            state.camera.valid, curFps, sPeakFps);
+            state.camera.valid, curFps, sPeakFps, gSet.distanceUnit.load());
         const ImVec2 brandSize = widgets::textSize(theme::mediumFont, 18.f, "nightfall");
         const float padX = 14.f, h = 36.f;
         const float labelPx = 12.f, valuePx = 14.f;
@@ -1159,7 +1164,7 @@ void drawHud(const State& state)
                 break;
             }
         }
-        std::string badge = nf::targetBadge(targetName, targetDistance, locked);
+        std::string badge = nf::targetBadge(targetName, targetDistance, locked, gSet.distanceUnit.load());
         if (locked) badge += nf::lockAgeSuffix(gLockStartMs.load(), static_cast<long long>(GetTickCount64())); // 1.47
         if (locked && !targetInfo.empty()) badge += "  " + targetInfo; // 1.73
         if (!badge.empty()) {
@@ -1187,7 +1192,7 @@ void drawHud(const State& state)
         }
         if (!hasLocal && state.camera.valid) { lx = state.camera.location.x; ly = state.camera.location.y; hasLocal = true; }
         const nf::ZoneView zv = nf::zoneView(state.zone, lx, ly, hasLocal);
-        const std::string ztext = nf::zoneChipText(zv);
+        const std::string ztext = nf::zoneChipText(zv, gSet.distanceUnit.load());
         if (!ztext.empty()) {
             const ImVec2 zs = widgets::textSize(theme::smallFont, 14.f, ztext.c_str());
             const float zw = zs.x + 40.f, zh = 26.f;
@@ -1497,7 +1502,8 @@ void drawEsp()
         const float radius = currentAimFov(st) * pulse; // 1.79: match the weapon profile
         if (gSet.fovFill.load()) // 1.79: faint fill inside the FOV circle
             draw->AddCircleFilled(ImVec2(cx, cy), radius, IM_COL32(255, 200, 60, 16), 64);
-        if (gSet.fovCircleStyle.load() == 1) {
+        const int fovStyle = gSet.fovCircleStyle.load();
+        if (fovStyle == 1) {
             // 1.38: dashed ring — every other arc segment drawn.
             const int segs = nf::fovDashSegments(radius);
             const float dash = 6.2831853f / static_cast<float>(segs);
@@ -1508,6 +1514,20 @@ void drawEsp()
                 draw->PathStroke(IM_COL32(0, 0, 0, 70), 0, 3.2f);
                 draw->PathArcTo(ImVec2(cx, cy), radius, a0, a1, 6);
                 draw->PathStroke(IM_COL32(255, 200, 60, 70), 0, 1.4f);
+            }
+        } else if (fovStyle == 2 || fovStyle == 3) {
+            // 1.86: gradient ring or RGB rotating ring.
+            const int segs = 64;
+            const float time = reduceMotion ? 0.f : static_cast<float>(ImGui::GetTime());
+            draw->AddCircle(ImVec2(cx, cy), radius, IM_COL32(0, 0, 0, 70), 64, 3.2f);
+            for (int s = 0; s != segs; ++s) {
+                const float a0 = static_cast<float>(s) * 6.2831853f / static_cast<float>(segs);
+                const float a1 = static_cast<float>(s + 1) * 6.2831853f / static_cast<float>(segs);
+                float hue = static_cast<float>(s) / static_cast<float>(segs);
+                if (fovStyle == 3) hue = std::fmod(hue + time * 0.15f, 1.f);
+                const ImU32 col = static_cast<ImU32>(ImColor::HSV(hue, 0.75f, 1.f, 0.55f));
+                draw->AddLine(ImVec2(cx + std::cos(a0) * radius, cy + std::sin(a0) * radius),
+                    ImVec2(cx + std::cos(a1) * radius, cy + std::sin(a1) * radius), col, 1.6f);
             }
         } else {
             draw->AddCircle(ImVec2(cx, cy), radius, IM_COL32(0, 0, 0, 70), 64, 3.2f);
@@ -1612,8 +1632,7 @@ void drawEsp()
                 draw->AddTriangleFilled(tip, wingL, wingR, col);
             }
             if (gSet.fovArrowDistance.load()) { // 1.81: distance next to each off-screen arrow
-                const int distM = static_cast<int>(std::lround(std::max(0.0, p.distance)));
-                const std::string dl = std::to_string(distM) + "m";
+                const std::string dl = nf::distanceLabel(p.distance, gSet.distanceUnit.load(), true); // 1.86
                 const ImVec2 ds = widgets::textSize(theme::tinyFont, 12.f, dl.c_str());
                 const ImVec2 dp(arrow.x + std::cos(a) * (arrowSize + 5.f) - ds.x * 0.5f,
                     arrow.y + std::sin(a) * (arrowSize + 5.f) - ds.y * 0.5f);
@@ -1805,17 +1824,16 @@ void drawEsp()
         }
 
         if (gSet.distance.load()) {
-            char text[48]{};
-            std::snprintf(text, sizeof(text), "%.0f m", p.distance);
-            const ImVec2 textSize = widgets::textSize(theme::tinyFont, 12.f, text);
+            const std::string text = nf::distanceLabel(p.distance, gSet.distanceUnit.load()); // 1.86
+            const ImVec2 textSize = widgets::textSize(theme::tinyFont, 12.f, text.c_str());
             const float dx = nf::clampCenteredTextX(rx, textSize.x, display.x, 6.f); // 1.41
             if (gSet.textPill.load()) {
                 float pr[4];
                 nf::textPillBounds(dx, bottom + 3.f, textSize.x, textSize.y, 2.f, pr);
                 draw->AddRectFilled(ImVec2(pr[0], pr[1]), ImVec2(pr[2], pr[3]), IM_COL32(0, 0, 0, 120), 3.f);
             }
-            widgets::text(draw, theme::tinyFont, 12.f, ImVec2(dx, bottom + 4.f), IM_COL32(0, 0, 0, 190), text);
-            widgets::text(draw, theme::tinyFont, 12.f, ImVec2(dx, bottom + 3.f), color, text);
+            widgets::text(draw, theme::tinyFont, 12.f, ImVec2(dx, bottom + 4.f), IM_COL32(0, 0, 0, 190), text.c_str());
+            widgets::text(draw, theme::tinyFont, 12.f, ImVec2(dx, bottom + 3.f), color, text.c_str());
         }
 
         if (gSet.headDot.load()) {
@@ -1869,7 +1887,7 @@ void drawContainers(ImDrawList* draw, const State& st, int width, int height)
         const ImU32 col = containerColor(item.kind, item.rarity);
         std::string label = item.label.empty() ? "Container" : item.label;
         if (item.occupied) label += " (occupied)";
-        if (showDist) label += " " + std::to_string(static_cast<int>(std::lround(item.distance))) + "m";
+        if (showDist) label += " " + nf::distanceLabel(item.distance, gSet.distanceUnit.load(), true); // 1.86
         const ImVec2 ts = widgets::textSize(theme::tinyFont, 12.f, label.c_str());
         const float d = 4.0f;
         const ImVec2 pts[4] = { ImVec2(sx, sy - d), ImVec2(sx + d, sy), ImVec2(sx, sy + d), ImVec2(sx - d, sy) };
@@ -1923,7 +1941,7 @@ void drawLoot()
             draw->AddCircleFilled(ImVec2(sx, sy), dotR, col);
             draw->AddCircle(ImVec2(sx, sy), dotR + 2.f, IM_COL32(0, 0, 0, 130), 12, 1.f);
             if (gSet.lootDotMode.load()) continue; // 1.81: dot mode hides labels
-            const std::string label = nf::lootLabel(item.name, 22, item.distance, showLootDist);
+            const std::string label = nf::lootLabel(item.name, 22, item.distance, showLootDist, gSet.distanceUnit.load()); // 1.86
             const ImVec2 ts = widgets::textSize(theme::tinyFont, 12.f, label.c_str());
             widgets::text(draw, theme::tinyFont, 12.f, ImVec2(sx + 9.f, sy - ts.y * 0.5f + 1.f), IM_COL32(0, 0, 0, 190), label.c_str());
             widgets::text(draw, theme::tinyFont, 12.f, ImVec2(sx + 8.f, sy - ts.y * 0.5f), col, label.c_str());
@@ -1955,11 +1973,14 @@ void drawRadarAt(ImDrawList* draw, const ImVec2& center, float radius, float ran
     const float blipScale = nf::radarBlipScale(gSet.radarBlipPct.load());
     int blipStyle = gSet.radarBlipStyle.load();
     if (!nf::radarBlipStyleValid(blipStyle)) blipStyle = 0;
+    const bool borderOnly = gSet.radarBorderOnly.load(); // 1.86
 
     // Backdrop: dark disc with a soft inner gradient and a thin outer ring.
-    draw->AddCircleFilled(center, radius + 2.f, IM_COL32(0, 0, 0, nf::radarBackdropAlpha(70, backdropOpacity)), 64);
-    draw->AddCircleFilled(center, radius, IM_COL32(8, 10, 14, nf::radarBackdropAlpha(178, backdropOpacity)), 64);
-    draw->AddCircleFilled(center, radius * 0.72f, IM_COL32(20, 24, 32, nf::radarBackdropAlpha(90, backdropOpacity)), 48);
+    if (!borderOnly) {
+        draw->AddCircleFilled(center, radius + 2.f, IM_COL32(0, 0, 0, nf::radarBackdropAlpha(70, backdropOpacity)), 64);
+        draw->AddCircleFilled(center, radius, IM_COL32(8, 10, 14, nf::radarBackdropAlpha(178, backdropOpacity)), 64);
+        draw->AddCircleFilled(center, radius * 0.72f, IM_COL32(20, 24, 32, nf::radarBackdropAlpha(90, backdropOpacity)), 48);
+    }
 
     // 1.46: threat ring — nearest visible enemy in range reddens the border.
     bool enemyInRange = false;
@@ -1975,9 +1996,11 @@ void drawRadarAt(ImDrawList* draw, const ImVec2& center, float radius, float ran
         gSet.radarThreatOn.load(), enemyInRange,
         static_cast<float>(threatDist), range));
     draw->AddCircle(center, radius, ringCol, 64, 1.6f);
-    draw->AddCircle(center, radius * 0.75f, IM_COL32(235, 235, 235, 26), 64, 1.f);
-    draw->AddCircle(center, radius * 0.5f, IM_COL32(235, 235, 235, 34), 64, 1.f);
-    draw->AddCircle(center, radius * 0.25f, IM_COL32(235, 235, 235, 20), 48, 1.f);
+    if (gSet.radarRings.load()) { // 1.86: optional inner range rings
+        draw->AddCircle(center, radius * 0.75f, IM_COL32(235, 235, 235, 26), 64, 1.f);
+        draw->AddCircle(center, radius * 0.5f, IM_COL32(235, 235, 235, 34), 64, 1.f);
+        draw->AddCircle(center, radius * 0.25f, IM_COL32(235, 235, 235, 20), 48, 1.f);
+    }
     // 1.78: optional grid lines clipped to the radar disc.
     if (gSet.radarGrid.load() && radius >= 30.f) {
         for (int i = -3; i <= 3; ++i) {
@@ -2049,8 +2072,9 @@ void drawRadarAt(ImDrawList* draw, const ImVec2& center, float radius, float ran
         const float centerA = northUp ? yawDeg * 3.14159265f / 180.f : 0.f;
         const float aL = centerA - halfAngle;
         const float aR = centerA + halfAngle;
-        const ImVec2 leftEdge(center.x + std::sin(aL) * radius, center.y - std::cos(aL) * radius);
-        const ImVec2 rightEdge(center.x + std::sin(aR) * radius, center.y - std::cos(aR) * radius);
+        const float coneLen = radius * nf::radarConeLengthScale(gSet.radarConeLength.load()); // 1.86
+        const ImVec2 leftEdge(center.x + std::sin(aL) * coneLen, center.y - std::cos(aL) * coneLen);
+        const ImVec2 rightEdge(center.x + std::sin(aR) * coneLen, center.y - std::cos(aR) * coneLen);
         draw->AddTriangleFilled(center, leftEdge, rightEdge, IM_COL32(120, 190, 255, 30));
         draw->AddLine(center, leftEdge, IM_COL32(120, 190, 255, 100), 1.f);
         draw->AddLine(center, rightEdge, IM_COL32(120, 190, 255, 100), 1.f);
@@ -2249,8 +2273,7 @@ void drawRadarAt(ImDrawList* draw, const ImVec2& center, float radius, float ran
         // 1.82: optional distance label next to the blip.
         const auto drawDistLabel = [&]() {
             if (!gSet.radarDistance.load() || radius < 40.f) return;
-            const int dm = static_cast<int>(std::lround(std::max(0.0, p.distance)));
-            const std::string ds = std::to_string(dm) + "m";
+            const std::string ds = nf::distanceLabel(p.distance, gSet.distanceUnit.load(), true); // 1.86
             const float fs = 10.5f;
             const ImVec2 ts = widgets::textSize(theme::tinyFont, fs, ds.c_str());
             const float outR = blipR + 2.5f;
@@ -2387,13 +2410,12 @@ void drawRadarAt(ImDrawList* draw, const ImVec2& center, float radius, float ran
 
     // Range label below the disc.
     if (!preview || radius >= 60.f) {
-        char label[24]{};
-        std::snprintf(label, sizeof(label), "%.0f m", static_cast<double>(range));
-        const ImVec2 ts = widgets::textSize(theme::tinyFont, 12.f, label);
+        const std::string label = nf::distanceLabel(range, gSet.distanceUnit.load()); // 1.86
+        const ImVec2 ts = widgets::textSize(theme::tinyFont, 12.f, label.c_str());
         const ImVec2 lp(center.x - ts.x * 0.5f, center.y + radius + 3.f);
         draw->AddRectFilled(ImVec2(lp.x - 6.f, lp.y - 1.f), ImVec2(lp.x + ts.x + 6.f, lp.y + ts.y + 1.f),
             IM_COL32(8, 10, 14, 170), 6.f);
-        widgets::text(draw, theme::tinyFont, 12.f, lp, theme::mutedText, label);
+        widgets::text(draw, theme::tinyFont, 12.f, lp, theme::mutedText, label.c_str());
     }
 }
 
@@ -2556,16 +2578,16 @@ void drawEspPreviewPanel(ImDrawList* draw, const ImVec2& pos, float width)
         }
     }
     if (gSet.distance.load()) {
-        const char* dist = "42 m";
-        const ImVec2 ts = widgets::textSize(theme::tinyFont, 12.f, dist);
+        const std::string dist = nf::distanceLabel(42.0, gSet.distanceUnit.load()); // 1.86
+        const ImVec2 ts = widgets::textSize(theme::tinyFont, 12.f, dist.c_str());
         const float dx = cx - ts.x * 0.5f, dy = bottom + 3.f;
         if (gSet.textPill.load()) {
             float pr[4];
             nf::textPillBounds(dx, dy, ts.x, ts.y, 2.f, pr);
             draw->AddRectFilled(ImVec2(pr[0], pr[1]), ImVec2(pr[2], pr[3]), IM_COL32(0, 0, 0, 120), 3.f);
         }
-        widgets::text(draw, theme::tinyFont, 12.f, ImVec2(dx, dy + 1.f), ImVec4(0.f, 0.f, 0.f, 0.75f), dist);
-        widgets::text(draw, theme::tinyFont, 12.f, ImVec2(dx, dy), ImGui::ColorConvertU32ToFloat4(color), dist);
+        widgets::text(draw, theme::tinyFont, 12.f, ImVec2(dx, dy + 1.f), ImVec4(0.f, 0.f, 0.f, 0.75f), dist.c_str());
+        widgets::text(draw, theme::tinyFont, 12.f, ImVec2(dx, dy), ImGui::ColorConvertU32ToFloat4(color), dist.c_str());
     }
     if (gSet.headDot.load()) {
         const float hx = cx, hy = top + boxH * 0.08f;
@@ -3129,7 +3151,7 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
                 widgets::sectionLabel("MARKERS");
                 toggle("skeleton", "Skeleton", gSet.skeleton, "Bone lines for the 16 tracked bones");
                 toggle("names", "Names", gSet.names, "Decrypted player names above the head");
-                toggle("distance", "Distance", gSet.distance, "Distance in metres below the box");
+                toggle("distance", "Distance", gSet.distance, "Distance below the box");
                 toggle("healthbar", "Health bar", gSet.healthBar,
                     "Vertical health bar beside the box (needs player.Health offsets)"); // 1.71
                 if (advOnly()) {
@@ -3258,7 +3280,7 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
                     if (widgets::sliderRow("lootrange", "Loot distance", &lootRange, 20.f, 500.f, "%.0f m",
                             "Hide loot farther than this"))
                         gSet.lootMaxDistance = lootRange;
-                    toggle("lootdist", "Loot distance label", gSet.lootDistance, "Show metres next to each loot item");
+                    toggle("lootdist", "Loot distance label", gSet.lootDistance, "Show distance next to each loot item");
                     widgets::sectionLabel("LOOT DISPLAY"); // 1.81
                     toggle("lootfov", "Loot FOV", gSet.lootFov,
                         "Only show loot inside a circle around the crosshair");
@@ -3338,7 +3360,7 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
                             "Hide containers farther than this"))
                         gSet.containerRange = containerRange;
                     toggle("containerdist", "Container distance label", gSet.containerDistance,
-                        "Show metres next to each container");
+                        "Show distance next to each container");
                 }
                 if (advOnly())
                     toggle("specalert", "Spectator alert", gSet.spectatorAlert, "Flash an eyes chip when someone starts watching"); // 1.34
@@ -3359,6 +3381,12 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
                 float maxDistance = gSet.maxDistance.load();
                 if (widgets::sliderRow("maxdist", "Max distance", &maxDistance, 0.f, 1000.f, "%.0f m", "0 means no limit"))
                     gSet.maxDistance = maxDistance;
+                static const char* kDistanceUnits[] = { "Metres", "Feet" };
+                int distUnit = gSet.distanceUnit.load();
+                if (!nf::distanceUnitValid(distUnit)) distUnit = 0;
+                if (widgets::comboRow("distunit", "Distance units", &distUnit, kDistanceUnits,
+                        nf::distanceUnitCount(), "Unit for distance labels (ranges stay in metres)"))
+                    gSet.distanceUnit = distUnit; // 1.86
                 if (advOnly()) {
                     float minDistance = gSet.minDistance.load();
                     if (widgets::sliderRow("mindist", "Min distance", &minDistance, 0.f, 300.f, "%.0f m",
@@ -3480,7 +3508,7 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
                                 nf::fovArrowStyleCount(), "Shape of each off-screen arrow"))
                             gSet.fovArrowStyle = arrowStyle; // 1.84
                         toggle("fovarrowd", "Arrow distance", gSet.fovArrowDistance,
-                            "Show metres next to each off-screen arrow");
+                            "Show distance next to each off-screen arrow");
                     }
                 }
                 float fov = gSet.aimFov.load();
@@ -3503,6 +3531,14 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
                 if (!nf::aimHitboxValid(hitbox)) hitbox = 0;
                 if (widgets::comboRow("hitbox", "Hitbox", &hitbox, kHitboxes, nf::aimHitboxCount()))
                     gSet.aimHitbox = hitbox;
+                if (advOnly()) {
+                    static const char* kKey2Hitboxes[] = { "Same as main", "Head", "Neck", "Chest", "Pelvis", "Closest bone" };
+                    int key2Hitbox = gSet.aimKey2Hitbox.load();
+                    if (!nf::aimKey2HitboxValid(key2Hitbox)) key2Hitbox = 0;
+                    if (widgets::comboRow("key2hitbox", "Key 2 hitbox", &key2Hitbox, kKey2Hitboxes,
+                            nf::aimKey2HitboxCount(), "Hitbox used while the second aim key is held"))
+                        gSet.aimKey2Hitbox = key2Hitbox; // 1.86
+                }
                 if (advOnly()) {
                     toggle("weaponprof", "Weapon profiles", gSet.aimWeaponProfiles,
                         "Use separate FOV, smoothing and hitbox for each weapon type"); // 1.78
@@ -3548,12 +3584,12 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
                             gSet.triggerTapMs = tapMs; // 1.39
                     }
                     widgets::sectionLabel("VISUAL");
-                    static const char* kFovStyles[] = { "Solid", "Dashed" };
+                    static const char* kFovStyles[] = { "Solid", "Dashed", "Gradient", "RGB rotating" };
                     int fovStyle = gSet.fovCircleStyle.load();
-                    if (fovStyle < 0 || fovStyle > 1) fovStyle = 0;
-                    if (widgets::comboRow("fovstyle", "FOV circle style", &fovStyle, kFovStyles, 2,
-                            "Ring style"))
-                        gSet.fovCircleStyle = fovStyle; // 1.38
+                    if (!nf::fovCircleStyleValid(fovStyle)) fovStyle = 0;
+                    if (widgets::comboRow("fovstyle", "FOV circle style", &fovStyle, kFovStyles,
+                            nf::fovCircleStyleCount(), "Ring style"))
+                        gSet.fovCircleStyle = fovStyle; // 1.38 / 1.86
                     toggle("fovfill", "Filled FOV", gSet.fovFill, "Faint fill inside the FOV circle"); // 1.79
                     toggle("deadzonecircle", "Deadzone circle", gSet.deadzoneCircle,
                         "Draw the deadzone ring around the crosshair"); // 1.79
@@ -3623,6 +3659,10 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
                     int delay = gSet.triggerDelay.load();
                     if (widgets::sliderIntRow("tdelay", "Trigger delay", &delay, 0, 1000, "%d ms"))
                         gSet.triggerDelay = delay;
+                    int cooldown = gSet.triggerCooldownMs.load();
+                    if (widgets::sliderIntRow("tcooldown", "Cooldown ms", &cooldown, 0, 1000, "%d ms",
+                            "Minimum time between trigger shots"))
+                        gSet.triggerCooldownMs = cooldown; // 1.86
                     int hold = gSet.triggerHoldMs.load();
                     if (widgets::sliderIntRow("thold", "Hold ms", &hold, 15, 300, "%d ms"))
                         gSet.triggerHoldMs = hold;
@@ -3646,9 +3686,15 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
                 toggle("stormesp", "Storm circle", gSet.stormEsp,
                     "Safe zone and next circle on the radar, plus a zone chip in the HUD"); // 1.74
                 toggle("radardist", "Distance labels", gSet.radarDistance,
-                    "Show metres next to each player blip on the radar"); // 1.82
+                    "Show distance next to each player blip on the radar"); // 1.82
                 if (advOnly()) {
                     toggle("cone", "View cone", gSet.radarCone, "Shade the area your camera is looking at");
+                    if (gSet.radarCone.load()) {
+                        int coneLen = gSet.radarConeLength.load();
+                        if (widgets::sliderIntRow("conelen", "View cone length", &coneLen, 25, 100, "%d %%",
+                                "How far the view cone reaches"))
+                            gSet.radarConeLength = coneLen; // 1.86
+                    }
                     toggle("smart", "Smart radar", gSet.smartRadar,
                         "Dim blips for players outside the camera view so far/off-screen reads differently");
                     toggle("radarpulse", "Nearest enemy pulse", gSet.radarPulse,
@@ -3663,6 +3709,9 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
                     toggle("radthreat", "Threat ring", gSet.radarThreatOn, "Radar border reddens as the nearest enemy closes"); // 1.46
                     toggle("radartrails", "Radar trails", gSet.radarTrails, "Fading motion trail behind each radar blip"); // 1.35
                     toggle("radargrid", "Grid", gSet.radarGrid, "Faint grid lines inside the radar"); // 1.78
+                    toggle("radarrings", "Range rings", gSet.radarRings, "Inner range rings inside the radar"); // 1.86
+                    toggle("radarborder", "Border only", gSet.radarBorderOnly,
+                        "Draw the radar ring without the dark backdrop"); // 1.86
                     toggle("radarbearing", "Bearing lines", gSet.radarBearing,
                         "Thin lines from the radar center to each player blip"); // 1.83
                     toggle("radaroutline", "Blip outlines", gSet.radarBlipOutline,
@@ -3717,9 +3766,10 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
                 const float range = gSet.radarRange.load() <= 0.f ? 100.f : gSet.radarRange.load();
                 const State radarState = previewRadarState();
                 drawRadarAt(pdraw, center, radius, range, radarState, true);
-                char info[48]{};
-                std::snprintf(info, sizeof(info), "%.0f px \u00b7 %.0f m", static_cast<double>(gSet.radarSize.load()),
-                    static_cast<double>(range));
+                const std::string rangeText = nf::distanceLabel(range, gSet.distanceUnit.load()); // 1.86
+                char info[64]{};
+                std::snprintf(info, sizeof(info), "%.0f px \u00b7 %s", static_cast<double>(gSet.radarSize.load()),
+                    rangeText.c_str());
                 const ImVec2 iw = widgets::textSize(theme::tinyFont, 12.f, info);
                 widgets::text(pdraw, theme::tinyFont, 12.f, ImVec2(pvMax.x - iw.x - 12.f, pvPos.y + 14.f),
                     theme::mutedText, info);
@@ -4079,7 +4129,7 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
                 std::vector<nf::NearbyRow> rows;
                 {
                     std::lock_guard<std::mutex> lock(gSnapshot.mtx);
-                    rows = nf::nearbyPlayerRows(gSnapshot.state.players, 8);
+                    rows = nf::nearbyPlayerRows(gSnapshot.state.players, 8, gSet.distanceUnit.load()); // 1.86
                 }
                 widgets::Card card("nearby", "Nearby players", "Closest players in the match, sorted by distance", 5);
                 widgets::sectionLabel("CLOSEST");
@@ -4117,7 +4167,7 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
                 widgets::sectionLabel("STATE");
                 infoRow("Players", players);
                 infoRow("Containers", containers);
-                infoRow("Storm", zone.valid ? nf::zoneChipText(nf::zoneView(zone, localX, localY, hasLocal)) : "n/a");
+                infoRow("Storm", zone.valid ? nf::zoneChipText(nf::zoneView(zone, localX, localY, hasLocal), gSet.distanceUnit.load()) : "n/a"); // 1.86
                 infoRow("Camera", cameraOk ? "ok" : "none");
                 {
                     int spectatorCount = -1;

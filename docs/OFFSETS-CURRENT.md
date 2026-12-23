@@ -1034,3 +1034,22 @@ Sources checked this round: Calamari Fortnite External, ESHUB cheat wiki,
 ExeEdge Fortnite External, Lunar Fortnite, DEVIN Fortnite DMA, NAZG demo,
 Shadows Squad feature list, unnamedtech cheat wiki and the existing 44.10 SDK
 data. Live Fortnite verification is still not possible in this environment.
+
+---
+
+## 18. 1.86 notes (2026-12-23)
+
+No new memory offsets were added in 1.86. Distance units, FOV circle styles,
+radar range rings / view cone length / border only, the key 2 hitbox and the
+trigger cooldown use local settings and existing render paths:
+`distance_unit`, `fov_circle_style` values 2-3, `radar_rings`,
+`radar_cone_length`, `radar_border_only`, `aim_key2_hitbox` and
+`trigger_cooldown_ms`. Distance labels convert the existing `p.distance`
+value; the key 2 hitbox reuses the existing bone list; the trigger cooldown
+replaces the fixed 60 ms wait. Old offsets.json files keep working with no
+extra reads.
+
+Sources checked this round: ESHUB cheat wiki, Sint Fortnite, Edner Fortnite,
+Hack vs Hack Fortnite, Lunar Fortnite, Calamari Fortnite External, PrivateDMA
+Fortnite and the existing 44.10 SDK data. Live Fortnite verification is still
+not possible in this environment.

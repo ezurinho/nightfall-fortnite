@@ -92,6 +92,12 @@ int main(int argc, char** argv)
     app::gSet.radarFade = true; // 1.85: show radar distance fade
     app::gSet.aimHitbox = 4; // 1.85: show closest bone hitbox
     app::gSet.aimPriority = 3; // 1.85: show low health priority
+    app::gSet.distanceUnit = 1; // 1.86: show feet labels in previews
+    app::gSet.fovCircleStyle = 2; // 1.86: show the gradient FOV circle
+    app::gSet.radarConeLength = 75; // 1.86: show a shorter radar view cone
+    app::gSet.radarRings = true; // 1.86: show radar range rings
+    app::gSet.aimKey2Hitbox = 1; // 1.86: show the key 2 hitbox control
+    app::gSet.triggerCooldownMs = 120; // 1.86: show the trigger cooldown control
     app::gSet.radarLoot = true; // 1.73: show loot blips in the radar preview
     app::setOffsetsStatus("offsets up to date (" + offsets.build + ")");
     app::gMenuPageOverride = -1;
