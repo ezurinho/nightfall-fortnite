@@ -559,7 +559,7 @@ static void testOffsetsFeed()
 static void testSelfUpdate()
 {
     using namespace app;
-            CHECK(std::string(versionString()) == "1.82");
+            CHECK(std::string(versionString()) == "1.83");
     // 1.10: Simple / Advanced view defaults to Simple and round-trips through config.
     CHECK(app::gSet.advancedView.load() == false);
     // 1.16: null bullet fallback helper + null_aim_fallback persistence.
@@ -825,7 +825,7 @@ static void testSelfUpdate()
         bool parsed = true;
         try { profile = nlohmann::json::parse(profileText); } catch (...) { parsed = false; }
         CHECK(parsed);
-        CHECK(profile.contains("version") && profile["version"] == "1.82");
+        CHECK(profile.contains("version") && profile["version"] == "1.83");
         CHECK(profile.contains("preset"));
         CHECK(profile.contains("settings") && profile["settings"].is_object());
         CHECK(profile["settings"].contains("aim_fov"));
@@ -4638,6 +4638,116 @@ static void testRound25_82()
     }
 }
 
+static void testRound26_83()
+{
+    using namespace nf;
+    using namespace app;
+    // 1.83: snapline endpoints and head marker helpers.
+    {
+        CHECK(snaplineEndCount() == 3);
+        CHECK(std::string(snaplineEndName(0)) == "Feet");
+        CHECK(std::string(snaplineEndName(1)) == "Middle");
+        CHECK(std::string(snaplineEndName(2)) == "Head");
+        CHECK(std::string(snaplineEndName(7)) == "Feet");
+        CHECK(snaplineEndValid(0) && snaplineEndValid(1) && snaplineEndValid(2));
+        CHECK(!snaplineEndValid(-1) && !snaplineEndValid(3));
+        CHECK(headMarkerStyleCount() == 4);
+        CHECK(std::string(headMarkerStyleName(0)) == "Dot");
+        CHECK(std::string(headMarkerStyleName(1)) == "Circle");
+        CHECK(std::string(headMarkerStyleName(2)) == "Cross");
+        CHECK(std::string(headMarkerStyleName(3)) == "Box");
+        CHECK(std::string(headMarkerStyleName(9)) == "Dot");
+        CHECK(headMarkerStyleValid(0) && headMarkerStyleValid(3));
+        CHECK(!headMarkerStyleValid(-1) && !headMarkerStyleValid(4));
+        CHECK(headMarkerSizeClamp(3.4f) == 3.4f);
+        CHECK(headMarkerSizeClamp(0.5f) == 2.f);
+        CHECK(headMarkerSizeClamp(20.f) == 8.f);
+        CHECK(headMarkerSizeClamp(std::nanf("")) == 3.4f);
+        CHECK(vitalsBarSegmentCount(100.f) == 4);
+        CHECK(vitalsBarSegmentCount(24.f) == 4);
+        CHECK(vitalsBarSegmentCount(23.9f) == 1);
+        CHECK(vitalsBarSegmentCount(std::nanf("")) == 1);
+    }
+    // 1.83: new settings defaults, round-trip, clamp and save.
+    {
+        resetSettingsDefaults();
+        CHECK(gSet.headShape.load() == 0 && gSet.headSize.load() == 3.4f);
+        CHECK(!gSet.vitalsSegmented.load() && !gSet.vitalsRight.load());
+        CHECK(gSet.snaplineEnd.load() == 0 && !gSet.snaplineVisibleOnly.load());
+        CHECK(!gSet.radarBearing.load() && !gSet.radarBlipOutline.load());
+        gSet.headShape = 2;
+        gSet.headSize = 5.5f;
+        gSet.vitalsSegmented = true;
+        gSet.vitalsRight = true;
+        gSet.snaplineStyle = 3;
+        gSet.snaplineEnd = 2;
+        gSet.snaplineVisibleOnly = true;
+        gSet.radarBearing = true;
+        gSet.radarBlipOutline = true;
+        const std::string bundle = exportProfileJson();
+        const nlohmann::json parsed = nlohmann::json::parse(bundle);
+        CHECK(parsed["settings"]["head_shape"] == 2);
+        CHECK(parsed["settings"]["head_size"] == 5.5f);
+        CHECK(parsed["settings"]["vitals_segmented"] == true);
+        CHECK(parsed["settings"]["vitals_right"] == true);
+        CHECK(parsed["settings"]["snapline_style"] == 3);
+        CHECK(parsed["settings"]["snapline_end"] == 2);
+        CHECK(parsed["settings"]["snapline_visible_only"] == true);
+        CHECK(parsed["settings"]["radar_bearing"] == true);
+        CHECK(parsed["settings"]["radar_blip_outline"] == true);
+        resetSettingsDefaults();
+        std::string error;
+        CHECK(importProfileJsonText(bundle, error));
+        CHECK(gSet.headShape.load() == 2 && gSet.headSize.load() == 5.5f);
+        CHECK(gSet.vitalsSegmented.load() && gSet.vitalsRight.load());
+        CHECK(gSet.snaplineStyle.load() == 3 && gSet.snaplineEnd.load() == 2 && gSet.snaplineVisibleOnly.load());
+        CHECK(gSet.radarBearing.load() && gSet.radarBlipOutline.load());
+        loadSettings(nlohmann::json::parse(R"({"settings":{"head_shape":9,"head_size":99,"snapline_style":9,"snapline_end":9}})"));
+        CHECK(gSet.headShape.load() == 3 && gSet.headSize.load() == 8.f);
+        CHECK(gSet.snaplineStyle.load() == 3 && gSet.snaplineEnd.load() == 2);
+        loadSettings(nlohmann::json::parse(R"({"settings":{"head_shape":-5,"head_size":0.2,"snapline_style":3,"snapline_end":-2}})"));
+        CHECK(gSet.headShape.load() == 0 && gSet.headSize.load() == 2.f);
+        CHECK(gSet.snaplineStyle.load() == 3 && gSet.snaplineEnd.load() == 0);
+        std::error_code ec;
+        const std::filesystem::path savePath = std::filesystem::temp_directory_path(ec)
+            / ("nightfall-183-test-" + std::to_string(GetCurrentProcessId()) + ".json");
+        {
+            std::ofstream out(savePath, std::ios::binary | std::ios::trunc);
+            const std::string init = "{\"meta\":{\"build\":\"test\"},\"settings\":{}}\n";
+            out.write(init.data(), static_cast<std::streamsize>(init.size()));
+        }
+        resetSettingsDefaults();
+        gSet.headShape = 3;
+        gSet.headSize = 6.f;
+        gSet.vitalsSegmented = true;
+        gSet.vitalsRight = true;
+        gSet.snaplineStyle = 3;
+        gSet.snaplineEnd = 1;
+        gSet.snaplineVisibleOnly = true;
+        gSet.radarBearing = true;
+        gSet.radarBlipOutline = true;
+        CHECK(saveSettings(savePath.string()));
+        nlohmann::json saved;
+        {
+            std::ifstream in(savePath, std::ios::binary);
+            in >> saved;
+        }
+        CHECK(saved["settings"]["head_shape"] == 3 && saved["settings"]["head_size"] == 6.f);
+        CHECK(saved["settings"]["vitals_segmented"] == true && saved["settings"]["vitals_right"] == true);
+        CHECK(saved["settings"]["snapline_style"] == 3 && saved["settings"]["snapline_end"] == 1);
+        CHECK(saved["settings"]["snapline_visible_only"] == true);
+        CHECK(saved["settings"]["radar_bearing"] == true && saved["settings"]["radar_blip_outline"] == true);
+        resetSettingsDefaults();
+        loadSettings(saved);
+        CHECK(gSet.headShape.load() == 3 && gSet.headSize.load() == 6.f);
+        CHECK(gSet.vitalsSegmented.load() && gSet.vitalsRight.load());
+        CHECK(gSet.snaplineStyle.load() == 3 && gSet.snaplineEnd.load() == 1 && gSet.snaplineVisibleOnly.load());
+        CHECK(gSet.radarBearing.load() && gSet.radarBlipOutline.load());
+        std::filesystem::remove(savePath, ec);
+        resetSettingsDefaults();
+    }
+}
+
 static std::string fixtureReadFile(const std::wstring& path)
 {
     std::ifstream in(path, std::ios::binary);
@@ -5219,6 +5329,7 @@ int main(int argc, char** argv)
     testRound23_80();
     testRound24_81();
     testRound25_82();
+    testRound26_83();
     // 1.70: offsets refresh schedule while waiting for the game.
     {
         CHECK(!nf::offsetsRefreshDue(0, false));

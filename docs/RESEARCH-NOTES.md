@@ -1540,3 +1540,48 @@ Sources checked: Calamari Fortnite External, fcheats, Pasteboard disconnect,
 Kronix, Code-Engine, CoreLabs, Felonious Funnery, Madium, Elys, Spectra and
 the existing 44.10 SDK data. Live Fortnite verification is still not possible
 in this environment.
+
+## 1.83 research: ESP readability pack, radar lines, snapline fix
+
+What was still missing or weak after 1.82:
+
+- Head dot had one fixed shape and size; public tools list circle, dot and
+  box head markers with size controls.
+- Vitals bars were solid only and always on the left side.
+- Snaplines always stopped at the feet and ignored the hidden-player state.
+- Radar had no bearing lines or bright blip outlines.
+- The 1.82 Crosshair snapline setting was clamped to 0-2 when loading a
+  config or profile, so it turned into Top on reload.
+
+Research findings:
+
+- Calamari lists head marker / selectable ESP elements, snapline endpoint and
+  visible-only snaplines, radar bearing lines and blip outlines.
+- DEVIN DMA lists circle, dot or box head markers, solid or segmented
+  health / shield / overshield bars and nearby emphasis.
+- Lunar lists seven head shapes, box shapes and radar styles; only the pieces
+  that fit the current renderer and data model were taken this round.
+- The 44.10 reader has no magazine size, player rotation, rank field or
+  reliable weapon rarity field, so reload bars, view direction, rank ESP and
+  weapon rarity stay skipped. No new offsets were added.
+
+Decisions:
+
+- Head marker keeps `head_dot` as the master toggle. `head_shape` picks Dot,
+  Circle, Cross or Box and `head_size` clamps to 2-8 px (default 3.4).
+- Segmented bars use four parts at normal box height (24 px or taller) and
+  fall back to one part for tiny boxes. `vitals_right` draws the same bar
+  stack right of the box; health stays closest to the box.
+- `snapline_end` picks Feet, Middle or Head. `snapline_visible_only` skips
+  snaplines when the visibility heuristic says hidden. The old feet endpoint
+  remains the default.
+- Radar bearing lines draw behind all player blips with a dark underlay.
+  Blip outlines add a bright ring on player and off-camera blips; the locked
+  gold diamond keeps its existing dark outline.
+- Fix the load clamp for `snapline_style` from 0-2 to 0-3 and cover it with
+  export/import and save/load tests.
+
+Sources checked: Calamari Fortnite External, R6NFAS feature list, DEVIN
+Fortnite DMA, Lunar Fortnite, public radar / ESP guide pages and the existing
+44.10 SDK data. Live Fortnite verification is still not possible in this
+environment.

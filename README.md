@@ -5,17 +5,19 @@ Read-only external overlay for **Fortnite** (Unreal Engine 5,
 rights, follows a public pointer chain, and draws in its own layered window.
 No DLL injection, no hooks, no writes to the game process.
 
-[![Download nightfall.exe](https://img.shields.io/badge/Download-v1.82-2f855a?style=for-the-badge&logo=github)](https://github.com/ezurinho/nightfall-fortnite/releases/latest)
+[![Download nightfall.exe](https://img.shields.io/badge/Download-v1.83-2f855a?style=for-the-badge&logo=github)](https://github.com/ezurinho/nightfall-fortnite/releases/latest)
 
 ## What it does
 
 - **ESP**: corner boxes with a 1-4 px thickness slider, 16-bone skeleton,
   names, distance, snaplines with four anchors (bottom, corner, top,
-  crosshair), knocked and bot filters, optional visible-only heuristic and a
-  dim tint for players
-  the visibility check marks as hidden. Optional health, shield and overshield
-  bars sit left of the box when the `player.Health` / `player.Shield` offsets
-  are in `offsets.json` (they ship in the default file). Optional info line
+  crosshair), three endpoints (feet, middle, head) and a visible-only filter,
+  head marker shapes (dot, circle, cross, box) with a 2-8 px size slider,
+  knocked and bot filters, optional visible-only heuristic and a dim tint for
+  players the visibility check marks as hidden. Optional health, shield and
+  overshield bars sit beside the box (left or right, solid or four segments)
+  when the `player.Health` / `player.Shield` offsets are in `offsets.json`
+  (they ship in the default file). Optional info line
   with season level, platform, kills, team ID, health numbers, held weapon,
   ammo / reload state and player state flags (crouch, slide, ADS, skydive,
   glide, driving, storm, redeploy, jetpack, talking, reboot).
@@ -44,7 +46,9 @@ No DLL injection, no hooks, no writes to the game process.
   (current safe zone and next circle) and a nearest-enemy distance chip.
   Optional distance labels show metres next to player blips, a blip size
   slider scales them from 50% to 200%, and a background slider sets radar
-  backdrop opacity from 30% to 100%. A HUD chip shows the storm phase, timer,
+  backdrop opacity from 30% to 100%. Optional bearing lines draw from the
+  radar center to each player blip, and blip outlines add a bright ring. A HUD
+  chip shows the storm phase, timer,
   distance and inside / outside status. When you are outside the next circle,
   the chip adds the distance to it and turns yellow, and the radar draws an
   arrow to the next circle center.
@@ -89,7 +93,7 @@ No DLL injection, no hooks, no writes to the game process.
   has a storm row and falls back to the camera position when the local root is
   missing. The HUD adds a "watching: ..." line under the spectator badge.
 - **Current settings**: hit chain window slider (300-2000 ms), three profile
-  quick slots, aim toggle, head dot, trigger-requires-aim, per-weapon aim
+  quick slots, aim toggle, head marker shape and size, trigger-requires-aim, per-weapon aim
   profiles, projectile lead, deadzone, max speed, filled FOV, deadzone circle,
   second aim key, trigger scoped / head / LMB / shotgun safety, trigger max
   distance, battle mode and range, compass bar, loot rarity,
@@ -98,8 +102,10 @@ No DLL injection, no hooks, no writes to the game process.
   mode and dot size, target line, FOV arrow radius / size / distance, weapon
   type and ammo type filters, container ESP with kind toggles and range, radar
   compass, north-up mode, grid, corner position, distance labels, blip size,
-  background opacity, snapline anchor, box thickness, loot blips and container
-  blips, dim hidden players, health / shield / overshield bars, player info
+  background opacity, bearing lines, blip outlines, snapline anchor, end and
+  visible-only mode, box thickness, loot blips and container
+  blips, dim hidden players, health / shield / overshield bars (solid or
+  segmented, left or right side), player info
   line (level, platform, kills, team ID, health numbers, weapon, ammo / reload,
   state flags), storm circle and zone chip with
   next circle warning, separate aim / trigger visible-only filters, beep
@@ -125,7 +131,7 @@ The release exe is unsigned.
 
 ```bat
 build.bat        :: build nightfall.exe
-tests.bat        :: headless checks (6968 checks, 0 failures at 1.82)
+tests.bat        :: headless checks (7023 checks, 0 failures at 1.83)
 ```
 
 Start Fortnite, get in a match, then run `run.bat` (`--no-console`).
@@ -173,14 +179,16 @@ docs/                offsets notes, render previews, research notes
 
 ## Tested and not tested
 
-- Tested headless: `tests.bat` prints **6968 checks, 0 failures** at 1.82.
+- Tested headless: `tests.bat` prints **7023 checks, 0 failures** at 1.83.
   The checks cover projection, name decrypt, JSON, offsets loading, humanize
   helpers, FName decode, radar basis and compass angles, loot filters,
   categories, throwables / consumables / traps, smart heals thresholds, hide
   loot on ADS, team ID, loot FOV circle, dot mode, target line, health numbers,
   FOV arrow radius, radar distance labels, blip size, background opacity, box
-  thickness, crosshair snapline, weapon types and ammo types, container
-  filters and class names,
+  thickness, crosshair snapline, head marker shapes and size, segmented and
+  right-side bars, snapline end and visible-only mode, radar bearing lines and
+  blip outlines, snapline style 3 save/load fix, weapon types and ammo types,
+  container filters and class names,
   aim profiles, projectile lead, aim deadzone, max speed, trigger distance,
   shotgun-only trigger, battle mode, compass bar, radar grid and corners,
   talking / reboot flags, spectator text, hidden tint, vitals bars, player
@@ -210,9 +218,11 @@ docs/                offsets notes, render previews, research notes
   `--verify` in a match. The FName decoder, container class names, the
   weapon FText layout, the vehicle pointer and the safe zone component scan
   may differ in live builds; the reader falls back to empty text, hides the
-  field or keeps the pickup-only loot walk. 1.82 adds no new memory offsets;
-  radar distance labels, blip size, background opacity, box thickness and
-  crosshair snaplines are local settings and existing render paths.
+  field or keeps the pickup-only loot walk. 1.83 adds no new memory offsets;
+  head marker shapes and size, segmented or right-side bars, snapline end and
+  visible-only mode, radar bearing lines and blip outlines are local settings
+  and existing render paths. The 1.83 config fix keeps `snapline_style` value 3
+  when settings load.
 - **The packaged exe was not launched on the user's PC** in this round. The
   build and tests ran headless.
 - A read-only external overlay still has a visible process handle and window to
