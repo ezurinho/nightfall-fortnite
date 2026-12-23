@@ -1,5 +1,26 @@
 # nightfall changelog
 
+## 1.83 - ESP readability pack, radar lines, snapline fix
+
+- Head marker: `Head dot` is now `Head marker` with four shapes: Dot, Circle,
+  Cross and Box. New `Head marker size` slider (2-8 px). Settings: `head_shape`
+  and `head_size`; the old `head_dot` toggle stays the master switch.
+- Vitals bars: new `Segmented bars` toggle splits health, shield and
+  overshield bars into four parts. New `Bars on right` toggle moves them to
+  the right side of the box. Settings: `vitals_segmented`, `vitals_right`.
+- Snaplines: new `Snapline end` dropdown chooses Feet, Middle or Head. New
+  `Snaplines visible only` toggle hides snaplines for players the visibility
+  check marks as hidden. Settings: `snapline_end`, `snapline_visible_only`.
+- Radar: new `Bearing lines` toggle draws thin lines from the radar center to
+  player blips. New `Blip outlines` toggle adds a bright ring around player
+  blips. Settings: `radar_bearing`, `radar_blip_outline`.
+- Fix: `snapline_style` value 3 (Crosshair) was clamped to 2 when settings
+  loaded. It now loads as 3 and survives save/load and profile import/export.
+- No new memory offsets: 1.83 uses local settings and existing render paths.
+- Preview tool: the ESP scene shows circle head markers, segmented bars, radar
+  bearing lines and blip outlines.
+- Version 1.83 everywhere; 7023 checks.
+
 ## 1.82 - radar pack, crosshair snaplines, box thickness
 
 - Radar distance labels: new `Distance labels` toggle shows metres next to

@@ -88,6 +88,8 @@ struct Settings {
     std::atomic<bool> aimToggle{ false };        // aim key latches aim on/off instead of holding
     std::atomic<bool> triggerRequireAim{ false }; // triggerbot only fires while aim is active
     std::atomic<bool> headDot{ false };          // small dot on the target head
+    std::atomic<int> headShape{ 0 };        // 1.83: 0 dot, 1 circle, 2 cross, 3 box
+    std::atomic<float> headSize{ 3.4f };    // 1.83: head marker size px
     std::atomic<int> espToggleKey{ VK_INSERT };  // toggle ESP without opening the menu
     std::atomic<int> aimBotToggleKey{ VK_DELETE }; // toggle aimbot without opening the menu
     // 1.7: check the public offsets dump in the background at startup and pull
@@ -129,6 +131,8 @@ struct Settings {
     std::atomic<int> crosshairCycleKey{ 0 };
     // 1.27: snapline anchor style + FPS sparkline toggle.
     std::atomic<int> snaplineStyle{ 0 };
+    std::atomic<int> snaplineEnd{ 0 }; // 1.83: 0 feet, 1 middle, 2 head
+    std::atomic<bool> snaplineVisibleOnly{ false }; // 1.83: skip hidden players
     std::atomic<bool> fpsGraph{ false };
     // 1.28: hit marker on trigger fire + FOV circle pulse when locked.
     std::atomic<bool> hitMarker{ false };
@@ -204,6 +208,8 @@ struct Settings {
     std::atomic<bool> radarDistance{ false }; // 1.82: distance labels on radar blips
     std::atomic<int> radarBlipPct{ 100 };   // 1.82: radar blip size percent
     std::atomic<int> radarOpacity{ 100 };   // 1.82: radar background opacity percent
+    std::atomic<bool> radarBearing{ false }; // 1.83: lines from radar center to blips
+    std::atomic<bool> radarBlipOutline{ false }; // 1.83: bright ring around blips
     // 1.79: battle mode hides loot and container extras during fights.
     std::atomic<bool> battleMode{ false };
     std::atomic<float> battleModeRange{ 60.f };
@@ -216,6 +222,8 @@ struct Settings {
     std::atomic<bool> healthBar{ true };
     std::atomic<bool> shieldBar{ true };
     std::atomic<bool> overshieldBar{ true };
+    std::atomic<bool> vitalsSegmented{ false }; // 1.83: split bars into four parts
+    std::atomic<bool> vitalsRight{ false };     // 1.83: bars on the right side of the box
     // 1.73: target info labels, loot category filters, radar loot and
     // per-feature visibility gates.
     std::atomic<bool> showPlatform{ true };

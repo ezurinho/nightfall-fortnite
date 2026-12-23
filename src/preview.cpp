@@ -78,6 +78,10 @@ int main(int argc, char** argv)
     app::gSet.showTeam = true; // 1.80: show team ID in previews
     app::gSet.showVitalsText = true; // 1.81: show health numbers in previews
     app::gSet.radarDistance = true; // 1.82: show radar distance labels in previews
+    app::gSet.headShape = 1; // 1.83: show the circle head marker in previews
+    app::gSet.vitalsSegmented = true; // 1.83: show segmented vitals bars in previews
+    app::gSet.radarBearing = true; // 1.83: show radar bearing lines in previews
+    app::gSet.radarBlipOutline = true; // 1.83: show radar blip outlines in previews
     app::gSet.radarLoot = true; // 1.73: show loot blips in the radar preview
     app::setOffsetsStatus("offsets up to date (" + offsets.build + ")");
     app::gMenuPageOverride = -1;
