@@ -30,6 +30,7 @@ struct AimProfile {
 struct Settings {
     std::atomic<int> menuKey{ VK_INSERT };
     std::atomic<int> aimKey{ VK_RBUTTON };
+    std::atomic<int> aimKey2{ 0 }; // 1.79: secondary aim key (0 = none)
     std::atomic<int> triggerKey{ VK_XBUTTON2 };
     std::atomic<bool> esp{ true };
     std::atomic<bool> box{ true };
@@ -66,6 +67,11 @@ struct Settings {
     std::atomic<int> aimHitbox{ 0 };             // 0 head, 1 neck, 2 chest
     std::atomic<bool> aimPrediction{ true };     // lead moving targets
     std::atomic<float> aimSticky{ 120.f };       // px bonus to stay on the current target
+    // 1.79: aim deadzone, max step speed and filled FOV circle.
+    std::atomic<float> aimDeadzone{ 0.f };       // px around crosshair where aim does not move
+    std::atomic<bool> deadzoneCircle{ false };   // draw the deadzone ring
+    std::atomic<float> aimMaxSpeed{ 60.f };      // max aim movement per tick in px
+    std::atomic<bool> fovFill{ false };          // faint fill inside the FOV circle
     // 1.78: per-weapon aim profiles and projectile lead.
     std::atomic<bool> aimWeaponProfiles{ false };
     std::atomic<bool> aimProjectile{ false };
@@ -73,6 +79,8 @@ struct Settings {
     std::atomic<bool> triggerScopedOnly{ false };
     std::atomic<bool> triggerHeadOnly{ false };
     std::atomic<bool> triggerNeverWhileLmb{ true };
+    std::atomic<bool> triggerShotgunOnly{ false }; // 1.79: fire only with a shotgun
+    std::atomic<float> triggerMaxDistance{ 0.f };  // 1.79: 0 = use aim max distance
     std::atomic<bool> triggerHumanize{ true };   // jitter the click timing
     std::atomic<int> triggerHoldMs{ 45 };        // how long the click is held
     std::atomic<int> panicKey{ VK_END };         // hide overlay + stop aim, press again to restore
@@ -192,6 +200,10 @@ struct Settings {
     std::atomic<bool> radarNorthUp{ false };
     std::atomic<bool> radarGrid{ false }; // 1.78: radar grid lines
     std::atomic<int> radarCorner{ 0 };   // 1.78: 0 bottom-left, 1 bottom-right, 2 top-left, 3 top-right
+    // 1.79: battle mode hides loot and container extras during fights.
+    std::atomic<bool> battleMode{ false };
+    std::atomic<float> battleModeRange{ 60.f };
+    std::atomic<bool> compassBar{ false }; // 1.79: top-centre compass strip
     std::atomic<int> lootMinRarity{ 0 };
     std::atomic<float> lootMaxDistance{ 250.f };
     std::atomic<bool> lootDistance{ true };

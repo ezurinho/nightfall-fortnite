@@ -1,5 +1,31 @@
 # nightfall changelog
 
+## 1.79 - aim feel, trigger distance, battle mode, compass bar
+
+- Aim feel: new `Deadzone px` slider (0-30) leaves the mouse alone inside a
+  small ring around the crosshair. Optional `Deadzone circle` draws the ring.
+  New `Max speed` slider (5-200 px) caps the aim step per tick. Settings:
+  `aim_deadzone`, `deadzone_circle`, `aim_max_speed`.
+- Second aim key: bind a second key to aim (`aim_key_2`). The Config page has
+  a new `Aim key 2` row. Both keys work in hold and latch mode.
+- Filled FOV: new `Filled FOV` toggle adds a faint tint inside the FOV circle
+  (`fov_fill`). The FOV circle and FOV arrows now use the per-weapon profile
+  FOV when weapon profiles are on.
+- Triggerbot: new `Trigger distance` slider (0-500 m, 0 = use aim max
+  distance) and new `Shotgun only` toggle. Settings: `trigger_max_distance`,
+  `trigger_shotgun_only`.
+- Battle mode: new `Battle mode` toggle and `Battle range` slider (10-200 m).
+  When aim is locked or an enemy is inside the range, the overlay hides loot
+  and container ESP and radar loot / container blips, and shows a `BATTLE MODE`
+  chip. Settings: `battle_mode`, `battle_mode_range`.
+- Compass bar: new `Compass bar` toggle draws a top-centre strip with
+  N / E / S / W, 15-degree ticks and the current heading. Setting:
+  `compass_bar`.
+- Preview tool: the ESP scene shows the compass bar, filled FOV circle and
+  deadzone ring. New battle scene (`NF_PREVIEW_BATTLE=1`) shows battle mode
+  hiding the extras.
+- Version 1.79 everywhere; 6786 checks.
+
 ## 1.78 - aim profiles, projectile lead, world radar, trigger safety
 
 - Aim profiles: new "Weapon profiles" toggle in Aimbot. Six weapon classes
