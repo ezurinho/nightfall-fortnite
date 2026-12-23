@@ -242,6 +242,7 @@ void loadSettings(const nlohmann::json& j)
     gSet.boxFillPct = clampInt(jsonInt(s, "box_fill_pct", gSet.boxFillPct.load()), 0, 100);
     // 1.38: box corner radius + FOV circle style.
     gSet.boxRadiusPx = clampInt(jsonInt(s, "box_radius_px", gSet.boxRadiusPx.load()), 0, 16);
+    gSet.boxThickness = clampFloat(jsonFloat(s, "box_thickness", gSet.boxThickness.load()), 1.f, 4.f); // 1.82
     gSet.fovCircleStyle = clampInt(jsonInt(s, "fov_circle_style", gSet.fovCircleStyle.load()), 0, 1);
     // 1.39: trigger fire mode + tap cadence.
     gSet.triggerFireMode = clampInt(jsonInt(s, "trigger_fire_mode", gSet.triggerFireMode.load()), 0, 1);
@@ -302,6 +303,9 @@ void loadSettings(const nlohmann::json& j)
     gSet.radarNorthUp = jsonBool(s, "radar_north_up", gSet.radarNorthUp.load());
     gSet.radarGrid = jsonBool(s, "radar_grid", gSet.radarGrid.load()); // 1.78
     gSet.radarCorner = clampInt(jsonInt(s, "radar_corner", gSet.radarCorner.load()), 0, 3); // 1.78
+    gSet.radarDistance = jsonBool(s, "radar_distance", gSet.radarDistance.load()); // 1.82
+    gSet.radarBlipPct = clampInt(jsonInt(s, "radar_blip_pct", gSet.radarBlipPct.load()), 50, 200); // 1.82
+    gSet.radarOpacity = clampInt(jsonInt(s, "radar_opacity", gSet.radarOpacity.load()), 30, 100); // 1.82
     gSet.battleMode = jsonBool(s, "battle_mode", gSet.battleMode.load()); // 1.79
     gSet.battleModeRange = clampFloat(jsonFloat(s, "battle_mode_range", gSet.battleModeRange.load()), 10.f, 200.f);
     gSet.compassBar = jsonBool(s, "compass_bar", gSet.compassBar.load());
@@ -444,7 +448,7 @@ void resetSettingsDefaults()
     gSet.radarTrails = true;
     gSet.skeletonWidthPct = 100; gSet.skeletonColorMode = 0;
     gSet.boxFillPct = 30;
-    gSet.boxRadiusPx = 0; gSet.fovCircleStyle = 0;
+    gSet.boxRadiusPx = 0; gSet.fovCircleStyle = 0; gSet.boxThickness = 1.8f;
     gSet.triggerFireMode = 0; gSet.triggerTapMs = 250;
     gSet.zenHud = false;
     gSet.textPill = true;
@@ -468,6 +472,7 @@ void resetSettingsDefaults()
     gSet.onboardingDone = false;
     gSet.radarCompass = true; gSet.radarNorthUp = false;
     gSet.radarGrid = false; gSet.radarCorner = 0; // 1.78
+    gSet.radarDistance = false; gSet.radarBlipPct = 100; gSet.radarOpacity = 100; // 1.82
     gSet.battleMode = false; gSet.battleModeRange = 60.f; gSet.compassBar = false; // 1.79
     gSet.lootMinRarity = 0; gSet.lootMaxDistance = 250.f; gSet.lootDistance = true;
     gSet.dimHidden = true;
@@ -582,6 +587,7 @@ bool saveSettings(const std::string& path)
         { "skeleton_color_mode", gSet.skeletonColorMode.load() },
         { "box_fill_pct", gSet.boxFillPct.load() },
         { "box_radius_px", gSet.boxRadiusPx.load() },
+        { "box_thickness", gSet.boxThickness.load() },
         { "fov_circle_style", gSet.fovCircleStyle.load() },
         { "trigger_fire_mode", gSet.triggerFireMode.load() },
         { "trigger_tap_ms", gSet.triggerTapMs.load() },
@@ -699,6 +705,9 @@ bool saveSettings(const std::string& path)
         { "container_ziplines", gSet.containerZiplines.load() },
         { "radar_grid", gSet.radarGrid.load() },
         { "radar_corner", gSet.radarCorner.load() },
+        { "radar_distance", gSet.radarDistance.load() },
+        { "radar_blip_pct", gSet.radarBlipPct.load() },
+        { "radar_opacity", gSet.radarOpacity.load() },
         { "battle_mode", gSet.battleMode.load() }, // 1.79
         { "battle_mode_range", gSet.battleModeRange.load() },
         { "compass_bar", gSet.compassBar.load() }
@@ -878,6 +887,7 @@ std::string exportProfileJson()
         { "skeleton_color_mode", gSet.skeletonColorMode.load() },
         { "box_fill_pct", gSet.boxFillPct.load() },
         { "box_radius_px", gSet.boxRadiusPx.load() },
+        { "box_thickness", gSet.boxThickness.load() },
         { "fov_circle_style", gSet.fovCircleStyle.load() },
         { "trigger_fire_mode", gSet.triggerFireMode.load() },
         { "trigger_tap_ms", gSet.triggerTapMs.load() },
@@ -990,6 +1000,9 @@ std::string exportProfileJson()
         { "container_ziplines", gSet.containerZiplines.load() },
         { "radar_grid", gSet.radarGrid.load() },
         { "radar_corner", gSet.radarCorner.load() },
+        { "radar_distance", gSet.radarDistance.load() },
+        { "radar_blip_pct", gSet.radarBlipPct.load() },
+        { "radar_opacity", gSet.radarOpacity.load() },
         { "battle_mode", gSet.battleMode.load() }, // 1.79
         { "battle_mode_range", gSet.battleModeRange.load() },
         { "compass_bar", gSet.compassBar.load() }

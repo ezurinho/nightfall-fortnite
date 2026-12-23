@@ -1,5 +1,24 @@
 # nightfall changelog
 
+## 1.82 - radar pack, crosshair snaplines, box thickness
+
+- Radar distance labels: new `Distance labels` toggle shows metres next to
+  each player blip. Labels avoid each other and stay inside the radar disc.
+  Setting: `radar_distance`.
+- Radar blip size: new `Blip size` slider (50-200%) scales player blips, the
+  locked diamond, the pulse ring and off-camera markers. Setting:
+  `radar_blip_pct`.
+- Radar background opacity: new `Background` slider (30-100%) scales the
+  radar backdrop alpha. Setting: `radar_opacity`.
+- Crosshair snapline anchor: new `Crosshair` option in `Snapline anchor`
+  starts every snapline at the screen centre. Setting: `snapline_style` value 3.
+- Box thickness: new `Box thickness` slider (1-4 px) sets ESP and preview box
+  line width. Setting: `box_thickness`.
+- No new memory offsets: 1.82 uses local settings and existing render paths.
+- Preview tool: the ESP scene shows radar distance labels; the radar page
+  preview shows the new controls.
+- Version 1.82 everywhere; 6968 checks.
+
 ## 1.81 - loot FOV, dot mode, target line, health numbers, arrow tuning
 
 - Loot FOV: new `Loot FOV` toggle limits loot and containers to a circle
