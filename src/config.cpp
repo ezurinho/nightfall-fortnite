@@ -324,6 +324,14 @@ void loadSettings(const nlohmann::json& j)
     gSet.lootHeals = jsonBool(s, "loot_heals", gSet.lootHeals.load());
     gSet.lootMaterials = jsonBool(s, "loot_materials", gSet.lootMaterials.load());
     gSet.lootOther = jsonBool(s, "loot_other", gSet.lootOther.load());
+    // 1.80: loot throwables, consumables, traps, smart heals and hide on ADS.
+    gSet.lootThrowables = jsonBool(s, "loot_throwables", gSet.lootThrowables.load());
+    gSet.lootConsumables = jsonBool(s, "loot_consumables", gSet.lootConsumables.load());
+    gSet.lootTraps = jsonBool(s, "loot_traps", gSet.lootTraps.load());
+    gSet.smartHeals = jsonBool(s, "smart_heals", gSet.smartHeals.load());
+    gSet.smartHealthThreshold = clampInt(jsonInt(s, "smart_health_threshold", gSet.smartHealthThreshold.load()), 0, 100);
+    gSet.smartShieldThreshold = clampInt(jsonInt(s, "smart_shield_threshold", gSet.smartShieldThreshold.load()), 0, 100);
+    gSet.lootAdsHide = jsonBool(s, "loot_ads_hide", gSet.lootAdsHide.load());
     gSet.radarLoot = jsonBool(s, "radar_loot", gSet.radarLoot.load());
     // 1.74: ammo / reload label and storm circle.
     gSet.showAmmo = jsonBool(s, "show_ammo", gSet.showAmmo.load());
@@ -331,6 +339,7 @@ void loadSettings(const nlohmann::json& j)
     // 1.75: player state flags on the info line.
     gSet.showState = jsonBool(s, "show_state", gSet.showState.load());
     // 1.76: player level and loot weapon type filters.
+    gSet.showTeam = jsonBool(s, "show_team", gSet.showTeam.load()); // 1.80: team ID
     gSet.showLevel = jsonBool(s, "show_level", gSet.showLevel.load());
     gSet.lootRifles = jsonBool(s, "loot_rifles", gSet.lootRifles.load());
     gSet.lootShotguns = jsonBool(s, "loot_shotguns", gSet.lootShotguns.load());
@@ -456,8 +465,12 @@ void resetSettingsDefaults()
     gSet.aimVisibleOnly = false; gSet.triggerVisibleOnly = false;
     gSet.lootWeapons = true; gSet.lootAmmo = true; gSet.lootHeals = true;
     gSet.lootMaterials = true; gSet.lootOther = true; gSet.radarLoot = false;
+    gSet.lootThrowables = true; gSet.lootConsumables = true; gSet.lootTraps = true; // 1.80
+    gSet.smartHeals = false; gSet.smartHealthThreshold = 75; gSet.smartShieldThreshold = 75;
+    gSet.lootAdsHide = false;
     gSet.showAmmo = false; gSet.stormEsp = true;
     gSet.showState = true;
+    gSet.showTeam = false; // 1.80
     gSet.showLevel = true;
     gSet.lootRifles = true; gSet.lootShotguns = true; gSet.lootSmgs = true;
     gSet.lootPistols = true; gSet.lootSnipers = true; gSet.lootOtherGuns = true;
@@ -611,10 +624,18 @@ bool saveSettings(const std::string& path)
         { "loot_heals", gSet.lootHeals.load() },
         { "loot_materials", gSet.lootMaterials.load() },
         { "loot_other", gSet.lootOther.load() },
+        { "loot_throwables", gSet.lootThrowables.load() }, // 1.80
+        { "loot_consumables", gSet.lootConsumables.load() },
+        { "loot_traps", gSet.lootTraps.load() },
+        { "smart_heals", gSet.smartHeals.load() },
+        { "smart_health_threshold", gSet.smartHealthThreshold.load() },
+        { "smart_shield_threshold", gSet.smartShieldThreshold.load() },
+        { "loot_ads_hide", gSet.lootAdsHide.load() },
         { "radar_loot", gSet.radarLoot.load() },
         { "show_ammo", gSet.showAmmo.load() },
         { "storm_esp", gSet.stormEsp.load() },
         { "show_state", gSet.showState.load() },
+        { "show_team", gSet.showTeam.load() }, // 1.80
         { "show_level", gSet.showLevel.load() },
         { "loot_rifles", gSet.lootRifles.load() },
         { "loot_shotguns", gSet.lootShotguns.load() },
@@ -884,10 +905,18 @@ std::string exportProfileJson()
         { "loot_heals", gSet.lootHeals.load() },
         { "loot_materials", gSet.lootMaterials.load() },
         { "loot_other", gSet.lootOther.load() },
+        { "loot_throwables", gSet.lootThrowables.load() }, // 1.80
+        { "loot_consumables", gSet.lootConsumables.load() },
+        { "loot_traps", gSet.lootTraps.load() },
+        { "smart_heals", gSet.smartHeals.load() },
+        { "smart_health_threshold", gSet.smartHealthThreshold.load() },
+        { "smart_shield_threshold", gSet.smartShieldThreshold.load() },
+        { "loot_ads_hide", gSet.lootAdsHide.load() },
         { "radar_loot", gSet.radarLoot.load() },
         { "show_ammo", gSet.showAmmo.load() },
         { "storm_esp", gSet.stormEsp.load() },
         { "show_state", gSet.showState.load() },
+        { "show_team", gSet.showTeam.load() }, // 1.80
         { "show_level", gSet.showLevel.load() },
         { "loot_rifles", gSet.lootRifles.load() },
         { "loot_shotguns", gSet.lootShotguns.load() },

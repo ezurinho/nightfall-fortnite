@@ -75,6 +75,7 @@ int main(int argc, char** argv)
     app::gSet.showAmmo = true; // 1.74: show ammo on the info line in previews
     app::gSet.showState = true; // 1.75: show state flags in previews
     app::gSet.showLevel = true; // 1.76: show player level in previews
+    app::gSet.showTeam = true; // 1.80: show team ID in previews
     app::gSet.radarLoot = true; // 1.73: show loot blips in the radar preview
     app::setOffsetsStatus("offsets up to date (" + offsets.build + ")");
     app::gMenuPageOverride = -1;

@@ -5,7 +5,7 @@ Read-only external overlay for **Fortnite** (Unreal Engine 5,
 rights, follows a public pointer chain, and draws in its own layered window.
 No DLL injection, no hooks, no writes to the game process.
 
-[![Download nightfall.exe](https://img.shields.io/badge/Download-v1.79-2f855a?style=for-the-badge&logo=github)](https://github.com/ezurinho/nightfall-fortnite/releases/latest)
+[![Download nightfall.exe](https://img.shields.io/badge/Download-v1.80-2f855a?style=for-the-badge&logo=github)](https://github.com/ezurinho/nightfall-fortnite/releases/latest)
 
 ## What it does
 
@@ -14,14 +14,18 @@ No DLL injection, no hooks, no writes to the game process.
   the visibility check marks as hidden. Optional health, shield and overshield
   bars sit left of the box when the `player.Health` / `player.Shield` offsets
   are in `offsets.json` (they ship in the default file). Optional info line
-  with season level, platform, kills, held weapon, ammo / reload state and
-  player state flags (crouch, slide, ADS, skydive, glide, driving, storm,
+  with season level, platform, kills, team ID, held weapon, ammo / reload state
+  and player state flags (crouch, slide, ADS, skydive, glide, driving, storm,
   redeploy, jetpack, talking, reboot).
 - **Loot ESP**: names, rarity colors and optional distance labels, with a
   minimum rarity filter, its own loot range, category filters (weapons, ammo,
-  heals, materials, other), weapon type filters (rifles, shotguns, SMGs,
-  pistols, snipers, other guns) and ammo type filters (light, medium, heavy,
-  shells, rockets, other).
+  heals, throwables, consumables, traps / utility, materials, other), weapon
+  type filters (rifles, shotguns, SMGs, pistols, snipers, other guns) and ammo
+  type filters (light, medium, heavy, shells, rockets, other). Optional smart
+  heals show health items only when your health is low and shield items only
+  when your shield is low, using two 0-100 sliders. Optional hide loot on ADS
+  clears loot and container ESP plus radar loot / container blips while you
+  aim down sights.
 - **Container ESP**: chests, ammo boxes, supply llamas, supply drops,
   vehicles, vending machines, campfires, nitro barrels and ziplines. Reads
   actor class names from the FName pool, skips searched containers and draws a
@@ -79,13 +83,15 @@ No DLL injection, no hooks, no writes to the game process.
   profiles, projectile lead, deadzone, max speed, filled FOV, deadzone circle,
   second aim key, trigger scoped / head / LMB / shotgun safety, trigger max
   distance, battle mode and range, compass bar, loot rarity,
-  range, category, weapon type and ammo type filters, container ESP with kind
-  toggles and range, radar compass, north-up mode, grid, corner position, loot
-  blips and container blips, dim hidden players, health / shield / overshield
-  bars, player info line (level, platform, kills, weapon, ammo / reload, state
-  flags), storm circle and zone chip with next circle warning, separate aim /
-  trigger visible-only filters, beep volume, menu scale, custom binds and two
-  panic keys (`END` hide, `F12` disable aim/trigger/ESP).
+  range, category, throwables / consumables / traps, smart heals with health
+  and shield thresholds, hide loot on ADS, weapon type and ammo type filters,
+  container ESP with kind toggles and range, radar compass, north-up mode,
+  grid, corner position, loot blips and container blips, dim hidden players,
+  health / shield / overshield bars, player info line (level, platform, kills,
+  team ID, weapon, ammo / reload, state flags), storm circle and zone chip with
+  next circle warning, separate aim / trigger visible-only filters, beep
+  volume, menu scale, custom binds and two panic keys (`END` hide, `F12`
+  disable aim/trigger/ESP).
 - **Auto-update**: at launch and every 10 minutes the app checks GitHub for a
   new release, downloads it, checks the signature, checksum, GitHub digest and
   size, swaps the exe and restarts itself. Missing or bad checks fail closed.
@@ -106,7 +112,7 @@ The release exe is unsigned.
 
 ```bat
 build.bat        :: build nightfall.exe
-tests.bat        :: headless checks (6786 checks, 0 failures at 1.79)
+tests.bat        :: headless checks (6872 checks, 0 failures at 1.80)
 ```
 
 Start Fortnite, get in a match, then run `run.bat` (`--no-console`).
@@ -154,10 +160,11 @@ docs/                offsets notes, render previews, research notes
 
 ## Tested and not tested
 
-- Tested headless: `tests.bat` prints **6786 checks, 0 failures** at 1.79.
+- Tested headless: `tests.bat` prints **6872 checks, 0 failures** at 1.80.
   The checks cover projection, name decrypt, JSON, offsets loading, humanize
   helpers, FName decode, radar basis and compass angles, loot filters,
-  categories, weapon types and ammo types, container filters and class names,
+  categories, throwables / consumables / traps, smart heals thresholds, hide
+  loot on ADS, team ID, weapon types and ammo types, container filters and class names,
   aim profiles, projectile lead, aim deadzone, max speed, trigger distance,
   shotgun-only trigger, battle mode, compass bar, radar grid and corners,
   talking / reboot flags, spectator text, hidden tint, vitals bars, player
@@ -187,9 +194,9 @@ docs/                offsets notes, render previews, research notes
   `--verify` in a match. The FName decoder, container class names, the
   weapon FText layout, the vehicle pointer and the safe zone component scan
   may differ in live builds; the reader falls back to empty text, hides the
-  field or keeps the pickup-only loot walk. 1.79 adds no new memory offsets;
-  the new aim, trigger, battle mode and compass settings are local and use the
-  existing weapon chain.
+  field or keeps the pickup-only loot walk. 1.80 adds no new memory offsets;
+  the loot split, smart heals, hide loot on ADS and team ID use local settings
+  and existing player fields.
 - **The packaged exe was not launched on the user's PC** in this round. The
   build and tests ran headless.
 - A read-only external overlay still has a visible process handle and window to

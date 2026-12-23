@@ -51,7 +51,7 @@ bool snapshotReady()
 }
 
 // 1.76: one filter object for the loot ESP and the radar loot blips.
-nf::LootFilter lootFilterFromSettings()
+nf::LootFilter lootFilterFromSettings(const State* st = nullptr)
 {
     nf::LootFilter f;
     f.minRarity = gSet.lootMinRarity.load();
@@ -61,6 +61,9 @@ nf::LootFilter lootFilterFromSettings()
     f.heals = gSet.lootHeals.load();
     f.materials = gSet.lootMaterials.load();
     f.other = gSet.lootOther.load();
+    f.throwables = gSet.lootThrowables.load(); // 1.80
+    f.consumables = gSet.lootConsumables.load();
+    f.traps = gSet.lootTraps.load();
     f.rifles = gSet.lootRifles.load();
     f.shotguns = gSet.lootShotguns.load();
     f.smgs = gSet.lootSmgs.load();
@@ -73,6 +76,34 @@ nf::LootFilter lootFilterFromSettings()
     f.ammoShells = gSet.lootAmmoShells.load();
     f.ammoRockets = gSet.lootAmmoRockets.load();
     f.ammoOther = gSet.lootAmmoOther.load();
+    f.smartHeals = gSet.smartHeals.load(); // 1.80: smart heals use local vitals
+    f.smartHealthThreshold = static_cast<float>(gSet.smartHealthThreshold.load());
+    f.smartShieldThreshold = static_cast<float>(gSet.smartShieldThreshold.load());
+    if (st) {
+        for (const auto& p : st->players) {
+            if (!p.self) continue;
+            bool any = false;
+            float hp = 100.f, sp = 100.f;
+            if (p.hasHealth) {
+                any = true;
+                hp = std::isfinite(p.health) ? p.health : 0.f;
+                if (p.maxHealth > 0.f) hp = hp / p.maxHealth * 100.f;
+                hp = std::max(0.f, std::min(100.f, hp));
+            }
+            if (p.hasShield) {
+                any = true;
+                sp = std::isfinite(p.shield) ? p.shield : 0.f;
+                if (p.maxShield > 0.f) sp = sp / p.maxShield * 100.f;
+                sp = std::max(0.f, std::min(100.f, sp));
+            }
+            if (any) {
+                f.haveVitals = true;
+                f.selfHealth = hp;
+                f.selfShield = sp;
+            }
+            break;
+        }
+    }
     return f;
 }
 
@@ -227,6 +258,14 @@ bool battleModeOn(const State& st)
         if (nearest < 0.0 || p.distance < nearest) nearest = p.distance;
     }
     return nf::battleModeActive(true, gAimTarget.load() != 0, nearest, gSet.battleModeRange.load());
+}
+
+// 1.80: true when the local player is aiming down sights.
+bool selfTargeting(const State& st)
+{
+    for (const auto& p : st.players)
+        if (p.self) return p.targeting;
+    return false;
 }
 
 // 1.7: key bind row for the Config page: label on the left, animated pill on
@@ -593,6 +632,14 @@ std::string snapshotState()
     j["triggerShotgunOnly"] = gSet.triggerShotgunOnly.load(); j["triggerMaxDistance"] = gSet.triggerMaxDistance.load();
     j["battleMode"] = gSet.battleMode.load(); j["battleModeRange"] = gSet.battleModeRange.load();
     j["compassBar"] = gSet.compassBar.load();
+    j["showTeam"] = gSet.showTeam.load(); // 1.80: team ID, loot split, smart heals, ADS hide
+    j["lootThrowables"] = gSet.lootThrowables.load();
+    j["lootConsumables"] = gSet.lootConsumables.load();
+    j["lootTraps"] = gSet.lootTraps.load();
+    j["smartHeals"] = gSet.smartHeals.load();
+    j["smartHealthThreshold"] = gSet.smartHealthThreshold.load();
+    j["smartShieldThreshold"] = gSet.smartShieldThreshold.load();
+    j["lootAdsHide"] = gSet.lootAdsHide.load();
     return j.dump();
 }
 
@@ -709,6 +756,11 @@ void applySnapshotState(const std::string& state)
     flag("triggerShotgunOnly", gSet.triggerShotgunOnly); flt("triggerMaxDistance", gSet.triggerMaxDistance);
     flag("battleMode", gSet.battleMode); flt("battleModeRange", gSet.battleModeRange);
     flag("compassBar", gSet.compassBar);
+    flag("showTeam", gSet.showTeam); // 1.80
+    flag("lootThrowables", gSet.lootThrowables); flag("lootConsumables", gSet.lootConsumables);
+    flag("lootTraps", gSet.lootTraps); flag("smartHeals", gSet.smartHeals);
+    num("smartHealthThreshold", gSet.smartHealthThreshold); num("smartShieldThreshold", gSet.smartShieldThreshold);
+    flag("lootAdsHide", gSet.lootAdsHide);
 }
 
 // Undo stack (pure logic in undostack.hpp so it is unit tested).
@@ -1059,7 +1111,8 @@ void drawHud(const State& state)
                 targetInfo = nf::playerInfoText(p.platform, p.hasPlatform, p.kills, p.hasKills,
                     p.weapon, p.hasWeapon, gSet.showPlatform.load(), gSet.showKills.load(), gSet.showWeapon.load(),
                     p.ammo, p.hasAmmo, p.reloading, gSet.showAmmo.load(),
-                    p.level, p.hasLevel, gSet.showLevel.load()); // 1.73 / 1.74 / 1.76
+                    p.level, p.hasLevel, gSet.showLevel.load(),
+                    p.team, true, gSet.showTeam.load()); // 1.80: team ID
                 const std::string stateText = nf::playerStateText(p.crouched, p.sliding, p.targeting,
                     p.skydiving, p.parachute, gSet.showState.load(), p.driving, p.inStorm, p.redeploy, p.jetpack,
                     p.talking, p.rebooting); // 1.75 / 1.76 / 1.77 / 1.78
@@ -1539,12 +1592,14 @@ void drawEsp()
         }
 
         if (gSet.showPlatform.load() || gSet.showKills.load() || gSet.showWeapon.load()
-            || gSet.showAmmo.load() || gSet.showState.load() || gSet.showLevel.load()) {
+            || gSet.showAmmo.load() || gSet.showState.load() || gSet.showLevel.load()
+            || gSet.showTeam.load()) { // 1.80: team ID
             // 1.73: compact info line above the name: platform, kills, weapon.
             std::string info = nf::playerInfoText(p.platform, p.hasPlatform, p.kills, p.hasKills,
                 p.weapon, p.hasWeapon, gSet.showPlatform.load(), gSet.showKills.load(), gSet.showWeapon.load(),
                 p.ammo, p.hasAmmo, p.reloading, gSet.showAmmo.load(),
-                p.level, p.hasLevel, gSet.showLevel.load()); // 1.76: level
+                p.level, p.hasLevel, gSet.showLevel.load(),
+                p.team, true, gSet.showTeam.load()); // 1.80: team ID
             const std::string state = nf::playerStateText(p.crouched, p.sliding, p.targeting,
                 p.skydiving, p.parachute, gSet.showState.load(), p.driving, p.inStorm, p.redeploy, p.jetpack,
                 p.talking, p.rebooting); // 1.75 / 1.76 / 1.77 / 1.78
@@ -1654,6 +1709,7 @@ void drawLoot()
     const State st = copyState();
     if (!st.camera.valid) return;
     if (battleModeOn(st)) return; // 1.79: hide loot and containers during fights
+    if (nf::adsHideActive(gSet.lootAdsHide.load(), selfTargeting(st))) return; // 1.80
     const ImVec2 display = ImGui::GetIO().DisplaySize;
     const int width = static_cast<int>(display.x);
     const int height = static_cast<int>(display.y);
@@ -1661,7 +1717,7 @@ void drawLoot()
     ImDrawList* draw = ImGui::GetBackgroundDrawList();
     if (gSet.lootEsp.load() && !st.loot.empty()) {
         const bool showLootDist = gSet.lootDistance.load();
-        const nf::LootFilter lootFilter = lootFilterFromSettings();
+        const nf::LootFilter lootFilter = lootFilterFromSettings(&st);
         for (const auto& item : st.loot) {
             // 1.69 / 1.73 / 1.76 / 1.77: rarity, range, category, weapon and ammo filters.
             if (!lootFilter.passes(item.name, item.rarity, item.distance)) continue;
@@ -1897,9 +1953,10 @@ void drawRadarAt(ImDrawList* draw, const ImVec2& center, float radius, float ran
     }
 
     const bool battle = !preview && battleModeOn(st); // 1.79: hide extras during fights
+    const bool adsHide = !preview && nf::adsHideActive(gSet.lootAdsHide.load(), selfTargeting(st)); // 1.80
     // 1.73: loot blips — small rarity-colored diamonds for nearby loot.
-    if (!battle && gSet.radarLoot.load() && !st.loot.empty()) {
-        const nf::LootFilter lootFilter = lootFilterFromSettings();
+    if (!battle && !adsHide && gSet.radarLoot.load() && !st.loot.empty()) {
+        const nf::LootFilter lootFilter = lootFilterFromSettings(&st);
         for (const auto& item : st.loot) {
             if (!lootFilter.passes(item.name, item.rarity, item.distance)) continue;
             if (!nf::passesDistanceFilter(item.distance, gSet.minDistance.load())) continue;
@@ -1922,7 +1979,7 @@ void drawRadarAt(ImDrawList* draw, const ImVec2& center, float radius, float ran
     }
 
     // 1.77: container blips — small squares for chests, ammo boxes, supply drops and vehicles.
-    if (!battle && gSet.radarContainers.load() && !st.containers.empty()) {
+    if (!battle && !adsHide && gSet.radarContainers.load() && !st.containers.empty()) {
         const nf::ContainerFilter filter = containerFilterFromSettings();
         for (const auto& item : st.containers) {
             if (!filter.passes(item.kind, item.distance)) continue;
@@ -2173,7 +2230,8 @@ void drawEspPreviewPanel(ImDrawList* draw, const ImVec2& pos, float width)
         // 1.73: sample info line (platform, kills, held weapon) in the preview.
         std::string info = nf::playerInfoText("Windows", true, 5, true, "Assault_Rifle", true,
             gSet.showPlatform.load(), gSet.showKills.load(), gSet.showWeapon.load(),
-            24, true, false, gSet.showAmmo.load(), 42, true, gSet.showLevel.load()); // 1.76: level
+            24, true, false, gSet.showAmmo.load(), 42, true, gSet.showLevel.load(),
+            1, true, gSet.showTeam.load()); // 1.80: team ID
         const std::string state = nf::playerStateText(true, false, true, false, false,
             gSet.showState.load(), false, false, false, false, false, false); // 1.75 / 1.77 / 1.78
         if (!state.empty()) {
@@ -2790,6 +2848,7 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
                     toggle("showammo", "Ammo / reload", gSet.showAmmo, "Show current ammo or reload state next to the weapon"); // 1.74
                     toggle("showstate", "State flags", gSet.showState, "Show crouch, slide, ADS, skydive, glide, driving and storm on the info line"); // 1.75 / 1.76
                     toggle("showlevel", "Level", gSet.showLevel, "Show the player's season level on the info line"); // 1.76
+                    toggle("showteam", "Team ID", gSet.showTeam, "Show the player's team number on the info line"); // 1.80
                 }
                 widgets::sectionLabel("LINES");
                 toggle("snaplines", "Snaplines", gSet.snaplines, "Line to each visible player");
@@ -2853,8 +2912,24 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
                     toggle("lootwep", "Weapons", gSet.lootWeapons, "Show weapon pickups");
                     toggle("lootammo", "Ammo", gSet.lootAmmo, "Show ammo pickups");
                     toggle("lootheal", "Heals", gSet.lootHeals, "Show healing items");
+                    toggle("lootthrow", "Throwables", gSet.lootThrowables, "Show grenades and other throwables"); // 1.80
+                    toggle("lootconsume", "Consumables", gSet.lootConsumables, "Show fish, bananas and other snacks");
+                    toggle("loottrap", "Traps / utility", gSet.lootTraps, "Show launch pads, traps and utility items");
                     toggle("lootmat", "Materials", gSet.lootMaterials, "Show wood, stone and metal");
                     toggle("lootother", "Other", gSet.lootOther, "Show everything else");
+                    widgets::sectionLabel("SMART HEALS"); // 1.80
+                    toggle("smartheals", "Smart heals", gSet.smartHeals,
+                        "Show heals only when your health or shield is low");
+                    if (gSet.smartHeals.load()) {
+                        int smartHp = gSet.smartHealthThreshold.load();
+                        if (widgets::sliderIntRow("smarthealth", "Health below", &smartHp, 0, 100, "%d %%",
+                                "Show health heals when health is below this"))
+                            gSet.smartHealthThreshold = smartHp;
+                        int smartSh = gSet.smartShieldThreshold.load();
+                        if (widgets::sliderIntRow("smartshield", "Shield below", &smartSh, 0, 100, "%d %%",
+                                "Show shield heals when shield is below this"))
+                            gSet.smartShieldThreshold = smartSh;
+                    }
                     if (gSet.lootWeapons.load()) {
                         widgets::sectionLabel("WEAPON TYPES"); // 1.76
                         toggle("lootrifle", "Rifles", gSet.lootRifles, "Show assault rifles, burst rifles and SCARs");
@@ -2874,6 +2949,9 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
                         toggle("lootammoother", "Other ammo", gSet.lootAmmoOther, "Show any other ammo pickups");
                     }
                 }
+                if (advOnly())
+                    toggle("lootadshide", "Hide loot on ADS", gSet.lootAdsHide,
+                        "Hide loot and containers while you aim down sights"); // 1.80
                 toggle("containeresp", "Container ESP", gSet.containerEsp,
                     "Chests, ammo boxes, llamas, supply drops, vehicles and more"); // 1.77
                 if (gSet.containerEsp.load() && advOnly()) {

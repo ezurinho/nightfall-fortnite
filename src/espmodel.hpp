@@ -1551,7 +1551,8 @@ inline std::string weaponShortName(const std::string& raw, size_t maxLen = 18)
 inline std::string playerInfoText(const std::string& platform, bool hasPlatform, int kills, bool hasKills,
     const std::string& weapon, bool hasWeapon, bool showPlatform, bool showKills, bool showWeapon,
     int ammo = 0, bool hasAmmo = false, bool reloading = false, bool showAmmo = false,
-    int level = 0, bool hasLevel = false, bool showLevel = false)
+    int level = 0, bool hasLevel = false, bool showLevel = false,
+    int team = 0, bool hasTeam = false, bool showTeam = false)
 {
     std::string out;
     const auto add = [&](const std::string& part) {
@@ -1563,6 +1564,7 @@ inline std::string playerInfoText(const std::string& platform, bool hasPlatform,
     if (showPlatform && hasPlatform) add(platformShortName(platform));
     if (showKills && hasKills && kills >= 0)
         add(std::to_string(kills) + (kills == 1 ? " kill" : " kills"));
+    if (showTeam && hasTeam && team >= 0) add("Team " + std::to_string(team)); // 1.80: team ID
     if (showWeapon && hasWeapon) {
         std::string w = weaponShortName(weapon, 18);
         if (showAmmo && hasAmmo) {
@@ -1613,22 +1615,65 @@ inline std::string clipText(const std::string& raw, size_t maxLen)
     return raw.substr(0, cut) + "...";
 }
 
-enum class LootCategory { Weapon = 0, Ammo = 1, Heal = 2, Material = 3, Other = 4 };
+// 1.80: loot buckets split Throwables, Consumables and Traps/Utility.
+enum class LootCategory { Weapon = 0, Ammo = 1, Heal = 2, Material = 3, Throwable = 4, Consumable = 5, Trap = 6, Other = 7 };
 
-// Classifies a loot label by common item words. The order matters: ammo and
-// heals win over the weapon words, so "Ammo: Shells" and "Shield Potion" do
-// not fall into the weapon bucket.
+// 1.80: smart heals. Health items check the health threshold, shield items
+// check the shield threshold and both-items show when either stat is low.
+enum class HealKind { None = 0, Health, Shield, Both };
+
+inline HealKind healItemKind(const std::string& raw)
+{
+    const std::string s = lowerAscii(raw);
+    if (s.empty()) return HealKind::None;
+    if (containsNoCase(s, "chug jug") || containsNoCase(s, "chug splash") || containsNoCase(s, "slurp"))
+        return HealKind::Both;
+    if (containsNoCase(s, "shield") || containsNoCase(s, "potion")) return HealKind::Shield;
+    if (containsNoCase(s, "med") || containsNoCase(s, "bandage") || containsNoCase(s, "health")
+        || containsNoCase(s, "heal") || containsNoCase(s, "apple")) return HealKind::Health;
+    return HealKind::Both;
+}
+
+inline bool smartHealVisible(const std::string& raw, float health, float shield,
+    float healthBelow, float shieldBelow)
+{
+    if (!std::isfinite(health) || !std::isfinite(shield)
+        || !std::isfinite(healthBelow) || !std::isfinite(shieldBelow)) return true;
+    switch (healItemKind(raw)) {
+    case HealKind::Health: return health < healthBelow;
+    case HealKind::Shield: return shield < shieldBelow;
+    case HealKind::Both: return health < healthBelow || shield < shieldBelow;
+    default: return true;
+    }
+}
+
+// 1.80: hide loot and container extras while aiming down sights.
+inline bool adsHideActive(bool enabled, bool targeting)
+{
+    return enabled && targeting;
+}
+
+// Classifies a loot label by common item words. The order matters: ammo,
+// traps and heals win over the weapon words, so "Ammo: Shells", "Launch Pad"
+// and "Shield Potion" do not fall into the weapon bucket.
 inline LootCategory lootCategory(const std::string& raw)
 {
     const std::string s = lowerAscii(raw);
     if (s.empty()) return LootCategory::Other;
     if (containsNoCase(s, "ammo") || containsNoCase(s, "shells") || containsNoCase(s, "bullets")
-        || containsNoCase(s, "rockets") || containsNoCase(s, "grenades")) return LootCategory::Ammo;
-    if (containsNoCase(s, "shield potion") || containsNoCase(s, "med kit") || containsNoCase(s, "medkit")
+        || containsNoCase(s, "rockets")) return LootCategory::Ammo;
+    if (containsNoCase(s, "trap") || containsNoCase(s, "launch pad") || containsNoCase(s, "bounce pad")
+        || containsNoCase(s, "jump pad") || containsNoCase(s, "directional pad") || containsNoCase(s, "turret")
+        || containsNoCase(s, "spike") || containsNoCase(s, "shield bubble") || containsNoCase(s, "bubble")
+        || containsNoCase(s, "port-a") || containsNoCase(s, "rift-to-go")) return LootCategory::Trap;
+    if (containsNoCase(s, "shield") || containsNoCase(s, "med kit") || containsNoCase(s, "medkit")
         || containsNoCase(s, "bandage") || containsNoCase(s, "chug") || containsNoCase(s, "slurp")
         || containsNoCase(s, "heal") || containsNoCase(s, "health") || containsNoCase(s, "potion")
         || containsNoCase(s, "splash") || containsNoCase(s, "juice") || containsNoCase(s, "apple")
         || containsNoCase(s, "med")) return LootCategory::Heal;
+    if (containsNoCase(s, "fish") || containsNoCase(s, "banana") || containsNoCase(s, "meat")
+        || containsNoCase(s, "mushroom") || containsNoCase(s, "corn") || containsNoCase(s, "cabbage")
+        || containsNoCase(s, "pepper")) return LootCategory::Consumable;
     if (containsNoCase(s, "wood") || containsNoCase(s, "stone") || containsNoCase(s, "metal")
         || containsNoCase(s, "brick") || containsNoCase(s, "material") || containsNoCase(s, "resource"))
         return LootCategory::Material;
@@ -1636,7 +1681,7 @@ inline LootCategory lootCategory(const std::string& raw)
         || containsNoCase(s, "pistol") || containsNoCase(s, "sniper") || containsNoCase(s, "revolver")
         || containsNoCase(s, "bow") || containsNoCase(s, "pickaxe") || containsNoCase(s, "harvest")
         || containsNoCase(s, "sword") || containsNoCase(s, "blade") || containsNoCase(s, "launcher")
-        || containsNoCase(s, "rpg") || containsNoCase(s, "grenade") || containsNoCase(s, "weapon")
+        || containsNoCase(s, "rpg") || containsNoCase(s, "weapon")
         || containsNoCase(s, "gun") || containsNoCase(s, "dmr") || containsNoCase(s, "cannon")
         || containsNoCase(s, "grappler") || containsNoCase(s, "scar") || containsNoCase(s, "pump")
         || containsNoCase(s, "tac") || containsNoCase(s, "burst") || containsNoCase(s, "heavy")
@@ -1644,16 +1689,23 @@ inline LootCategory lootCategory(const std::string& raw)
         || containsNoCase(s, "hunting") || containsNoCase(s, "thermal") || containsNoCase(s, "scoped")
         || containsNoCase(s, "suppressed") || containsNoCase(s, "infantry") || containsNoCase(s, "sidearm")
         || containsNoCase(s, "hand cannon") || containsNoCase(s, "machine")) return LootCategory::Weapon;
+    if (containsNoCase(s, "grenade") || containsNoCase(s, "clinger") || containsNoCase(s, "stink")
+        || containsNoCase(s, "shockwave") || containsNoCase(s, "boogie") || containsNoCase(s, "impulse")
+        || containsNoCase(s, "snowball") || containsNoCase(s, "throwable")) return LootCategory::Throwable;
     return LootCategory::Other;
 }
 
-inline bool lootCategoryVisible(LootCategory cat, bool weapons, bool ammo, bool heals, bool materials, bool other)
+inline bool lootCategoryVisible(LootCategory cat, bool weapons, bool ammo, bool heals, bool materials, bool other,
+    bool throwables = true, bool consumables = true, bool traps = true)
 {
     switch (cat) {
     case LootCategory::Weapon: return weapons;
     case LootCategory::Ammo: return ammo;
     case LootCategory::Heal: return heals;
     case LootCategory::Material: return materials;
+    case LootCategory::Throwable: return throwables;
+    case LootCategory::Consumable: return consumables;
+    case LootCategory::Trap: return traps;
     default: return other;
     }
 }
@@ -1745,24 +1797,36 @@ inline bool lootAmmoClassVisible(LootAmmoClass cls, bool light, bool medium, boo
 
 // 1.76: all loot filters in one place so the ESP and the radar apply the same
 // rules (rarity, range, category and weapon type). 1.77: ammo types.
+// 1.80: throwables, consumables, traps, smart heals and hide on ADS.
 struct LootFilter {
     int minRarity = 0;
     float maxDistance = 250.f;
     bool weapons = true, ammo = true, heals = true, materials = true, other = true;
+    bool throwables = true, consumables = true, traps = true;
     bool rifles = true, shotguns = true, smgs = true, pistols = true, snipers = true, otherGuns = true;
     bool ammoLight = true, ammoMedium = true, ammoHeavy = true, ammoShells = true, ammoRockets = true, ammoOther = true;
+    bool smartHeals = false;
+    float smartHealthThreshold = 75.f;
+    float smartShieldThreshold = 75.f;
+    float selfHealth = 100.f;
+    float selfShield = 100.f;
+    bool haveVitals = false;
 
     bool passes(const std::string& name, int rarity, double distance) const
     {
         if (!lootVisible(rarity, distance, minRarity, maxDistance)) return false;
         const LootCategory cat = lootCategory(name);
-        if (!lootCategoryVisible(cat, weapons, ammo, heals, materials, other)) return false;
+        if (!lootCategoryVisible(cat, weapons, ammo, heals, materials, other, throwables, consumables, traps))
+            return false;
         if (cat == LootCategory::Weapon
             && !lootWeaponClassVisible(lootWeaponClass(name), rifles, shotguns, smgs, pistols, snipers, otherGuns))
             return false;
         if (cat == LootCategory::Ammo
             && !lootAmmoClassVisible(lootAmmoClass(name), ammoLight, ammoMedium, ammoHeavy,
                 ammoShells, ammoRockets, ammoOther))
+            return false;
+        if (cat == LootCategory::Heal && smartHeals && haveVitals
+            && !smartHealVisible(name, selfHealth, selfShield, smartHealthThreshold, smartShieldThreshold))
             return false;
         return true;
     }
