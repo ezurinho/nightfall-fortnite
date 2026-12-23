@@ -189,6 +189,7 @@ struct Settings {
     std::atomic<bool> showPlatform{ true };
     std::atomic<bool> showKills{ false };
     std::atomic<bool> showWeapon{ false };
+    std::atomic<bool> showAmmo{ false }; // 1.74: ammo count / reload on the info line
     std::atomic<bool> aimVisibleOnly{ false };
     std::atomic<bool> triggerVisibleOnly{ false };
     std::atomic<bool> lootWeapons{ true };
@@ -197,6 +198,7 @@ struct Settings {
     std::atomic<bool> lootMaterials{ true };
     std::atomic<bool> lootOther{ true };
     std::atomic<bool> radarLoot{ false };
+    std::atomic<bool> stormEsp{ true }; // 1.74: storm circle on radar + zone HUD chip
 };
 
 // 1.7: serializes read-modify-write access to offsets.json between the overlay
@@ -230,6 +232,7 @@ extern std::atomic<uintptr_t> gAimTarget;
 struct State {
     std::vector<nf::Player> players;
     std::vector<nf::LootItem> loot; // 1.11: world loot actors
+    nf::SafeZone zone{}; // 1.74: safe zone / storm circle
     nf::Camera camera{};
     uintptr_t world = 0;
     uintptr_t localPawn = 0;

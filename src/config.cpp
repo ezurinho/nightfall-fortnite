@@ -298,6 +298,9 @@ void loadSettings(const nlohmann::json& j)
     gSet.lootMaterials = jsonBool(s, "loot_materials", gSet.lootMaterials.load());
     gSet.lootOther = jsonBool(s, "loot_other", gSet.lootOther.load());
     gSet.radarLoot = jsonBool(s, "radar_loot", gSet.radarLoot.load());
+    // 1.74: ammo / reload label and storm circle.
+    gSet.showAmmo = jsonBool(s, "show_ammo", gSet.showAmmo.load());
+    gSet.stormEsp = jsonBool(s, "storm_esp", gSet.stormEsp.load());
     app::gMenuScale = clampInt(static_cast<int>(jsonFloat(s, "menu_scale", static_cast<float>(app::gMenuScale.load()))), 80, 140);
     if (s.contains("name_filter") && s["name_filter"].is_string()) {
         const std::string f = s["name_filter"].get<std::string>();
@@ -385,6 +388,7 @@ void resetSettingsDefaults()
     gSet.aimVisibleOnly = false; gSet.triggerVisibleOnly = false;
     gSet.lootWeapons = true; gSet.lootAmmo = true; gSet.lootHeals = true;
     gSet.lootMaterials = true; gSet.lootOther = true; gSet.radarLoot = false;
+    gSet.showAmmo = false; gSet.stormEsp = true;
     app::gMenuScale = 100;
     for (int i = 0; i < 32; ++i) gSet.nameFilter[i].store(0);
 }
@@ -524,6 +528,8 @@ bool saveSettings(const std::string& path)
         { "loot_materials", gSet.lootMaterials.load() },
         { "loot_other", gSet.lootOther.load() },
         { "radar_loot", gSet.radarLoot.load() },
+        { "show_ammo", gSet.showAmmo.load() },
+        { "storm_esp", gSet.stormEsp.load() },
         { "menu_scale", app::gMenuScale.load() },
         { "name_filter", std::string(gSet.nameFilter[0].load() == 0 ? "" : nameFilterString()) }
     };
@@ -581,10 +587,32 @@ std::string stateJson(const State& state, const std::string& offsetsBuild)
         pj["has_platform"] = p.hasPlatform;
         pj["has_kills"] = p.hasKills;
         pj["has_weapon"] = p.hasWeapon;
+        pj["ammo"] = p.ammo;
+        pj["has_ammo"] = p.hasAmmo;
+        pj["reloading"] = p.reloading;
         j["players"].push_back(pj);
     }
     j["loot"] = state.loot.size();
     j["camera_ok"] = state.camera.valid;
+    if (state.zone.valid) {
+        nlohmann::json zj;
+        zj["valid"] = true;
+        zj["phase"] = state.zone.currentPhase + 1;
+        zj["phase_count"] = state.zone.phaseCount;
+        zj["radius_m"] = state.zone.radiusCm * 0.01f;
+        zj["next_radius_m"] = state.zone.nextNextRadiusCm * 0.01f;
+        zj["center_x"] = state.zone.centerX;
+        zj["center_y"] = state.zone.centerY;
+        zj["next_center_x"] = state.zone.nextCenterX;
+        zj["next_center_y"] = state.zone.nextCenterY;
+        zj["start_shrink_time"] = state.zone.startShrinkTime;
+        zj["finish_shrink_time"] = state.zone.finishShrinkTime;
+        zj["world_time"] = state.zone.worldTime;
+        zj["paused"] = state.zone.paused;
+        j["zone"] = zj;
+    } else {
+        j["zone"] = { { "valid", false } };
+    }
     return j.dump(2) + "\n";
 }
 
@@ -688,6 +716,8 @@ std::string exportProfileJson()
         { "loot_materials", gSet.lootMaterials.load() },
         { "loot_other", gSet.lootOther.load() },
         { "radar_loot", gSet.radarLoot.load() },
+        { "show_ammo", gSet.showAmmo.load() },
+        { "storm_esp", gSet.stormEsp.load() },
         { "menu_scale", app::gMenuScale.load() },
         { "name_filter", std::string(gSet.nameFilter[0].load() == 0 ? "" : nameFilterString()) }
     };

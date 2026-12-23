@@ -1,5 +1,36 @@
 # nightfall changelog
 
+## 1.74 - storm circle, ammo / reload, nearby players
+
+- Storm / safe zone ESP: the radar draws the current safe zone circle and the
+  next circle (dashed), clipped to the radar disc, plus a dot for the next
+  center. A HUD chip shows the phase, timer, distance and inside / outside
+  status. The Info page Runtime card shows the same zone line. Toggle in the
+  Radar page (Simple and Advanced).
+- Safe zone offsets: read from the game state component
+  `UFortGameStateComponent_BattleRoyaleGamePhaseLogic` (`SafeZoneIndicator`
+  at 0x358) and `AFortSafeZoneIndicator`: `Radius` 0x558, `NextRadius`
+  0x284, `NextNextRadius` 0x288, `NextCenter` 0x2A8, `NextNextCenter`
+  0x2C0, `CurrentPhase` 0x540, `PhaseCount` 0x54C,
+  `SafeZoneStartShrinkTime` 0x550, `SafeZoneFinishShrinkTime` 0x554,
+  `bPaused` 0x2F6 and `TimeRemainingWhenPhasePaused` 0x63C. The component is
+  found by scanning `AActor::InstanceComponents` (0x258) and
+  `BlueprintCreatedComponents` (0x268) on the GameState. Old offsets.json
+  files without the `zone` keys do no extra reads and the storm stays hidden.
+- Weapon ammo and reload: reads `weapon.AmmoCount` (0x1388) and
+  `weapon.bIsReloadingWeapon` (0x3B9). New "Ammo / reload" toggle in Advanced
+  > Visuals > PLAYER INFO. The info line shows "Assault Rifle 24" or
+  "Assault Rifle (reload)". Also shown in the target HUD chip and the Visuals
+  preview.
+- Nearby players: new card on the Advanced Info page. Closest 8 players sorted
+  by distance with name, distance, platform, kills, weapon / ammo, team and
+  knocked / bot / hidden flags.
+- `--info` adds `ammo`, `has_ammo`, `reloading` per player and a `zone`
+  object with phase, radii, centers, shrink times and paused state.
+- Preview tool: the ESP scene shows the storm chip, storm circles on the radar
+  and ammo on the info lines. The Info page preview shows the nearby list.
+- Version 1.74 everywhere; 6252 checks.
+
 ## 1.73 - player info, loot filters, radar loot and visibility gates
 
 - ESP info line: each player can show platform (PC / PS / XB / SW / MOB / MAC),
