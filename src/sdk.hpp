@@ -309,10 +309,13 @@ struct Offsets {
     uintptr_t pawnPrivate = 0, mesh = 0, teamIndex = 0, playerName = 0;
     uintptr_t bIsDying = 0, bIsDBNO = 0, bIsABot = 0, platform = 0;
     uintptr_t killScore = 0; // 1.73: AFortPlayerStateAthena::KillScore (int32)
+    uintptr_t seasonLevel = 0; // 1.76: AFortPlayerStateAthena::SeasonLevelUIDisplay (int32)
     uintptr_t botMask = 0x08; // 44.x bIsABot is a bitfield byte (old dump mask 0x8)
     // 1.75: optional player state flags (0 = off).
     uintptr_t bIsCrouched = 0, bIsSliding = 0, bIsSkydiving = 0, bIsParachuteOpen = 0;
     uintptr_t crouchedMask = 0x02, slidingMask = 0x40; // ACharacter bit 1, AFortPawn bit 6
+    // 1.76: optional driving and storm flags (0 = off).
+    uintptr_t currentVehicle = 0, bIsInAnyStorm = 0, inStormMask = 0x01;
     uintptr_t spectators = 0, spectatorArray = 0x48; // 1.11: local pawn spectator list
     // 1.71: optional vitals on the PlayerState (AFortPlayerStateZone). 0 = off.
     uintptr_t health = 0, maxHealth = 0, shield = 0, maxShield = 0;
@@ -416,6 +419,10 @@ struct Offsets {
         slidingMask = jsonMask(p, "bIsSlidingMask", slidingMask);
         platform = jsonHex(p, "Platform", platform);
         killScore = jsonHex(p, "KillScore", killScore);
+        seasonLevel = jsonHex(p, "SeasonLevel", seasonLevel);
+        currentVehicle = jsonHex(p, "CurrentVehicle", currentVehicle);
+        bIsInAnyStorm = jsonHex(p, "bIsInAnyStorm", bIsInAnyStorm);
+        inStormMask = jsonMask(p, "bIsInAnyStormMask", inStormMask);
         spectators = jsonHex(p, "Spectators", spectators);
         spectatorArray = jsonHex(p, "SpectatorArray", spectatorArray);
         health = jsonHex(p, "Health", health);
@@ -559,9 +566,11 @@ struct Player {
     // 1.73: optional target info from the PlayerState and held weapon.
     std::string platform;
     int kills = 0;
+    int level = 0; // 1.76: season level (SeasonLevelUIDisplay)
     std::string weapon;
     bool hasPlatform = false;
     bool hasKills = false;
+    bool hasLevel = false;
     bool hasWeapon = false;
     int ammo = 0; // 1.74: current ammo in the held weapon
     bool hasAmmo = false;
@@ -572,6 +581,8 @@ struct Player {
     bool targeting = false;
     bool skydiving = false;
     bool parachute = false;
+    bool driving = false; // 1.76: CurrentVehicle is a valid pointer
+    bool inStorm = false; // 1.76: bIsInAnyStorm bit
     // 1.71: optional vitals from the PlayerState (AFortPlayerStateZone).
     float health = 0.f, maxHealth = 0.f;
     float shield = 0.f, maxShield = 0.f;
@@ -612,11 +623,13 @@ inline std::vector<NearbyRow> nearbyPlayerRows(const std::vector<Player>& player
         row.visible = p->visible;
         row.bot = p->bot;
         std::string detail = std::to_string(static_cast<int>(std::lround(p->distance))) + " m";
+        if (p->hasLevel && p->level > 0) detail += " \u00b7 Lv " + std::to_string(p->level);
         const std::string state = playerStateText(p->crouched, p->sliding, p->targeting,
-            p->skydiving, p->parachute, true);
+            p->skydiving, p->parachute, true, p->driving, p->inStorm);
         if (!state.empty()) detail += " \u00b7 " + state;
         const std::string info = playerInfoText(p->platform, p->hasPlatform, p->kills, p->hasKills,
-            p->weapon, p->hasWeapon, true, true, true, p->ammo, p->hasAmmo, p->reloading, true);
+            p->weapon, p->hasWeapon, true, true, true, p->ammo, p->hasAmmo, p->reloading, true,
+            p->level, p->hasLevel, false);
         if (!info.empty()) detail += " \u00b7 " + info;
         if (p->team >= 0) detail += " \u00b7 team " + std::to_string(p->team);
         if (p->dbno) detail += " \u00b7 knocked";
@@ -904,6 +917,13 @@ public:
                     p.hasKills = true;
                 }
             }
+            if (off_.seasonLevel != 0) {
+                const int32_t lv = pm_.readOr<int32_t>(statePtr + off_.seasonLevel, 0);
+                if (lv > 0 && lv <= 100000) {
+                    p.level = lv;
+                    p.hasLevel = true;
+                }
+            }
             // 1.75: optional state flags on the pawn (bitfield masks from offsets).
             if (off_.bIsCrouched != 0) {
                 const uint8_t flags = pm_.readOr<uint8_t>(p.pawn + off_.bIsCrouched, 0);
@@ -917,6 +937,14 @@ public:
                 p.skydiving = pm_.readOr<uint8_t>(p.pawn + off_.bIsSkydiving, 0) != 0;
             if (off_.bIsParachuteOpen != 0)
                 p.parachute = pm_.readOr<uint8_t>(p.pawn + off_.bIsParachuteOpen, 0) != 0;
+            if (off_.currentVehicle != 0) {
+                const uintptr_t vehicle = pm_.readOr<uintptr_t>(p.pawn + off_.currentVehicle, 0);
+                p.driving = wraith::Process::plausible(vehicle) && vehicle != p.pawn;
+            }
+            if (off_.bIsInAnyStorm != 0) {
+                const uint8_t flags = pm_.readOr<uint8_t>(p.pawn + off_.bIsInAnyStorm, 0);
+                p.inStorm = (flags & static_cast<uint8_t>(off_.inStormMask)) != 0;
+            }
 
             uintptr_t weapon = 0;
             if (off_.weaponCurrent != 0 && (readWeapon || off_.bIsTargeting != 0)) {

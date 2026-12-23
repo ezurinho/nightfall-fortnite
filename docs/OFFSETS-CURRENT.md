@@ -486,6 +486,16 @@ can be changed with `player.bIsCrouchedMask`, `player.bIsSlidingMask` and
 stay off. The field offsets match the 44.10 SDK dump; the bit positions come
 from the 44.10 cheatoffsets dump. Not verified live.
 
+Nightfall 1.76 reads the season level from
+`AFortPlayerStateAthena::SeasonLevelUIDisplay` (`player.SeasonLevel`,
+int32 at `0x101c`) and two more optional state flags:
+`player.CurrentVehicle` (`0x2dd0`, `AFortPlayerPawn::CurrentVehicle`,
+pointer check for `driving`) and `player.bIsInAnyStorm` (`0x2860` bit 0,
+mask `0x01`, for `storm`). The storm mask can be changed with
+`player.bIsInAnyStormMask`. Missing keys mean no extra reads and the fields
+stay off. The offsets match the 44.10 SDK dump and the 44.10 cheatoffsets
+dump. Not verified live.
+
 ### 5.3 Loot containers / pickups
 
 | Item | Offset | Evidence |

@@ -74,6 +74,7 @@ int main(int argc, char** argv)
     app::gSet.showKills = true; app::gSet.showWeapon = true; // 1.73: show the full info line in previews
     app::gSet.showAmmo = true; // 1.74: show ammo on the info line in previews
     app::gSet.showState = true; // 1.75: show state flags in previews
+    app::gSet.showLevel = true; // 1.76: show player level in previews
     app::gSet.radarLoot = true; // 1.73: show loot blips in the radar preview
     app::setOffsetsStatus("offsets up to date (" + offsets.build + ")");
     app::gMenuPageOverride = -1;
@@ -97,26 +98,28 @@ int main(int argc, char** argv)
             previewSelf.spectators = 1;
             app::gSnapshot.state.players.push_back(previewSelf);
         }
-        struct PreviewPlayer { const char* name; int team; double dist; const char* platform; int kills; const char* weapon; int ammo; bool reloading; bool visible; bool bot; bool dbno; bool crouched; bool sliding; bool targeting; bool skydiving; bool parachute; };
+        struct PreviewPlayer { const char* name; int team; double dist; const char* platform; int kills; const char* weapon; int ammo; bool reloading; bool visible; bool bot; bool dbno; bool crouched; bool sliding; bool targeting; bool skydiving; bool parachute; int level; bool driving; bool inStorm; };
         const PreviewPlayer previewPlayers[] = {
-            { "Ttv_SweatyBuilder", 1, 6.4, "Windows", 7, "Assault_Rifle", 24, false, true, false, false, true, false, true, false, false },
-            { "RampKing99", 1, 7.8, "Switch", 2, "SMG", 18, true, true, false, false, false, true, false, false, false },
-            { "xX_Sniper_Xx", 1, 10.2, "PS5", 3, "Sniper_Rifle", 5, false, true, false, false, false, false, true, false, false },
-            { "Bot_42", 1, 15.6, "XboxSeriesX", 0, "Pump_Shotgun", 5, false, false, true, false, true, false, false, false, false },
-            { "LootGoblin", 1, 22.0, "Windows", 1, "Ranger_AR", 30, false, true, false, false, false, false, false, false, false },
-            { "StormChaser", 1, 34.5, "Android", 4, "Gold_Scar", 12, true, false, false, true, false, false, false, true, true },
-            { "player", 1, 42.0, "Windows", 0, "", 0, false, true, false, false, false, false, false, false, false },
+            { "Ttv_SweatyBuilder", 1, 6.4, "Windows", 7, "Assault_Rifle", 24, false, true, false, false, true, false, true, false, false, 42, false, false },
+            { "RampKing99", 1, 7.8, "Switch", 2, "SMG", 18, true, true, false, false, false, true, false, false, false, 18, false, false },
+            { "xX_Sniper_Xx", 1, 10.2, "PS5", 3, "Sniper_Rifle", 5, false, true, false, false, false, false, true, false, false, 27, false, false },
+            { "Bot_42", 1, 15.6, "XboxSeriesX", 0, "Pump_Shotgun", 5, false, false, true, false, true, false, false, false, false, 5, false, false },
+            { "LootGoblin", 1, 22.0, "Windows", 1, "Ranger_AR", 30, false, true, false, false, false, false, false, false, false, 12, false, false },
+            { "StormChaser", 1, 34.5, "Android", 4, "Gold_Scar", 12, true, false, false, true, false, false, false, true, true, 31, true, true },
+            { "player", 1, 42.0, "Windows", 0, "", 0, false, true, false, false, false, false, false, false, false, 1, false, false },
         };
         for (const auto& pp : previewPlayers) {
             nf::Player p;
             p.name = pp.name; p.team = pp.team; p.distance = pp.dist;
             p.hasPlatform = true; p.platform = pp.platform;
             p.hasKills = true; p.kills = pp.kills;
+            p.hasLevel = pp.level > 0; p.level = pp.level; // 1.76
             p.hasWeapon = pp.weapon[0] != 0; p.weapon = pp.weapon;
             p.hasAmmo = pp.ammo > 0; p.ammo = pp.ammo; p.reloading = pp.reloading;
             p.visible = pp.visible; p.bot = pp.bot; p.dbno = pp.dbno;
             p.crouched = pp.crouched; p.sliding = pp.sliding; p.targeting = pp.targeting; // 1.75
             p.skydiving = pp.skydiving; p.parachute = pp.parachute;
+            p.driving = pp.driving; p.inStorm = pp.inStorm; // 1.76
             app::gSnapshot.state.players.push_back(p);
         }
         app::gSnapshot.state.zone.valid = true; // 1.74: sample storm for the Info page
@@ -616,12 +619,12 @@ int main(int argc, char** argv)
             st.players.push_back(self);
             struct Fake { double depth, lateral; const char* name; int team; double dist; bool locked; float hp, sh, os;
                 const char* platform; int kills; const char* weapon; int ammo; bool reloading;
-                bool crouched, sliding, targeting, skydiving, parachute; };
+                bool crouched, sliding, targeting, skydiving, parachute; int level; bool driving, inStorm; };
             const Fake fakes[] = {
-                { 620.0, -130.0, "Ttv_SweatyBuilder", 1, 6.4, true, 100.f, 50.f, 25.f, "Windows", 7, "Assault_Rifle", 24, false, true, false, true, false, false },
-                { 980.0, 210.0, "xX_Sniper_Xx", 1, 10.2, false, 35.f, 0.f, 0.f, "PS5", 3, "Sniper_Rifle", 5, false, false, false, true, false, false },
-                { 1500.0, -520.0, "Bot_42", 1, 15.6, false, 75.f, 25.f, 0.f, "XboxSeriesX", 0, "Pump_Shotgun", 5, false, false, true, false, false, false },
-                { 760.0, 60.0, "RampKing99", 1, 7.8, false, 20.f, 100.f, 0.f, "Switch", 2, "SMG", 18, true, false, false, false, true, false },
+                { 620.0, -130.0, "Ttv_SweatyBuilder", 1, 6.4, true, 100.f, 50.f, 25.f, "Windows", 7, "Assault_Rifle", 24, false, true, false, true, false, false, 42, false, false },
+                { 980.0, 210.0, "xX_Sniper_Xx", 1, 10.2, false, 35.f, 0.f, 0.f, "PS5", 3, "Sniper_Rifle", 5, false, false, false, true, false, false, 27, false, false },
+                { 1500.0, -520.0, "Bot_42", 1, 15.6, false, 75.f, 25.f, 0.f, "XboxSeriesX", 0, "Pump_Shotgun", 5, false, false, true, false, false, false, 5, false, false },
+                { 760.0, 60.0, "RampKing99", 1, 7.8, false, 20.f, 100.f, 0.f, "Switch", 2, "SMG", 18, true, false, false, false, true, false, 18, false, false },
             };
             uintptr_t pawnId = 0x1000;
             for (const auto& f : fakes) {
@@ -633,10 +636,12 @@ int main(int argc, char** argv)
                 p.hasOvershield = true; p.overshield = f.os; p.maxOvershield = 50.f;
                 p.hasPlatform = true; p.platform = f.platform; // 1.73
                 p.hasKills = true; p.kills = f.kills;
+                p.hasLevel = f.level > 0; p.level = f.level; // 1.76
                 p.hasWeapon = true; p.weapon = f.weapon;
                 p.hasAmmo = true; p.ammo = f.ammo; p.reloading = f.reloading; // 1.74
                 p.crouched = f.crouched; p.sliding = f.sliding; p.targeting = f.targeting; // 1.75
                 p.skydiving = f.skydiving; p.parachute = f.parachute;
+                p.driving = f.driving; p.inStorm = f.inStorm; // 1.76
                 p.root = { f.depth, f.lateral, -90.0 };
                 p.head = { f.depth, f.lateral, 80.0 };
                 auto bone = [&](int slot, double dz, double dl) {
@@ -670,6 +675,8 @@ int main(int argc, char** argv)
                 { 0x2003, "Gold Scar", { 1150.0, 60.0, -80.0 }, 11.5, 4 },
                 { 0x2004, "Ammo: Shells", { 420.0, -90.0, -80.0 }, 4.3, 1 },
                 { 0x2005, "Wood", { 860.0, 300.0, -80.0 }, 9.1, 0 },
+                { 0x2006, "Pump Shotgun", { 640.0, -40.0, -80.0 }, 6.4, 2 },
+                { 0x2007, "Sniper Rifle", { 1300.0, -120.0, -80.0 }, 13.0, 4 },
             };
             for (const auto& it : items) st.loot.push_back(it);
             // 1.74: sample storm circle for the HUD chip and radar rings.

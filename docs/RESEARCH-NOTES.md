@@ -1127,3 +1127,72 @@ Sources checked: underscores.dev `/api/export.json` and `/api/export.h`
 (44.10 SDK), cheatoffsets 44.10 page (bit positions), itsunderscores
 `offsets.h`, kittyhook `offsets.hpp` (unverified, skipped). Live Fortnite
 verification is still not possible in this environment.
+
+---
+
+## 1.76 research: player level, driving / storm flags, weapon type filters, next zone arrow
+
+Session date: 2026-12-23. Public pages were fetched as untrusted data only.
+
+What was still missing or weak after 1.75:
+
+- Player level: Calamari, CoreLabs and other Fortnite externals show player
+  info on the ESP label. Nightfall showed platform, kills, weapon, ammo and
+  state flags but not the season level. The 44.10 SDK and the 44.10
+  cheatoffsets dump both list `AFortPlayerStateAthena::SeasonLevelUIDisplay`
+  at `0x101c` (int32), right after `KillScore` `0x1018`.
+- Driving and storm flags: Calamari lists `driving` as a player-state flag.
+  Nightfall had crouch, slide, ADS, skydive and glide but not driving or
+  storm. The 44.10 SDK and cheatoffsets list `AFortPlayerPawn::CurrentVehicle`
+  at `0x2dd0` (Actor pointer) and `bIsInAnyStorm` at `0x2860` bit 0
+  (`bIsInsideSafeZone` is bit 1 of the same byte).
+- Weapon type loot filters: the Calamari loot guide and product page split
+  weapon ESP by category: rifles, shotguns, SMGs, pistols and snipers.
+  Nightfall 1.73 only had broad categories (weapons, ammo, heals, materials,
+  other), so a player who only wants shotguns or snipers still saw every gun.
+- Next zone arrow: the radar drew the next circle and a dot for its center,
+  but when the player was outside the next circle there was no clear line
+  from the player to the safe spot. The zone chip showed the distance; the
+  radar now also draws an arrow.
+
+Offsets used (44.10 SDK dump on underscores.dev and the 44.10 cheatoffsets
+dump):
+
+- `AFortPlayerStateAthena::SeasonLevelUIDisplay` `0x101c`, int32.
+- `AFortPlayerPawn::CurrentVehicle` `0x2dd0`, Actor pointer.
+- `AFortPlayerPawn::bIsInAnyStorm` `0x2860`, bit 0 (mask `0x01`).
+
+Decisions:
+
+- Level is an optional offset. Values outside 1..100000 are ignored. The
+  info line puts "Lv N" first, then platform, kills, weapon and ammo. The
+  nearby list puts the level right after the distance so it is not clipped.
+  `show_level` is on by default and has a toggle in Advanced > Visuals >
+  PLAYER INFO.
+- Driving is a pointer check (`CurrentVehicle` is a plausible pointer and not
+  the pawn itself). Storm is a bitfield byte with a configurable mask
+  (`player.bIsInAnyStormMask`). Missing keys do no extra reads.
+- The loot filter is one `LootFilter` struct used by both the loot ESP and
+  the radar loot blips. Weapon classes are ordered so shotguns win over
+  "tac", snipers win over "rifle", pistols win over "cannon" and SMGs win
+  over "gun". Tools and explosives stay in Other guns.
+- The radar arrow is active only when the player is outside the next circle.
+  The tip uses the same radar basis as the blips and clamps to the rim when
+  the next center is beyond radar range.
+- `--verify` prints the level and the new flags; `--info` adds `level`,
+  `has_level`, `driving` and `in_storm`.
+
+Still skipped: container ESP (chests, ammo boxes, llamas, supply drops,
+vehicles). No verified 44.10 GNames / FNamePool source was found this round
+either. The kittyhook page still lists `gnames 0x1C603B00` with FNamePool
+constants, but the file is dated 2025-01-19 and the decrypt helpers are
+marked unverified. There is no live Fortnite client in this environment to
+confirm the FName header layout or the class names. Rank ESP was also
+skipped: the 44.10 `AFortPlayerStateAthena` dump has no simple rank field.
+
+Sources checked: Calamari Fortnite External product page and loot ESP guide,
+CoreLabs Fortnite External page, AwareCheats Fortnite feature list,
+underscores.dev `/api/export.json` (44.10 SDK), cheatoffsets 44.10 page and
+43.11 page snippets (`SeasonLevelUIDisplay`, `CurrentVehicle`,
+`bIsInAnyStorm`, `bIsInsideSafeZone`), itsunderscores `offsets.h`. Live
+Fortnite verification is still not possible in this environment.

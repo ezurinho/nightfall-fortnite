@@ -227,6 +227,11 @@ static void testOffsets(const std::string& path)
         CHECK(off.bIsParachuteOpen == 0x243Cu);
         CHECK(off.bIsTargeting == 0x1298u);
         CHECK(off.targetingMask == 0x40u);
+        // 1.76: season level, vehicle and storm flag offsets.
+        CHECK(off.seasonLevel == 0x101Cu);
+        CHECK(off.currentVehicle == 0x2DD0u);
+        CHECK(off.bIsInAnyStorm == 0x2860u);
+        CHECK(off.inStormMask == 0x01u);
     }
 
     // A file without the world chain keys is rejected with a clear message.
@@ -534,7 +539,7 @@ static void testOffsetsFeed()
 static void testSelfUpdate()
 {
     using namespace app;
-            CHECK(std::string(versionString()) == "1.75");
+            CHECK(std::string(versionString()) == "1.76");
     // 1.10: Simple / Advanced view defaults to Simple and round-trips through config.
     CHECK(app::gSet.advancedView.load() == false);
     // 1.16: null bullet fallback helper + null_aim_fallback persistence.
@@ -800,7 +805,7 @@ static void testSelfUpdate()
         bool parsed = true;
         try { profile = nlohmann::json::parse(profileText); } catch (...) { parsed = false; }
         CHECK(parsed);
-        CHECK(profile.contains("version") && profile["version"] == "1.75");
+        CHECK(profile.contains("version") && profile["version"] == "1.76");
         CHECK(profile.contains("preset"));
         CHECK(profile.contains("settings") && profile["settings"].is_object());
         CHECK(profile["settings"].contains("aim_fov"));
@@ -3479,6 +3484,226 @@ static void testRound19_75()
     }
 }
 
+static void testRound20_76()
+{
+    using namespace nf;
+    using namespace app;
+    // 1.76: player level on the info line.
+    {
+        CHECK(playerInfoText("Windows", true, 7, true, "Assault_Rifle", true, true, true, true,
+            24, true, false, true, 42, true, true) == "Lv 42 \u00b7 PC \u00b7 7 kills \u00b7 Assault Rifle 24");
+        CHECK(playerInfoText("Windows", true, 7, true, "Assault_Rifle", true, true, true, true,
+            24, true, false, true, 42, true, false) == "PC \u00b7 7 kills \u00b7 Assault Rifle 24");
+        CHECK(playerInfoText("Windows", true, 7, true, "Assault_Rifle", true, true, true, true,
+            24, true, false, true, 0, false, true) == "PC \u00b7 7 kills \u00b7 Assault Rifle 24");
+        CHECK(playerInfoText("Windows", true, 7, true, "Assault_Rifle", true, true, true, true,
+            24, true, false, true, -3, true, true) == "PC \u00b7 7 kills \u00b7 Assault Rifle 24");
+        CHECK(playerInfoText("", false, 0, false, "", false, true, true, true,
+            0, false, false, false, 42, true, true) == "Lv 42");
+        CHECK(playerInfoText("", false, 0, false, "", false, true, true, true,
+            0, false, false, false, 42, true, false).empty());
+    }
+    // 1.76: driving and storm state flags.
+    {
+        CHECK(playerStateText(false, false, false, false, false, true, true, false) == "driving");
+        CHECK(playerStateText(false, false, false, false, false, true, false, true) == "storm");
+        CHECK(playerStateText(false, false, false, false, false, true, true, true) == "driving \u00b7 storm");
+        CHECK(playerStateText(true, true, true, true, true, true, true, true)
+            == "crouch \u00b7 slide \u00b7 ADS \u00b7 skydive \u00b7 glide \u00b7 driving \u00b7 storm");
+        CHECK(playerStateText(true, true, true, true, true, false, true, true).empty());
+        CHECK(playerStateText(false, false, false, false, false).empty());
+    }
+    // 1.76: loot weapon classes.
+    {
+        CHECK(lootWeaponClass("Assault Rifle") == LootWeaponClass::Rifle);
+        CHECK(lootWeaponClass("Gold Scar") == LootWeaponClass::Rifle);
+        CHECK(lootWeaponClass("Ranger AR") == LootWeaponClass::Rifle);
+        CHECK(lootWeaponClass("MK-Seven Assault Rifle") == LootWeaponClass::Rifle);
+        CHECK(lootWeaponClass("Burst AR") == LootWeaponClass::Rifle);
+        CHECK(lootWeaponClass("Scoped Assault Rifle") == LootWeaponClass::Rifle);
+        CHECK(lootWeaponClass("Pump Shotgun") == LootWeaponClass::Shotgun);
+        CHECK(lootWeaponClass("Tactical Shotgun") == LootWeaponClass::Shotgun);
+        CHECK(lootWeaponClass("Thunderbolt of Zeus") == LootWeaponClass::Shotgun);
+        CHECK(lootWeaponClass("SMG") == LootWeaponClass::Smg);
+        CHECK(lootWeaponClass("Tactical SMG") == LootWeaponClass::Smg);
+        CHECK(lootWeaponClass("Drum Gun") == LootWeaponClass::Smg);
+        CHECK(lootWeaponClass("Stinger SMG") == LootWeaponClass::Smg);
+        CHECK(lootWeaponClass("Pistol") == LootWeaponClass::Pistol);
+        CHECK(lootWeaponClass("Hand Cannon") == LootWeaponClass::Pistol);
+        CHECK(lootWeaponClass("Revolver") == LootWeaponClass::Pistol);
+        CHECK(lootWeaponClass("Tactical Pistol") == LootWeaponClass::Pistol);
+        CHECK(lootWeaponClass("Machine Pistol") == LootWeaponClass::Pistol);
+        CHECK(lootWeaponClass("Sniper Rifle") == LootWeaponClass::Sniper);
+        CHECK(lootWeaponClass("Hunting Rifle") == LootWeaponClass::Sniper);
+        CHECK(lootWeaponClass("Bolt-Action Sniper") == LootWeaponClass::Sniper);
+        CHECK(lootWeaponClass("DMR") == LootWeaponClass::Sniper);
+        CHECK(lootWeaponClass("Marksman Rifle") == LootWeaponClass::Sniper);
+        CHECK(lootWeaponClass("Rocket Launcher") == LootWeaponClass::Other);
+        CHECK(lootWeaponClass("Grenade Launcher") == LootWeaponClass::Other);
+        CHECK(lootWeaponClass("Pickaxe") == LootWeaponClass::Other);
+        CHECK(lootWeaponClass("Harvesting Tool") == LootWeaponClass::Other);
+        CHECK(lootWeaponClass("Bow") == LootWeaponClass::Other);
+        CHECK(lootWeaponClass("Grappler") == LootWeaponClass::Other);
+        CHECK(lootWeaponClass("") == LootWeaponClass::Other);
+        CHECK(lootWeaponClassVisible(LootWeaponClass::Rifle, true, false, false, false, false, false));
+        CHECK(lootWeaponClassVisible(LootWeaponClass::Shotgun, false, true, false, false, false, false));
+        CHECK(lootWeaponClassVisible(LootWeaponClass::Smg, false, false, true, false, false, false));
+        CHECK(lootWeaponClassVisible(LootWeaponClass::Pistol, false, false, false, true, false, false));
+        CHECK(lootWeaponClassVisible(LootWeaponClass::Sniper, false, false, false, false, true, false));
+        CHECK(lootWeaponClassVisible(LootWeaponClass::Other, false, false, false, false, false, true));
+        CHECK(!lootWeaponClassVisible(LootWeaponClass::Rifle, false, true, true, true, true, true));
+    }
+    // 1.76: combined loot filter.
+    {
+        LootFilter f;
+        CHECK(f.passes("Assault Rifle", 3, 10.0));
+        CHECK(f.passes("Pump Shotgun", 2, 10.0));
+        CHECK(f.passes("Shield Potion", 2, 10.0));
+        CHECK(f.passes("Rocket Launcher", 4, 10.0));
+        f.rifles = false;
+        CHECK(!f.passes("Assault Rifle", 3, 10.0));
+        CHECK(f.passes("Pump Shotgun", 2, 10.0));
+        f.shotguns = false;
+        CHECK(!f.passes("Pump Shotgun", 2, 10.0));
+        CHECK(f.passes("Shield Potion", 2, 10.0));
+        f.otherGuns = false;
+        CHECK(!f.passes("Rocket Launcher", 4, 10.0));
+        CHECK(f.passes("Shield Potion", 2, 10.0));
+        f.weapons = false;
+        CHECK(!f.passes("Assault Rifle", 3, 10.0));
+        CHECK(f.passes("Shield Potion", 2, 10.0));
+        f.weapons = true; f.rifles = true; f.shotguns = true; f.otherGuns = true;
+        f.minRarity = 4;
+        CHECK(!f.passes("Assault Rifle", 3, 10.0));
+        CHECK(f.passes("Assault Rifle", 4, 10.0));
+        f.minRarity = 0; f.maxDistance = 20.f;
+        CHECK(!f.passes("Assault Rifle", 3, 25.0));
+        CHECK(f.passes("Assault Rifle", 3, 20.0));
+        f.maxDistance = 250.f; f.ammo = false;
+        CHECK(!f.passes("Ammo: Shells", 1, 5.0));
+        CHECK(f.passes("Assault Rifle", 3, 5.0));
+    }
+    // 1.76: radar arrow to the next safe zone.
+    {
+        SafeZone z;
+        z.valid = true;
+        z.radiusCm = 6000.f;
+        z.nextRadiusCm = 3000.f;
+        z.nextNextRadiusCm = 3000.f;
+        z.centerX = 2000.0; z.centerY = 1000.0;
+        z.nextCenterX = 3000.0; z.nextCenterY = 1500.0;
+        z.currentPhase = 2;
+        z.phaseCount = 12;
+        z.hasNext = true;
+        const ZoneView inside = zoneView(z, 3000.0, 1500.0, true);
+        CHECK(inside.nextInside);
+        CHECK(!zoneNextArrow(inside, 0.f, 0.f, 0.f, 100.f, false).active);
+        const ZoneView outside = zoneView(z, 0.0, 0.0, true);
+        CHECK(!outside.nextInside);
+        const ZoneNextArrow arrow = zoneNextArrow(outside, 3000.f, 1500.f, 0.f, 100.f, false);
+        CHECK(arrow.active);
+        CHECK(!arrow.onEdge);
+        CHECK_NEAR(arrow.x, 0.15f, 1e-4f);
+        CHECK_NEAR(arrow.y, 0.30f, 1e-4f);
+        const ZoneNextArrow farArrow = zoneNextArrow(outside, 20000.f, 0.f, 0.f, 100.f, false);
+        CHECK(farArrow.active && farArrow.onEdge);
+        CHECK_NEAR(farArrow.x, 0.f, 1e-4f);
+        CHECK_NEAR(farArrow.y, 1.f, 1e-4f);
+        z.hasNext = false;
+        const ZoneView noNext = zoneView(z, 0.0, 0.0, true);
+        CHECK(!zoneNextArrow(noNext, 3000.f, 1500.f, 0.f, 100.f, false).active);
+    }
+    // 1.76: nearby rows show level, driving and storm.
+    {
+        std::vector<Player> players;
+        Player p;
+        p.name = "Driver";
+        p.distance = 9.0;
+        p.team = 2;
+        p.hasLevel = true; p.level = 42;
+        p.driving = true; p.inStorm = true;
+        players.push_back(p);
+        const std::vector<NearbyRow> rows = nearbyPlayerRows(players, 8);
+        CHECK(rows.size() == 1u);
+        CHECK(rows[0].detail.find("Lv 42") != std::string::npos);
+        CHECK(rows[0].detail.find("driving") != std::string::npos);
+        CHECK(rows[0].detail.find("storm") != std::string::npos);
+    }
+    // 1.76: new settings round-trip, defaults and save to offsets.json.
+    {
+        resetSettingsDefaults();
+        CHECK(gSet.showLevel.load() == true);
+        CHECK(gSet.lootRifles.load() && gSet.lootShotguns.load() && gSet.lootSmgs.load()
+            && gSet.lootPistols.load() && gSet.lootSnipers.load() && gSet.lootOtherGuns.load());
+        gSet.showLevel = false;
+        gSet.lootRifles = false;
+        gSet.lootShotguns = false;
+        gSet.lootSmgs = false;
+        gSet.lootPistols = false;
+        gSet.lootSnipers = false;
+        gSet.lootOtherGuns = false;
+        const std::string bundle = exportProfileJson();
+        const nlohmann::json parsed = nlohmann::json::parse(bundle);
+        CHECK(parsed["settings"].contains("show_level") && parsed["settings"]["show_level"] == false);
+        CHECK(parsed["settings"].contains("loot_rifles") && parsed["settings"]["loot_rifles"] == false);
+        CHECK(parsed["settings"].contains("loot_shotguns") && parsed["settings"]["loot_shotguns"] == false);
+        CHECK(parsed["settings"].contains("loot_smgs") && parsed["settings"]["loot_smgs"] == false);
+        CHECK(parsed["settings"].contains("loot_pistols") && parsed["settings"]["loot_pistols"] == false);
+        CHECK(parsed["settings"].contains("loot_snipers") && parsed["settings"]["loot_snipers"] == false);
+        CHECK(parsed["settings"].contains("loot_other_guns") && parsed["settings"]["loot_other_guns"] == false);
+        resetSettingsDefaults();
+        CHECK(gSet.showLevel.load() == true && gSet.lootRifles.load() == true);
+        std::string error;
+        CHECK(importProfileJsonText(bundle, error));
+        CHECK(gSet.showLevel.load() == false);
+        CHECK(!gSet.lootRifles.load() && !gSet.lootShotguns.load() && !gSet.lootSmgs.load()
+            && !gSet.lootPistols.load() && !gSet.lootSnipers.load() && !gSet.lootOtherGuns.load());
+        loadSettings(nlohmann::json::parse(R"({"settings":{"show_level":true,"loot_rifles":true,"loot_shotguns":false,"loot_smgs":true,"loot_pistols":false,"loot_snipers":true,"loot_other_guns":false}})"));
+        CHECK(gSet.showLevel.load() == true && gSet.lootRifles.load() == true && !gSet.lootShotguns.load());
+        CHECK(gSet.lootSmgs.load() == true && !gSet.lootPistols.load() && gSet.lootSnipers.load() && !gSet.lootOtherGuns.load());
+
+        std::error_code ec;
+        const std::filesystem::path savePath = std::filesystem::temp_directory_path(ec)
+            / ("nightfall-level-test-" + std::to_string(GetCurrentProcessId()) + ".json");
+        {
+            std::ofstream out(savePath, std::ios::binary | std::ios::trunc);
+            out << "{\"meta\":{\"build\":\"test\"},\"settings\":{}}\n";
+        }
+        resetSettingsDefaults();
+        gSet.showLevel = false;
+        gSet.lootSnipers = false;
+        gSet.lootOtherGuns = false;
+        CHECK(saveSettings(savePath.string()));
+        nlohmann::json saved;
+        {
+            std::ifstream in(savePath, std::ios::binary);
+            in >> saved;
+        }
+        CHECK(saved["settings"].contains("show_level") && saved["settings"]["show_level"] == false);
+        CHECK(saved["settings"].contains("loot_snipers") && saved["settings"]["loot_snipers"] == false);
+        CHECK(saved["settings"].contains("loot_other_guns") && saved["settings"]["loot_other_guns"] == false);
+        resetSettingsDefaults();
+        loadSettings(saved);
+        CHECK(gSet.showLevel.load() == false && gSet.lootSnipers.load() == false && gSet.lootOtherGuns.load() == false);
+        std::filesystem::remove(savePath, ec);
+        resetSettingsDefaults();
+    }
+    // 1.76: --info JSON carries level, driving and storm.
+    {
+        State st;
+        Player p;
+        p.name = "A";
+        p.level = 42; p.hasLevel = true;
+        p.driving = true; p.inStorm = true;
+        st.players.push_back(p);
+        const nlohmann::json j = nlohmann::json::parse(stateJson(st, "test"));
+        CHECK(j["players"][0]["level"] == 42);
+        CHECK(j["players"][0]["has_level"] == true);
+        CHECK(j["players"][0]["driving"] == true);
+        CHECK(j["players"][0]["in_storm"] == true);
+    }
+}
+
 static std::string fixtureReadFile(const std::wstring& path)
 {
     std::ifstream in(path, std::ios::binary);
@@ -3640,6 +3865,10 @@ static void testProcessFixture()
     off.maxOvershield = oMaxOvershield;
     off.platform = oPlatform;
     off.killScore = oKillScore;
+    off.seasonLevel = oSeasonLevel;
+    off.currentVehicle = oCurrentVehicle;
+    off.bIsInAnyStorm = oIsInAnyStorm;
+    off.inStormMask = 0x01;
     off.weaponCurrent = oWeaponCurrent;
     off.weaponData = oWeaponData;
     off.weaponItemName = oWeaponItemName;
@@ -3731,6 +3960,8 @@ static void testProcessFixture()
         // 1.73: platform, kills and held weapon.
         CHECK(self->hasPlatform && self->platform == "Windows");
         CHECK(self->hasKills && self->kills == 7);
+        CHECK(self->hasLevel && self->level == 42); // 1.76
+        CHECK(!self->driving && !self->inStorm); // 1.76
         CHECK(self->hasWeapon && self->weapon == "Assault_Rifle");
         CHECK(self->hasAmmo && self->ammo == 24 && !self->reloading);
         CHECK(!self->crouched && !self->sliding && !self->targeting && !self->skydiving && !self->parachute);
@@ -3754,6 +3985,8 @@ static void testProcessFixture()
         CHECK_NEAR(enemy->maxOvershield, 50.f, 1e-5f);
         CHECK(enemy->hasPlatform && enemy->platform == "PS5");
         CHECK(enemy->hasKills && enemy->kills == 3);
+        CHECK(enemy->hasLevel && enemy->level == 7); // 1.76
+        CHECK(enemy->driving && enemy->inStorm); // 1.76
         CHECK(enemy->hasWeapon && enemy->weapon == "Pump_Shotgun");
         CHECK(enemy->hasAmmo && enemy->ammo == 5 && enemy->reloading);
         CHECK(enemy->crouched && enemy->sliding && enemy->targeting && enemy->skydiving && enemy->parachute);
@@ -3774,6 +4007,8 @@ static void testProcessFixture()
         CHECK_NEAR(alt->maxShield, 50.f, 1e-5f);
         CHECK(!alt->hasPlatform && alt->platform.empty());
         CHECK(!alt->hasKills && alt->kills == 0);
+        CHECK(!alt->hasLevel && alt->level == 0); // 1.76: negative level rejected
+        CHECK(!alt->driving && !alt->inStorm); // 1.76
         CHECK(!alt->hasWeapon && alt->weapon.empty());
         CHECK(!alt->hasAmmo && alt->ammo == 0 && !alt->reloading);
         CHECK(!alt->crouched && !alt->sliding && !alt->targeting && !alt->skydiving && !alt->parachute);
@@ -3799,6 +4034,7 @@ static void testProcessFixture()
     {
         nf::Offsets noInfo = off;
         noInfo.platform = 0; noInfo.killScore = 0;
+        noInfo.seasonLevel = 0; noInfo.currentVehicle = 0; noInfo.bIsInAnyStorm = 0;
         noInfo.weaponCurrent = 0; noInfo.weaponData = 0; noInfo.weaponItemName = 0;
         noInfo.weaponAmmo = 0; noInfo.weaponReloading = 0;
         noInfo.bIsCrouched = 0; noInfo.bIsSliding = 0; noInfo.bIsSkydiving = 0;
@@ -3809,8 +4045,9 @@ static void testProcessFixture()
         CHECK(game.readPlayers(plain, cam));
         CHECK(plain.size() == 3);
         for (const auto& p : plain)
-            CHECK(!p.hasPlatform && !p.hasKills && !p.hasWeapon && !p.hasAmmo
-                && !p.crouched && !p.sliding && !p.targeting && !p.skydiving && !p.parachute);
+            CHECK(!p.hasPlatform && !p.hasKills && !p.hasLevel && !p.hasWeapon && !p.hasAmmo
+                && !p.crouched && !p.sliding && !p.targeting && !p.skydiving && !p.parachute
+                && !p.driving && !p.inStorm);
         nf::SafeZone noZone;
         CHECK(!game.readZone(noZone));
         CHECK(!noZone.valid);
@@ -3941,6 +4178,7 @@ int main(int argc, char** argv)
     testRound17_73();
     testRound18_74();
     testRound19_75();
+    testRound20_76();
     // 1.70: offsets refresh schedule while waiting for the game.
     {
         CHECK(!nf::offsetsRefreshDue(0, false));
