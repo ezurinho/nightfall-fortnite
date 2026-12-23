@@ -152,7 +152,7 @@ void loadSettings(const nlohmann::json& j)
     gSet.triggerKey = jsonInt(s, "trigger_key", gSet.triggerKey.load());
     gSet.esp = jsonBool(s, "esp_enabled", gSet.esp.load());
     gSet.box = jsonBool(s, "box", gSet.box.load());
-    gSet.boxStyle = clampInt(jsonInt(s, "box_style", gSet.boxStyle.load()), 0, 3); // 1.24: + 3D
+    gSet.boxStyle = clampInt(jsonInt(s, "box_style", gSet.boxStyle.load()), 0, nf::boxShapeStyleCount() - 1); // 1.24: + 3D, 1.84: + shapes
     gSet.badges = jsonBool(s, "badges", gSet.badges.load());
     gSet.visibleOnly = jsonBool(s, "visible_only", gSet.visibleOnly.load());
     gSet.snaplines = jsonBool(s, "snaplines", gSet.snaplines.load());
@@ -245,6 +245,8 @@ void loadSettings(const nlohmann::json& j)
     // 1.38: box corner radius + FOV circle style.
     gSet.boxRadiusPx = clampInt(jsonInt(s, "box_radius_px", gSet.boxRadiusPx.load()), 0, 16);
     gSet.boxThickness = clampFloat(jsonFloat(s, "box_thickness", gSet.boxThickness.load()), 1.f, 4.f); // 1.82
+    gSet.nearEmphasis = jsonBool(s, "near_emphasis", gSet.nearEmphasis.load()); // 1.84
+    gSet.nearRange = clampFloat(jsonFloat(s, "near_range", gSet.nearRange.load()), 20.f, 150.f); // 1.84
     gSet.fovCircleStyle = clampInt(jsonInt(s, "fov_circle_style", gSet.fovCircleStyle.load()), 0, 1);
     // 1.39: trigger fire mode + tap cadence.
     gSet.triggerFireMode = clampInt(jsonInt(s, "trigger_fire_mode", gSet.triggerFireMode.load()), 0, 1);
@@ -354,6 +356,7 @@ void loadSettings(const nlohmann::json& j)
     gSet.fovArrowRadius = clampFloat(jsonFloat(s, "fov_arrow_radius", gSet.fovArrowRadius.load()), 0.f, 600.f);
     gSet.fovArrowSize = clampFloat(jsonFloat(s, "fov_arrow_size", gSet.fovArrowSize.load()), 4.f, 16.f);
     gSet.fovArrowDistance = jsonBool(s, "fov_arrow_distance", gSet.fovArrowDistance.load());
+    gSet.fovArrowStyle = clampInt(jsonInt(s, "fov_arrow_style", gSet.fovArrowStyle.load()), 0, nf::fovArrowStyleCount() - 1); // 1.84
     gSet.radarLoot = jsonBool(s, "radar_loot", gSet.radarLoot.load());
     // 1.74: ammo / reload label and storm circle.
     gSet.showAmmo = jsonBool(s, "show_ammo", gSet.showAmmo.load());
@@ -458,6 +461,7 @@ void resetSettingsDefaults()
     gSet.skeletonWidthPct = 100; gSet.skeletonColorMode = 0;
     gSet.boxFillPct = 30;
     gSet.boxRadiusPx = 0; gSet.fovCircleStyle = 0; gSet.boxThickness = 1.8f;
+    gSet.nearEmphasis = false; gSet.nearRange = 75.f; // 1.84
     gSet.triggerFireMode = 0; gSet.triggerTapMs = 250;
     gSet.zenHud = false;
     gSet.textPill = true;
@@ -500,6 +504,7 @@ void resetSettingsDefaults()
     gSet.lootDotMode = false; gSet.lootDotSize = 3.f;
     gSet.targetLine = false; gSet.fovArrowRadius = 0.f; gSet.fovArrowSize = 7.f;
     gSet.fovArrowDistance = false;
+    gSet.fovArrowStyle = 0; // 1.84
     gSet.showAmmo = false; gSet.stormEsp = true;
     gSet.showState = true;
     gSet.showTeam = false; // 1.80
@@ -602,6 +607,8 @@ bool saveSettings(const std::string& path)
         { "box_fill_pct", gSet.boxFillPct.load() },
         { "box_radius_px", gSet.boxRadiusPx.load() },
         { "box_thickness", gSet.boxThickness.load() },
+        { "near_emphasis", gSet.nearEmphasis.load() }, // 1.84
+        { "near_range", gSet.nearRange.load() }, // 1.84
         { "fov_circle_style", gSet.fovCircleStyle.load() },
         { "trigger_fire_mode", gSet.triggerFireMode.load() },
         { "trigger_tap_ms", gSet.triggerTapMs.load() },
@@ -680,6 +687,7 @@ bool saveSettings(const std::string& path)
         { "fov_arrow_radius", gSet.fovArrowRadius.load() },
         { "fov_arrow_size", gSet.fovArrowSize.load() },
         { "fov_arrow_distance", gSet.fovArrowDistance.load() },
+        { "fov_arrow_style", gSet.fovArrowStyle.load() }, // 1.84
         { "radar_loot", gSet.radarLoot.load() },
         { "show_ammo", gSet.showAmmo.load() },
         { "storm_esp", gSet.stormEsp.load() },
@@ -910,6 +918,8 @@ std::string exportProfileJson()
         { "box_fill_pct", gSet.boxFillPct.load() },
         { "box_radius_px", gSet.boxRadiusPx.load() },
         { "box_thickness", gSet.boxThickness.load() },
+        { "near_emphasis", gSet.nearEmphasis.load() }, // 1.84
+        { "near_range", gSet.nearRange.load() }, // 1.84
         { "fov_circle_style", gSet.fovCircleStyle.load() },
         { "trigger_fire_mode", gSet.triggerFireMode.load() },
         { "trigger_tap_ms", gSet.triggerTapMs.load() },
@@ -982,6 +992,7 @@ std::string exportProfileJson()
         { "fov_arrow_radius", gSet.fovArrowRadius.load() },
         { "fov_arrow_size", gSet.fovArrowSize.load() },
         { "fov_arrow_distance", gSet.fovArrowDistance.load() },
+        { "fov_arrow_style", gSet.fovArrowStyle.load() }, // 1.84
         { "radar_loot", gSet.radarLoot.load() },
         { "show_ammo", gSet.showAmmo.load() },
         { "storm_esp", gSet.stormEsp.load() },

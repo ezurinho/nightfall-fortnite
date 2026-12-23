@@ -999,3 +999,19 @@ Sources checked this round: Calamari Fortnite External, DEVIN Fortnite DMA,
 Lunar Fortnite, R6NFAS Calamari feature list, public radar / ESP guides and
 the existing 44.10 SDK data. Live Fortnite verification is still not possible
 in this environment.
+
+---
+
+## 16. 1.84 notes (2026-12-23)
+
+No new memory offsets were added in 1.84. Circle, diamond, capsule and hexagon
+box styles, near emphasis and the triangle / chevron / outline arrow styles
+use local settings and existing render paths: `box_style` values 4-7,
+`near_emphasis`, `near_range` and `fov_arrow_style`. Box shapes are generated
+from the existing screen box; near emphasis reads the existing `p.distance`
+value. Old offsets.json files keep working with no extra reads.
+
+Sources checked this round: Calamari Fortnite External, DEVIN Fortnite DMA,
+Lunar Fortnite, CoreLabs Disconnect Fortnite External, fncheat feature list,
+zadeyo settings guide and the existing 44.10 SDK data. Live Fortnite
+verification is still not possible in this environment.

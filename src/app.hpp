@@ -163,6 +163,8 @@ struct Settings {
     // 1 dashed).
     std::atomic<int> boxRadiusPx{ 0 };
     std::atomic<float> boxThickness{ 1.8f }; // 1.82: box line thickness
+    std::atomic<bool> nearEmphasis{ false }; // 1.84: heavier boxes and bones near range
+    std::atomic<float> nearRange{ 75.f };    // 1.84: near emphasis range m
     std::atomic<int> fovCircleStyle{ 0 };
     // 1.39: trigger fire mode (0 hold, 1 tap) + ms between shots in tap mode.
     std::atomic<int> triggerFireMode{ 0 };
@@ -259,6 +261,7 @@ struct Settings {
     std::atomic<float> fovArrowRadius{ 0.f };
     std::atomic<float> fovArrowSize{ 7.f };
     std::atomic<bool> fovArrowDistance{ false };
+    std::atomic<int> fovArrowStyle{ 0 }; // 1.84: 0 triangle, 1 chevron, 2 outline
     // 1.76: weapon type filters for loot ESP and radar loot blips.
     std::atomic<bool> lootRifles{ true };
     std::atomic<bool> lootShotguns{ true };
