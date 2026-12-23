@@ -1634,3 +1634,53 @@ Sources checked: Calamari Fortnite External, DEVIN Fortnite DMA, Lunar
 Fortnite, CoreLabs Disconnect Fortnite External, fncheat feature list, zadeyo
 settings guide and the existing 44.10 SDK data. Live Fortnite verification is
 still not possible in this environment.
+
+## 1.85 research: aim hitboxes, skeleton style, radar blips
+
+What was still missing or weak after 1.84:
+
+- Aim hitbox had only head, neck and chest. Public tools list pelvis and
+  closest bone, and priority by low health.
+- Skeleton always drew lines plus joint dots and shared the box max distance.
+  Public tools list lines / joints / both styles and a separate skeleton range.
+- Head markers had four shapes; public tools list seven.
+- Radar blips were dots only and did not fade with distance. Public tools list
+  dots, arrows or both, and fade with distance.
+
+Research findings:
+
+- Calamari lists selectable aim hitbox head, neck, chest or closest bone.
+- ESHUB wiki lists closest bone, target bone priority and skeleton joints.
+- ExeEdge lists separate box and skeleton range.
+- Lunar lists seven head shapes, skeleton joints / full / dotted / stickman
+  and radar dots / arrows / both with fade with distance.
+- NAZG and Shadows list pelvis and closest-bone aim modes; unnamedtech lists
+  lowest HP priority.
+- No new offsets are needed: closest bone uses the existing head, neck, spine
+  and pelvis bones, low-health priority uses the existing health fields, and
+  skeleton style / range and radar blip style / fade only change draw paths.
+
+Decisions:
+
+- Add Pelvis (3) and Closest bone (4) to `aim_hitbox` and per-weapon profile
+  hitboxes. Closest bone projects head, neck, spine and pelvis and picks the
+  one nearest the crosshair before lead and prediction.
+- Add Low health (3) to `aim_priority`; the score adds health fraction times
+  1000, so lower health ranks first. Bad or missing health falls back to 1.0.
+- Add `skeleton_style` 0 Lines, 1 Joints, 2 Both (default 2 keeps the old
+  look) and `skeleton_range` 0-500 m (0 = use max distance).
+- Add Diamond, Triangle and X head marker shapes (4-6), seven total.
+- Add `radar_blip_style` 0 Dots, 1 Arrows, 2 Both and `radar_fade` toggle.
+  Arrows point outward from the radar center; fade reuses the existing
+  distance fade curve with the radar range.
+- Fix `triggerBoneSlots` so the Pelvis hitbox does not append a duplicate
+  pelvis slot past the 4-slot array.
+- Still skipped: reload / ammo bars (no magazine size offset), view direction
+  (needs player rotation), rank ESP (no simple field), weapon rarity
+  (DisplayTier is not EFortRarity), radar square layout, distance units and
+  reboot van ESP (class name not confirmed in the 44.10 dump).
+
+Sources checked: Calamari Fortnite External, ESHUB cheat wiki, ExeEdge
+Fortnite External, Lunar Fortnite, DEVIN Fortnite DMA, NAZG demo, Shadows
+Squad feature list, unnamedtech cheat wiki and the existing 44.10 SDK data.
+Live Fortnite verification is still not possible in this environment.

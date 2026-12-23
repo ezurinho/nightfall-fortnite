@@ -85,6 +85,13 @@ int main(int argc, char** argv)
     app::gSet.boxStyle = 4; // 1.84: show the circle box style in previews
     app::gSet.nearEmphasis = true; app::gSet.nearRange = 20.f; // 1.84: show near emphasis in previews
     app::gSet.fovArrowStyle = 1; // 1.84: show chevron off-screen arrows in previews
+    app::gSet.headShape = 4; // 1.85: show the diamond head marker in previews
+    app::gSet.skeletonStyle = 2; // 1.85: show skeleton lines + joints
+    app::gSet.skeletonRange = 60.f; // 1.85: show separate skeleton range
+    app::gSet.radarBlipStyle = 2; // 1.85: show radar dots + arrows
+    app::gSet.radarFade = true; // 1.85: show radar distance fade
+    app::gSet.aimHitbox = 4; // 1.85: show closest bone hitbox
+    app::gSet.aimPriority = 3; // 1.85: show low health priority
     app::gSet.radarLoot = true; // 1.73: show loot blips in the radar preview
     app::setOffsetsStatus("offsets up to date (" + offsets.build + ")");
     app::gMenuPageOverride = -1;

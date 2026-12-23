@@ -1015,3 +1015,22 @@ Sources checked this round: Calamari Fortnite External, DEVIN Fortnite DMA,
 Lunar Fortnite, CoreLabs Disconnect Fortnite External, fncheat feature list,
 zadeyo settings guide and the existing 44.10 SDK data. Live Fortnite
 verification is still not possible in this environment.
+
+---
+
+## 17. 1.85 notes (2026-12-23)
+
+No new memory offsets were added in 1.85. Pelvis and closest-bone aim
+hitboxes, low-health priority, skeleton style and range, the diamond /
+triangle / X head markers, radar blip style and radar distance fade use local
+settings and existing render paths: `aim_hitbox` values 3-4, `aim_priority`
+value 3, `skeleton_style`, `skeleton_range`, `head_shape` values 4-6,
+`radar_blip_style` and `radar_fade`. Closest bone picks from the existing
+head, neck, spine and pelvis bones; low-health priority reads the existing
+`player.Health` / `player.MaxHealth` fields. Old offsets.json files keep
+working with no extra reads.
+
+Sources checked this round: Calamari Fortnite External, ESHUB cheat wiki,
+ExeEdge Fortnite External, Lunar Fortnite, DEVIN Fortnite DMA, NAZG demo,
+Shadows Squad feature list, unnamedtech cheat wiki and the existing 44.10 SDK
+data. Live Fortnite verification is still not possible in this environment.

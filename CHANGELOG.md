@@ -1,5 +1,27 @@
 # nightfall changelog
 
+## 1.85 - aim hitboxes, skeleton style, radar blips
+
+- Aim hitboxes: `Hitbox` now has Pelvis and Closest bone in addition to Head,
+  Neck and Chest. Closest bone picks the readable bone nearest the crosshair.
+  Setting: `aim_hitbox` values 3-4.
+- Aim priority: new `Low health` option ranks targets by health fraction.
+  Setting: `aim_priority` value 3.
+- Skeleton style: new `Skeleton style` dropdown chooses Lines, Joints or Both.
+  New `Skeleton range` slider (0-500 m, 0 = max distance) limits bones
+  separately from boxes. Settings: `skeleton_style`, `skeleton_range`.
+- Head markers: three new shapes: Diamond, Triangle and X (seven total).
+  Setting: `head_shape` values 4-6.
+- Radar blips: new `Blip style` dropdown chooses Dots, Arrows or Both. New
+  `Fade with distance` toggle dims far blips. Settings: `radar_blip_style`,
+  `radar_fade`.
+- Fix: trigger multi-bone list no longer writes past the array when the
+  chosen hitbox is Pelvis.
+- No new memory offsets: 1.85 uses local settings and existing render paths.
+- Preview tool: the ESP scene shows diamond head markers, skeleton joints and
+  radar arrows; the Visuals preview panel shows the diamond head marker.
+- Version 1.85 everywhere; 7361 checks.
+
 ## 1.84 - box shapes, near emphasis, arrow styles
 
 - Box shapes: `Box style` now has Circle, Diamond, Capsule and Hexagon in

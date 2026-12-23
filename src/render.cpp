@@ -653,6 +653,8 @@ std::string snapshotState()
     j["snaplineEnd"] = gSet.snaplineEnd.load(); j["snaplineVisibleOnly"] = gSet.snaplineVisibleOnly.load();
     j["radarBearing"] = gSet.radarBearing.load(); j["radarBlipOutline"] = gSet.radarBlipOutline.load();
     j["nearEmphasis"] = gSet.nearEmphasis.load(); j["nearRange"] = gSet.nearRange.load(); j["fovArrowStyle"] = gSet.fovArrowStyle.load(); // 1.84
+    j["skeletonStyle"] = gSet.skeletonStyle.load(); j["skeletonRange"] = gSet.skeletonRange.load(); // 1.85
+    j["radarBlipStyle"] = gSet.radarBlipStyle.load(); j["radarFade"] = gSet.radarFade.load(); // 1.85
     return j.dump();
 }
 
@@ -787,6 +789,8 @@ void applySnapshotState(const std::string& state)
     num("snaplineEnd", gSet.snaplineEnd); flag("snaplineVisibleOnly", gSet.snaplineVisibleOnly);
     flag("radarBearing", gSet.radarBearing); flag("radarBlipOutline", gSet.radarBlipOutline);
     flag("nearEmphasis", gSet.nearEmphasis); flt("nearRange", gSet.nearRange); num("fovArrowStyle", gSet.fovArrowStyle); // 1.84
+    num("skeletonStyle", gSet.skeletonStyle); flt("skeletonRange", gSet.skeletonRange); // 1.85
+    num("radarBlipStyle", gSet.radarBlipStyle); flag("radarFade", gSet.radarFade); // 1.85
 }
 
 // Undo stack (pure logic in undostack.hpp so it is unit tested).
@@ -1343,18 +1347,23 @@ void drawEspBox(ImDrawList* draw, const ImVec2& min, const ImVec2& max, int styl
     }
 }
 
-// 1.67: skeleton lines with a dark underlay and small joint dots.
+// 1.67: skeleton lines with a dark underlay and small joint dots. 1.85: style
+// picks lines, joints or both.
 void drawEspSkeleton(ImDrawList* draw, const ImVec2* points, const bool* ok, ImU32 color,
-    float width, bool joints)
+    float width, int style)
 {
-    for (int i = 0; i < kSkeletonLinkCount; ++i) {
-        if (ok[kSkeletonLinks[i][0]] && ok[kSkeletonLinks[i][1]])
-            draw->AddLine(points[kSkeletonLinks[i][0]], points[kSkeletonLinks[i][1]],
-                IM_COL32(0, 0, 0, 100), width + 2.0f);
-    }
-    for (int i = 0; i < kSkeletonLinkCount; ++i) {
-        if (ok[kSkeletonLinks[i][0]] && ok[kSkeletonLinks[i][1]])
-            draw->AddLine(points[kSkeletonLinks[i][0]], points[kSkeletonLinks[i][1]], color, width);
+    const bool lines = style != 1;
+    const bool joints = style != 0;
+    if (lines) {
+        for (int i = 0; i < kSkeletonLinkCount; ++i) {
+            if (ok[kSkeletonLinks[i][0]] && ok[kSkeletonLinks[i][1]])
+                draw->AddLine(points[kSkeletonLinks[i][0]], points[kSkeletonLinks[i][1]],
+                    IM_COL32(0, 0, 0, 100), width + 2.0f);
+        }
+        for (int i = 0; i < kSkeletonLinkCount; ++i) {
+            if (ok[kSkeletonLinks[i][0]] && ok[kSkeletonLinks[i][1]])
+                draw->AddLine(points[kSkeletonLinks[i][0]], points[kSkeletonLinks[i][1]], color, width);
+        }
     }
     if (joints) {
         static const int kJoints[] = { nf::kBoneHead, nf::kBoneNeck, nf::kBoneSpine, nf::kBonePelvis,
@@ -1367,29 +1376,44 @@ void drawEspSkeleton(ImDrawList* draw, const ImVec2* points, const bool* ok, ImU
     }
 }
 
-// 1.83: head marker shapes drawn at the projected head point.
+// 1.83: head marker shapes drawn at the projected head point. 1.85: + diamond,
+// triangle and X.
 void drawHeadMarker(ImDrawList* draw, const ImVec2& at, int style, float outerR, ImU32 color)
 {
     const float r = nf::headMarkerSizeClamp(outerR);
     const ImU32 dark = IM_COL32(0, 0, 0, 160);
+    const float outW = 2.6f + (r - 3.4f) * 0.3f;
+    const float inW = 1.5f + (r - 3.4f) * 0.2f;
     if (style == 1) {
-        draw->AddCircle(at, r, dark, 20, 2.4f + (r - 3.4f) * 0.25f);
-        draw->AddCircle(at, r, color, 20, 1.4f + (r - 3.4f) * 0.15f);
+        draw->AddCircle(at, r, dark, 20, outW);
+        draw->AddCircle(at, r, color, 20, inW);
     } else if (style == 2) {
         const float arm = r * 1.5f;
-        const float outW = 2.6f + (r - 3.4f) * 0.3f;
-        const float inW = 1.5f + (r - 3.4f) * 0.2f;
         draw->AddLine(ImVec2(at.x - arm, at.y), ImVec2(at.x + arm, at.y), dark, outW);
         draw->AddLine(ImVec2(at.x, at.y - arm), ImVec2(at.x, at.y + arm), dark, outW);
         draw->AddLine(ImVec2(at.x - arm, at.y), ImVec2(at.x + arm, at.y), color, inW);
         draw->AddLine(ImVec2(at.x, at.y - arm), ImVec2(at.x, at.y + arm), color, inW);
     } else if (style == 3) {
         const float half = r * 0.9f;
-        const float outW = 2.6f + (r - 3.4f) * 0.3f;
-        const float inW = 1.5f + (r - 3.4f) * 0.2f;
         const ImVec2 a(at.x - half, at.y - half), b(at.x + half, at.y + half);
         draw->AddRect(a, b, dark, 1.f, 0, outW);
         draw->AddRect(a, b, color, 1.f, 0, inW);
+    } else if (style == 4) {
+        const ImVec2 pts[4] = { ImVec2(at.x, at.y - r * 1.2f), ImVec2(at.x + r, at.y),
+            ImVec2(at.x, at.y + r * 1.2f), ImVec2(at.x - r, at.y) };
+        draw->AddPolyline(pts, 4, dark, ImDrawFlags_Closed, outW);
+        draw->AddPolyline(pts, 4, color, ImDrawFlags_Closed, inW);
+    } else if (style == 5) {
+        const ImVec2 pts[3] = { ImVec2(at.x, at.y - r * 1.15f), ImVec2(at.x + r * 1.05f, at.y + r * 0.85f),
+            ImVec2(at.x - r * 1.05f, at.y + r * 0.85f) };
+        draw->AddPolyline(pts, 3, dark, ImDrawFlags_Closed, outW);
+        draw->AddPolyline(pts, 3, color, ImDrawFlags_Closed, inW);
+    } else if (style == 6) {
+        const float d = r * 0.95f;
+        draw->AddLine(ImVec2(at.x - d, at.y - d), ImVec2(at.x + d, at.y + d), dark, outW);
+        draw->AddLine(ImVec2(at.x - d, at.y + d), ImVec2(at.x + d, at.y - d), dark, outW);
+        draw->AddLine(ImVec2(at.x - d, at.y - d), ImVec2(at.x + d, at.y + d), color, inW);
+        draw->AddLine(ImVec2(at.x - d, at.y + d), ImVec2(at.x + d, at.y - d), color, inW);
     } else {
         draw->AddCircleFilled(at, r, dark, 14);
         draw->AddCircleFilled(at, r * 0.65f, color, 14);
@@ -1689,7 +1713,7 @@ void drawEsp()
             widgets::text(draw, theme::tinyFont, 12.f, at, badgeColor, badge);
         }
 
-        if (gSet.skeleton.load()) {
+        if (gSet.skeleton.load() && nf::skeletonRangeAllows(p.distance, gSet.skeletonRange.load())) {
             ImVec2 points[nf::kBoneSlots];
             bool ok[nf::kBoneSlots]{};
             for (int slot = 0; slot < nf::kBoneSlots; ++slot) {
@@ -1703,7 +1727,7 @@ void drawEsp()
             else if (gSet.skeletonColorMode.load() == 2) skelColor = scaleColorAlpha(IM_COL32(240, 240, 240, 235), visA);
             const float skelW = nf::skeletonLineWidth(gSet.skeletonWidthPct.load())
                 * nf::nearEmphasisWidthScale(p.distance, gSet.nearEmphasis.load(), gSet.nearRange.load()); // 1.84
-            drawEspSkeleton(draw, points, ok, skelColor, skelW, true);
+            drawEspSkeleton(draw, points, ok, skelColor, skelW, gSet.skeletonStyle.load());
         }
 
         if (gSet.snaplines.load() && !(gSet.snaplineVisibleOnly.load() && !p.visible)) {
@@ -1929,6 +1953,8 @@ void drawRadarAt(ImDrawList* draw, const ImVec2& center, float radius, float ran
     const bool reduceMotion = gSet.reduceMotion.load();
     const int backdropOpacity = gSet.radarOpacity.load();
     const float blipScale = nf::radarBlipScale(gSet.radarBlipPct.load());
+    int blipStyle = gSet.radarBlipStyle.load();
+    if (!nf::radarBlipStyleValid(blipStyle)) blipStyle = 0;
 
     // Backdrop: dark disc with a soft inner gradient and a thin outer ring.
     draw->AddCircleFilled(center, radius + 2.f, IM_COL32(0, 0, 0, nf::radarBackdropAlpha(70, backdropOpacity)), 64);
@@ -2219,6 +2245,7 @@ void drawRadarAt(ImDrawList* draw, const ImVec2& center, float radius, float ran
         }
         // 1.17: distance-scaled blip radius (5 px close -> 2 px at range).
         const float blipR = static_cast<float>(nf::radarBlipSize(p.distance, range, 3)) * blipScale;
+        const float fade = locked ? 1.f : nf::radarBlipAlpha(gSet.radarFade.load(), p.distance, range); // 1.85
         // 1.82: optional distance label next to the blip.
         const auto drawDistLabel = [&]() {
             if (!gSet.radarDistance.load() || radius < 40.f) return;
@@ -2271,9 +2298,11 @@ void drawRadarAt(ImDrawList* draw, const ImVec2& center, float radius, float ran
         if (cls == 2) {
             // Off camera: small dim marker so it does not read as close.
             draw->AddCircleFilled(at, (locked ? 3.4f : 2.6f) * blipScale, IM_COL32(0, 0, 0, 120), 10);
-            draw->AddCircleFilled(at, (locked ? 2.6f : 1.9f) * blipScale, teamColor(p.team) & 0x80FFFFFFu, 10);
+            draw->AddCircleFilled(at, (locked ? 2.6f : 1.9f) * blipScale,
+                scaleColorAlpha(teamColor(p.team) & 0x80FFFFFFu, fade), 10);
             if (gSet.radarBlipOutline.load()) // 1.83
-                draw->AddCircle(at, (locked ? 3.4f : 2.6f) * blipScale + 0.9f, IM_COL32(255, 255, 255, 125), 12, 1.f);
+                draw->AddCircle(at, (locked ? 3.4f : 2.6f) * blipScale + 0.9f,
+                    scaleColorAlpha(IM_COL32(255, 255, 255, 125), fade), 12, 1.f);
             drawDistLabel();
             continue;
         }
@@ -2295,18 +2324,51 @@ void drawRadarAt(ImDrawList* draw, const ImVec2& center, float radius, float ran
             drawDistLabel();
             continue;
         }
+        const ImU32 blipCol = scaleColorAlpha(teamColor(p.team), fade);
+        const auto drawBlipArrow = [&](float r) {
+            float dx = at.x - center.x, dy = at.y - center.y;
+            const float len = std::sqrt(dx * dx + dy * dy);
+            const float ux = len > 0.5f ? dx / len : 0.f;
+            const float uy = len > 0.5f ? dy / len : -1.f;
+            const float px = -uy, py = ux;
+            const float tipLen = r + 6.0f;
+            const float baseLen = r + 0.5f;
+            const ImVec2 tip(at.x + ux * tipLen, at.y + uy * tipLen);
+            const ImVec2 base(at.x + ux * baseLen, at.y + uy * baseLen);
+            const float halfW = r * 0.85f + 1.5f;
+            const ImVec2 left(base.x + px * halfW, base.y + py * halfW);
+            const ImVec2 right(base.x - px * halfW, base.y - py * halfW);
+            const float mx = (tip.x + left.x + right.x) / 3.f;
+            const float my = (tip.y + left.y + right.y) / 3.f;
+            const auto grow = [&](const ImVec2& p, float e) {
+                const float vx = p.x - mx, vy = p.y - my;
+                const float vl = std::sqrt(vx * vx + vy * vy);
+                if (vl <= 0.001f) return p;
+                return ImVec2(p.x + vx / vl * e, p.y + vy / vl * e);
+            };
+            draw->AddTriangleFilled(grow(tip, 1.6f), grow(left, 1.6f), grow(right, 1.6f), IM_COL32(0, 0, 0, 150));
+            draw->AddTriangleFilled(tip, left, right, blipCol);
+        };
+        const bool drawDot = blipStyle == 0 || blipStyle == 2;
+        const bool drawArrow = blipStyle == 1 || blipStyle == 2;
         if (blip.onEdge) {
-            draw->AddCircleFilled(at, blipR + 1.4f, IM_COL32(0, 0, 0, 130), 12);
-            draw->AddCircleFilled(at, blipR, teamColor(p.team), 12);
-            if (gSet.radarBlipOutline.load()) // 1.83
-                draw->AddCircle(at, blipR + 2.f, IM_COL32(255, 255, 255, 200), 12, 1.4f);
-            else
-                draw->AddCircle(at, blipR + 2.f, IM_COL32(255, 255, 255, 110), 12, 1.f);
+            if (drawDot) {
+                draw->AddCircleFilled(at, blipR + 1.4f, IM_COL32(0, 0, 0, 130), 12);
+                draw->AddCircleFilled(at, blipR, blipCol, 12);
+                if (gSet.radarBlipOutline.load()) // 1.83
+                    draw->AddCircle(at, blipR + 2.f, scaleColorAlpha(IM_COL32(255, 255, 255, 200), fade), 12, 1.4f);
+                else
+                    draw->AddCircle(at, blipR + 2.f, scaleColorAlpha(IM_COL32(255, 255, 255, 110), fade), 12, 1.f);
+            }
+            if (drawArrow) drawBlipArrow(blipR);
         } else {
-            draw->AddCircleFilled(at, blipR + 1.4f, IM_COL32(0, 0, 0, 130), 12);
-            draw->AddCircleFilled(at, blipR, teamColor(p.team), 12);
-            if (gSet.radarBlipOutline.load()) // 1.83
-                draw->AddCircle(at, blipR + 1.7f, IM_COL32(255, 255, 255, 180), 14, 1.1f);
+            if (drawDot) {
+                draw->AddCircleFilled(at, blipR + 1.4f, IM_COL32(0, 0, 0, 130), 12);
+                draw->AddCircleFilled(at, blipR, blipCol, 12);
+                if (gSet.radarBlipOutline.load()) // 1.83
+                    draw->AddCircle(at, blipR + 1.7f, scaleColorAlpha(IM_COL32(255, 255, 255, 180), fade), 14, 1.1f);
+            }
+            if (drawArrow) drawBlipArrow(blipR);
         }
         drawDistLabel();
     }
@@ -2419,7 +2481,7 @@ void drawEspPreviewPanel(ImDrawList* draw, const ImVec2& pos, float width)
         sample.hasOvershield = true; sample.overshield = 25.f; sample.maxOvershield = 50.f;
         drawVitalsBars(draw, bmin.x, bmax.x, top, bottom, sample, 1.f);
     }
-    if (gSet.skeleton.load()) {
+    if (gSet.skeleton.load() && nf::skeletonRangeAllows(42.0, gSet.skeletonRange.load())) {
         ImVec2 pts[nf::kBoneSlots];
         bool ok[nf::kBoneSlots]{};
         const float hx = cx, hy = top + boxH * 0.08f;
@@ -2446,7 +2508,7 @@ void drawEspPreviewPanel(ImDrawList* draw, const ImVec2& pos, float width)
         ImU32 skelColor = color;
         if (gSet.skeletonColorMode.load() == 1) skelColor = IM_COL32(255, 200, 60, 235);
         else if (gSet.skeletonColorMode.load() == 2) skelColor = IM_COL32(240, 240, 240, 235);
-        drawEspSkeleton(draw, pts, ok, skelColor, nf::skeletonLineWidth(gSet.skeletonWidthPct.load()), true);
+        drawEspSkeleton(draw, pts, ok, skelColor, nf::skeletonLineWidth(gSet.skeletonWidthPct.load()), gSet.skeletonStyle.load());
     }
     if (gSet.names.load()) {
         const char* name = "Ttv_SweatyBuilder";
@@ -3078,7 +3140,7 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
                         gSet.maxNameChars = nameMax; // 1.34
                     toggle("headdot", "Head marker", gSet.headDot, "Marker on each visible player's head");
                     if (gSet.headDot.load()) {
-                        static const char* kHeadShapes[] = { "Dot", "Circle", "Cross", "Box" };
+                        static const char* kHeadShapes[] = { "Dot", "Circle", "Cross", "Box", "Diamond", "Triangle", "X" };
                         int headShape = gSet.headShape.load();
                         if (!nf::headMarkerStyleValid(headShape)) headShape = 0;
                         if (widgets::comboRow("headshape", "Head marker shape", &headShape, kHeadShapes,
@@ -3171,6 +3233,16 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
                     if (widgets::comboRow("skelcolor", "Skeleton color", &skelMode, kSkelColors, 3,
                             "Bone line palette"))
                         gSet.skeletonColorMode = skelMode; // 1.36
+                    static const char* kSkelStyles[] = { "Lines", "Joints", "Both" };
+                    int skelStyle = gSet.skeletonStyle.load();
+                    if (!nf::skeletonStyleValid(skelStyle)) skelStyle = 2;
+                    if (widgets::comboRow("skelstyle", "Skeleton style", &skelStyle, kSkelStyles,
+                            nf::skeletonStyleCount(), "Draw bone lines, joint dots or both"))
+                        gSet.skeletonStyle = skelStyle; // 1.85
+                    float skelRange = gSet.skeletonRange.load();
+                    if (widgets::sliderRow("skelrange", "Skeleton range", &skelRange, 0.f, 500.f, "%.0f m",
+                            "0 = use max distance"))
+                        gSet.skeletonRange = skelRange; // 1.85
                 }
                 widgets::sectionLabel("EXTRAS");
                 toggle("loot", "Loot ESP", gSet.lootEsp, "Names and rarity colors for world loot actors");
@@ -3426,10 +3498,11 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
                         gSet.aimMaxSpeed = maxSpeed;
                 }
                 // 1.25: extra smoothing percent with a settle tail on top of smoothing.
-                static const char* kHitboxes[] = { "Head", "Neck", "Chest" };
+                static const char* kHitboxes[] = { "Head", "Neck", "Chest", "Pelvis", "Closest bone" };
                 int hitbox = gSet.aimHitbox.load();
-                if (hitbox < 0 || hitbox > 2) hitbox = 0;
-                if (widgets::comboRow("hitbox", "Hitbox", &hitbox, kHitboxes, 3)) gSet.aimHitbox = hitbox;
+                if (!nf::aimHitboxValid(hitbox)) hitbox = 0;
+                if (widgets::comboRow("hitbox", "Hitbox", &hitbox, kHitboxes, nf::aimHitboxCount()))
+                    gSet.aimHitbox = hitbox;
                 if (advOnly()) {
                     toggle("weaponprof", "Weapon profiles", gSet.aimWeaponProfiles,
                         "Use separate FOV, smoothing and hitbox for each weapon type"); // 1.78
@@ -3447,18 +3520,18 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
                         if (widgets::sliderRow("profsmooth", "Profile smoothing", &psmooth, 1.f, 30.f, "%.1f"))
                             prof.smooth = psmooth;
                         int phit = prof.hitbox.load();
-                        if (phit < 0 || phit > 2) phit = 0;
-                        if (widgets::comboRow("profhit", "Profile hitbox", &phit, kHitboxes, 3))
+                        if (!nf::aimHitboxValid(phit)) phit = 0;
+                        if (widgets::comboRow("profhit", "Profile hitbox", &phit, kHitboxes, nf::aimHitboxCount()))
                             prof.hitbox = phit;
                     }
                     int smoothPct = gSet.aimSmoothPercent.load();
                     if (widgets::sliderIntRow("smoothpct", "Smoothing curve", &smoothPct, 0, 100, "%d %%",
                             "Extra eased settle near the target (0 = legacy behaviour)"))
                         gSet.aimSmoothPercent = smoothPct;
-                    static const char* kPriorities[] = { "Crosshair", "Physical", "Visible first" };
+                    static const char* kPriorities[] = { "Crosshair", "Physical", "Visible first", "Low health" };
                     int prio = gSet.aimPriority.load();
-                    if (prio < 0 || prio > 2) prio = 0;
-                    if (widgets::comboRow("priority", "Priority", &prio, kPriorities, 3,
+                    if (!nf::aimPriorityValid(prio)) prio = 0;
+                    if (widgets::comboRow("priority", "Priority", &prio, kPriorities, nf::aimPriorityCount(),
                             "How in-FOV targets are ranked"))
                         gSet.aimPriority = prio; // 1.31
                     widgets::sectionLabel("TRIGGER");
@@ -3594,6 +3667,14 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
                         "Thin lines from the radar center to each player blip"); // 1.83
                     toggle("radaroutline", "Blip outlines", gSet.radarBlipOutline,
                         "Bright outline around each player blip"); // 1.83
+                    static const char* kRadarBlipStyles[] = { "Dots", "Arrows", "Both" };
+                    int blipStyle = gSet.radarBlipStyle.load();
+                    if (!nf::radarBlipStyleValid(blipStyle)) blipStyle = 0;
+                    if (widgets::comboRow("radarblipstyle", "Blip style", &blipStyle, kRadarBlipStyles,
+                            nf::radarBlipStyleCount(), "Draw player blips as dots, arrows or both"))
+                        gSet.radarBlipStyle = blipStyle; // 1.85
+                    toggle("radarfade", "Fade with distance", gSet.radarFade,
+                        "Fade radar blips as they get farther away"); // 1.85
                     static const char* kRadarCorners[] = { "Bottom left", "Bottom right", "Top left", "Top right" };
                     int corner = gSet.radarCorner.load();
                     if (corner < 0 || corner > 3) corner = 0;

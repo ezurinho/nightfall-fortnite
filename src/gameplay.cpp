@@ -131,7 +131,8 @@ bool aimCandidate(const nf::Player& p, int myTeam, bool featureVisibleOnly, floa
     return true;
 }
 
-// Picks the bone the aimbot/triggerbot points at: 0 head, 1 neck, 2 chest (spine).
+// Picks the bone the aimbot points at: 0 head, 1 neck, 2 chest (spine),
+// 3 pelvis. Hitbox 4 (closest bone) is picked in aimStep after projection.
 // Falls back to the head when the chosen bone was not readable.
 bool aimPoint(const nf::Player& p, int hitbox, nf::Vec3& out)
 {
@@ -142,6 +143,7 @@ bool aimPoint(const nf::Player& p, int hitbox, nf::Vec3& out)
     };
     if (hitbox == 1 && bone(nf::kBoneNeck)) return true;
     if (hitbox == 2 && bone(nf::kBoneSpine)) return true;
+    if (hitbox == 3 && bone(nf::kBonePelvis)) return true;
     if (!p.hasHead) return false;
     out = p.head;
     return true;
@@ -306,7 +308,35 @@ void aimStep(nf::Game& game, const nf::Camera& cam, uintptr_t mePawn,
     for (const auto& p : players) {
         if (!aimCandidate(p, myTeam, gSet.aimVisibleOnly.load(), gSet.maxDistance.load())) continue;
         nf::Vec3 point{};
-        if (!aimPoint(p, hitbox, point)) continue;
+        if (hitbox == 4) {
+            // 1.85: closest bone — choose the readable bone closest to the
+            // crosshair on screen before any lead or prediction.
+            static const int kClosestBones[] = { nf::kBoneHead, nf::kBoneNeck, nf::kBoneSpine, nf::kBonePelvis };
+            float bestD2 = 1.0e18f;
+            bool found = false;
+            for (int slot : kClosestBones) {
+                nf::Vec3 bonePoint{};
+                if (slot == nf::kBoneHead) {
+                    if (!p.hasHead) continue;
+                    bonePoint = p.head;
+                } else {
+                    if (!p.hasBone[slot]) continue;
+                    bonePoint = p.bones[slot];
+                }
+                float bx = 0.f, by = 0.f;
+                if (!nf::worldToScreen(cam, bonePoint, width, height, bx, by)) continue;
+                const float bdx = bx - cx;
+                const float bdy = by - cy;
+                const float d2 = bdx * bdx + bdy * bdy;
+                if (d2 >= bestD2) continue;
+                bestD2 = d2;
+                point = bonePoint;
+                found = true;
+            }
+            if (!found) continue;
+        } else {
+            if (!aimPoint(p, hitbox, point)) continue;
+        }
 
         // Velocity is tracked on the head bone for every candidate so switching
         // targets still has a valid lead on the first tick. 1.66: when the head
@@ -329,8 +359,9 @@ void aimStep(nf::Game& game, const nf::Camera& cam, uintptr_t mePawn,
         if (!locked && score > fovPx) continue;
         if (locked) score = std::max(0.f, score - sticky);
         // 1.31: priority re-ranking inside the FOV.
+        const float healthFrac = (p.hasHealth && p.maxHealth > 0.f) ? p.health / p.maxHealth : 1.f;
         score = nf::aimPriorityScore(score, static_cast<float>(p.distance), p.visible,
-            static_cast<nf::AimPriority>(gSet.aimPriority.load()));
+            static_cast<nf::AimPriority>(gSet.aimPriority.load()), healthFrac);
 
         if (score < bestScore) {
             bestScore = score;

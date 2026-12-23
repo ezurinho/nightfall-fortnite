@@ -64,7 +64,7 @@ struct Settings {
     std::atomic<float> humanizeJitter{ 0.45f };  // max random offset per step, pixels
     std::atomic<int> humanizeCurve{ 1 };         // 0 linear, 1 ease-out, 2 ease-in-out
     std::atomic<int> aimReactionMs{ 110 };       // delay before aim starts on a new target
-    std::atomic<int> aimHitbox{ 0 };             // 0 head, 1 neck, 2 chest
+    std::atomic<int> aimHitbox{ 0 };             // 0 head, 1 neck, 2 chest, 3 pelvis, 4 closest bone
     std::atomic<bool> aimPrediction{ true };     // lead moving targets
     std::atomic<float> aimSticky{ 120.f };       // px bonus to stay on the current target
     // 1.79: aim deadzone, max step speed and filled FOV circle.
@@ -145,7 +145,7 @@ struct Settings {
     std::atomic<int> presetCycleKey{ 0 };
     std::atomic<bool> autoSave{ true };
     // 1.31: aim priority mode (0 crosshair, 1 health, 2 visible-first).
-    std::atomic<int> aimPriority{ 0 };
+    std::atomic<int> aimPriority{ 0 }; // 0 crosshair, 1 physical, 2 visible first, 3 low health
     // 1.33: hotkey cycling the radar zoom presets (0 = none).
     std::atomic<int> radarCycleKey{ 0 };
     // 1.34: ESP name truncation (0 = full) + spectator alert flash.
@@ -157,6 +157,8 @@ struct Settings {
     // (0 team color, 1 accent, 2 white).
     std::atomic<int> skeletonWidthPct{ 100 };
     std::atomic<int> skeletonColorMode{ 0 };
+    std::atomic<int> skeletonStyle{ 2 }; // 1.85: 0 lines, 1 joints, 2 both
+    std::atomic<float> skeletonRange{ 0.f }; // 1.85: 0 = use max distance
     // 1.37: box fill opacity percent (0 = outline only, 100 = solid).
     std::atomic<int> boxFillPct{ 30 };
     // 1.38: box corner radius px (0 = square) + FOV circle style (0 solid,
@@ -212,6 +214,8 @@ struct Settings {
     std::atomic<int> radarOpacity{ 100 };   // 1.82: radar background opacity percent
     std::atomic<bool> radarBearing{ false }; // 1.83: lines from radar center to blips
     std::atomic<bool> radarBlipOutline{ false }; // 1.83: bright ring around blips
+    std::atomic<int> radarBlipStyle{ 0 }; // 1.85: 0 dots, 1 arrows, 2 both
+    std::atomic<bool> radarFade{ false }; // 1.85: fade blips with distance
     // 1.79: battle mode hides loot and container extras during fights.
     std::atomic<bool> battleMode{ false };
     std::atomic<float> battleModeRange{ 60.f };
