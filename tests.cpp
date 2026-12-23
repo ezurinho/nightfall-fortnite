@@ -559,7 +559,7 @@ static void testOffsetsFeed()
 static void testSelfUpdate()
 {
     using namespace app;
-            CHECK(std::string(versionString()) == "1.84");
+            CHECK(std::string(versionString()) == "1.85");
     // 1.10: Simple / Advanced view defaults to Simple and round-trips through config.
     CHECK(app::gSet.advancedView.load() == false);
     // 1.16: null bullet fallback helper + null_aim_fallback persistence.
@@ -825,7 +825,7 @@ static void testSelfUpdate()
         bool parsed = true;
         try { profile = nlohmann::json::parse(profileText); } catch (...) { parsed = false; }
         CHECK(parsed);
-        CHECK(profile.contains("version") && profile["version"] == "1.84");
+        CHECK(profile.contains("version") && profile["version"] == "1.85");
         CHECK(profile.contains("preset"));
         CHECK(profile.contains("settings") && profile["settings"].is_object());
         CHECK(profile["settings"].contains("aim_fov"));
@@ -3011,6 +3011,10 @@ static void testRound17_73()
         CHECK(slots[0] == kBoneNeck && slots[1] == kBoneHead && slots[2] == kBoneSpine && slots[3] == kBonePelvis);
         CHECK(triggerBoneSlots(2, slots) == 4);
         CHECK(slots[0] == kBoneSpine && slots[1] == kBoneHead && slots[2] == kBoneNeck && slots[3] == kBonePelvis);
+        CHECK(triggerBoneSlots(3, slots) == 4);
+        CHECK(slots[0] == kBonePelvis && slots[1] == kBoneHead && slots[2] == kBoneNeck && slots[3] == kBoneSpine);
+        CHECK(triggerBoneSlots(4, slots) == 4);
+        CHECK(slots[0] == kBoneHead && slots[3] == kBonePelvis);
         CHECK(triggerBoneSlots(9, slots) == 4);
         CHECK(slots[0] == kBoneHead && slots[3] == kBonePelvis);
     }
@@ -4651,14 +4655,17 @@ static void testRound26_83()
         CHECK(std::string(snaplineEndName(7)) == "Feet");
         CHECK(snaplineEndValid(0) && snaplineEndValid(1) && snaplineEndValid(2));
         CHECK(!snaplineEndValid(-1) && !snaplineEndValid(3));
-        CHECK(headMarkerStyleCount() == 4);
+        CHECK(headMarkerStyleCount() == 7);
         CHECK(std::string(headMarkerStyleName(0)) == "Dot");
         CHECK(std::string(headMarkerStyleName(1)) == "Circle");
         CHECK(std::string(headMarkerStyleName(2)) == "Cross");
         CHECK(std::string(headMarkerStyleName(3)) == "Box");
+        CHECK(std::string(headMarkerStyleName(4)) == "Diamond");
+        CHECK(std::string(headMarkerStyleName(5)) == "Triangle");
+        CHECK(std::string(headMarkerStyleName(6)) == "X");
         CHECK(std::string(headMarkerStyleName(9)) == "Dot");
-        CHECK(headMarkerStyleValid(0) && headMarkerStyleValid(3));
-        CHECK(!headMarkerStyleValid(-1) && !headMarkerStyleValid(4));
+        CHECK(headMarkerStyleValid(0) && headMarkerStyleValid(3) && headMarkerStyleValid(6));
+        CHECK(!headMarkerStyleValid(-1) && !headMarkerStyleValid(7));
         CHECK(headMarkerSizeClamp(3.4f) == 3.4f);
         CHECK(headMarkerSizeClamp(0.5f) == 2.f);
         CHECK(headMarkerSizeClamp(20.f) == 8.f);
@@ -4870,6 +4877,134 @@ static void testRound27_84()
         loadSettings(saved);
         CHECK(gSet.boxStyle.load() == 6 && gSet.nearEmphasis.load());
         CHECK(gSet.nearRange.load() == 55.f && gSet.fovArrowStyle.load() == 1);
+        std::filesystem::remove(savePath, ec);
+        resetSettingsDefaults();
+    }
+}
+
+static void testRound28_85()
+{
+    using namespace nf;
+    using namespace app;
+    // 1.85: aim hitbox, priority, skeleton and radar helpers.
+    {
+        CHECK(aimHitboxCount() == 5);
+        CHECK(std::string(aimHitboxName(0)) == "Head");
+        CHECK(std::string(aimHitboxName(1)) == "Neck");
+        CHECK(std::string(aimHitboxName(2)) == "Chest");
+        CHECK(std::string(aimHitboxName(3)) == "Pelvis");
+        CHECK(std::string(aimHitboxName(4)) == "Closest bone");
+        CHECK(std::string(aimHitboxName(9)) == "Head");
+        CHECK(aimHitboxValid(0) && aimHitboxValid(4));
+        CHECK(!aimHitboxValid(-1) && !aimHitboxValid(5));
+        CHECK(aimPriorityCount() == 4);
+        CHECK(std::string(aimPriorityName(0)) == "Crosshair");
+        CHECK(std::string(aimPriorityName(1)) == "Physical");
+        CHECK(std::string(aimPriorityName(2)) == "Visible first");
+        CHECK(std::string(aimPriorityName(3)) == "Low health");
+        CHECK(std::string(aimPriorityName(9)) == "Crosshair");
+        CHECK(aimPriorityValid(0) && aimPriorityValid(3));
+        CHECK(!aimPriorityValid(-1) && !aimPriorityValid(4));
+        CHECK(aimPriorityScore(100.f, 10.f, true, AimPriority::LowHealth, 0.25f) == 350.f);
+        CHECK(aimPriorityScore(100.f, 10.f, true, AimPriority::LowHealth, 1.f) == 1100.f);
+        CHECK(aimPriorityScore(100.f, 10.f, true, AimPriority::LowHealth, 2.f) == 1100.f);
+        CHECK(aimPriorityScore(100.f, 10.f, true, AimPriority::LowHealth, -1.f) == 1100.f);
+        CHECK(aimPriorityScore(100.f, 10.f, true, AimPriority::LowHealth, std::nanf("")) == 1100.f);
+    }
+    {
+        CHECK(skeletonStyleCount() == 3);
+        CHECK(std::string(skeletonStyleName(0)) == "Lines");
+        CHECK(std::string(skeletonStyleName(1)) == "Joints");
+        CHECK(std::string(skeletonStyleName(2)) == "Both");
+        CHECK(std::string(skeletonStyleName(9)) == "Lines");
+        CHECK(skeletonStyleValid(0) && skeletonStyleValid(2));
+        CHECK(!skeletonStyleValid(-1) && !skeletonStyleValid(3));
+        CHECK(skeletonRangeAllows(10.0, 0.f));
+        CHECK(skeletonRangeAllows(10.0, 20.f));
+        CHECK(skeletonRangeAllows(20.0, 20.f));
+        CHECK(!skeletonRangeAllows(20.1, 20.f));
+        CHECK(!skeletonRangeAllows(-1.0, 20.f));
+        CHECK(!skeletonRangeAllows(std::nan(""), 20.f));
+        CHECK(skeletonRangeAllows(10.0, -5.f));
+        CHECK(skeletonRangeAllows(10.0, std::nanf("")));
+    }
+    {
+        CHECK(radarBlipStyleCount() == 3);
+        CHECK(std::string(radarBlipStyleName(0)) == "Dots");
+        CHECK(std::string(radarBlipStyleName(1)) == "Arrows");
+        CHECK(std::string(radarBlipStyleName(2)) == "Both");
+        CHECK(std::string(radarBlipStyleName(9)) == "Dots");
+        CHECK(radarBlipStyleValid(0) && radarBlipStyleValid(2));
+        CHECK(!radarBlipStyleValid(-1) && !radarBlipStyleValid(3));
+        CHECK(radarBlipAlpha(false, 100.0, 100.f) == 1.f);
+        CHECK_NEAR(radarBlipAlpha(true, 30.0, 100.f), 1.f, 1e-6f);
+        CHECK_NEAR(radarBlipAlpha(true, 100.0, 100.f), 0.35f, 1e-6f);
+        CHECK_NEAR(radarBlipAlpha(true, 80.0, 100.f), 1.f - 0.65f * (1.f - 0.25f), 1e-4f);
+        CHECK_NEAR(radarBlipAlpha(true, 200.0, 100.f), 0.35f, 1e-6f);
+    }
+    // 1.85: new settings defaults, round-trip, clamp and save.
+    {
+        resetSettingsDefaults();
+        CHECK(gSet.aimHitbox.load() == 0 && gSet.aimPriority.load() == 0);
+        CHECK(gSet.skeletonStyle.load() == 2 && gSet.skeletonRange.load() == 0.f);
+        CHECK(gSet.radarBlipStyle.load() == 0 && !gSet.radarFade.load());
+        gSet.aimHitbox = 4;
+        gSet.aimPriority = 3;
+        gSet.skeletonStyle = 1;
+        gSet.skeletonRange = 120.f;
+        gSet.radarBlipStyle = 2;
+        gSet.radarFade = true;
+        const std::string bundle = exportProfileJson();
+        const nlohmann::json parsed = nlohmann::json::parse(bundle);
+        CHECK(parsed["settings"]["aim_hitbox"] == 4);
+        CHECK(parsed["settings"]["aim_priority"] == 3);
+        CHECK(parsed["settings"]["skeleton_style"] == 1);
+        CHECK(parsed["settings"]["skeleton_range"] == 120.f);
+        CHECK(parsed["settings"]["radar_blip_style"] == 2);
+        CHECK(parsed["settings"]["radar_fade"] == true);
+        resetSettingsDefaults();
+        std::string error;
+        CHECK(importProfileJsonText(bundle, error));
+        CHECK(gSet.aimHitbox.load() == 4 && gSet.aimPriority.load() == 3);
+        CHECK(gSet.skeletonStyle.load() == 1 && gSet.skeletonRange.load() == 120.f);
+        CHECK(gSet.radarBlipStyle.load() == 2 && gSet.radarFade.load());
+        loadSettings(nlohmann::json::parse(R"({"settings":{"aim_hitbox":99,"aim_priority":99,"skeleton_style":99,"skeleton_range":999,"radar_blip_style":99}})"));
+        CHECK(gSet.aimHitbox.load() == 4 && gSet.aimPriority.load() == 3);
+        CHECK(gSet.skeletonStyle.load() == 2 && gSet.skeletonRange.load() == 500.f);
+        CHECK(gSet.radarBlipStyle.load() == 2);
+        loadSettings(nlohmann::json::parse(R"({"settings":{"aim_hitbox":-5,"aim_priority":-2,"skeleton_style":-1,"skeleton_range":-10,"radar_blip_style":-1}})"));
+        CHECK(gSet.aimHitbox.load() == 0 && gSet.aimPriority.load() == 0);
+        CHECK(gSet.skeletonStyle.load() == 0 && gSet.skeletonRange.load() == 0.f);
+        CHECK(gSet.radarBlipStyle.load() == 0);
+        std::error_code ec;
+        const std::filesystem::path savePath = std::filesystem::temp_directory_path(ec)
+            / ("nightfall-185-test-" + std::to_string(GetCurrentProcessId()) + ".json");
+        {
+            std::ofstream out(savePath, std::ios::binary | std::ios::trunc);
+            const std::string init = "{\"meta\":{\"build\":\"test\"},\"settings\":{}}\n";
+            out.write(init.data(), static_cast<std::streamsize>(init.size()));
+        }
+        resetSettingsDefaults();
+        gSet.aimHitbox = 3;
+        gSet.aimPriority = 3;
+        gSet.skeletonStyle = 0;
+        gSet.skeletonRange = 80.f;
+        gSet.radarBlipStyle = 1;
+        gSet.radarFade = true;
+        CHECK(saveSettings(savePath.string()));
+        nlohmann::json saved;
+        {
+            std::ifstream in(savePath, std::ios::binary);
+            in >> saved;
+        }
+        CHECK(saved["settings"]["aim_hitbox"] == 3 && saved["settings"]["aim_priority"] == 3);
+        CHECK(saved["settings"]["skeleton_style"] == 0 && saved["settings"]["skeleton_range"] == 80.f);
+        CHECK(saved["settings"]["radar_blip_style"] == 1 && saved["settings"]["radar_fade"] == true);
+        resetSettingsDefaults();
+        loadSettings(saved);
+        CHECK(gSet.aimHitbox.load() == 3 && gSet.aimPriority.load() == 3);
+        CHECK(gSet.skeletonStyle.load() == 0 && gSet.skeletonRange.load() == 80.f);
+        CHECK(gSet.radarBlipStyle.load() == 1 && gSet.radarFade.load());
         std::filesystem::remove(savePath, ec);
         resetSettingsDefaults();
     }
@@ -5458,6 +5593,7 @@ int main(int argc, char** argv)
     testRound25_82();
     testRound26_83();
     testRound27_84();
+    testRound28_85();
     // 1.70: offsets refresh schedule while waiting for the game.
     {
         CHECK(!nf::offsetsRefreshDue(0, false));
@@ -5587,7 +5723,8 @@ int main(int argc, char** argv)
         CHECK(aimPriorityScore(100.f, 0.f, true, AimPriority::Visible) == 100.f);
         // cycle
         CHECK(aimPriorityNext(0) == AimPriority::Physical);
-        CHECK(aimPriorityNext(2) == AimPriority::Crosshair);
+        CHECK(aimPriorityNext(2) == AimPriority::LowHealth);
+        CHECK(aimPriorityNext(3) == AimPriority::Crosshair);
     }
 
     // 1.32: session clock text + footer line.

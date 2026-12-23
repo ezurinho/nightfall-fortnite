@@ -5,16 +5,18 @@ Read-only external overlay for **Fortnite** (Unreal Engine 5,
 rights, follows a public pointer chain, and draws in its own layered window.
 No DLL injection, no hooks, no writes to the game process.
 
-[![Download nightfall.exe](https://img.shields.io/badge/Download-v1.84-2f855a?style=for-the-badge&logo=github)](https://github.com/ezurinho/nightfall-fortnite/releases/latest)
+[![Download nightfall.exe](https://img.shields.io/badge/Download-v1.85-2f855a?style=for-the-badge&logo=github)](https://github.com/ezurinho/nightfall-fortnite/releases/latest)
 
 ## What it does
 
 - **ESP**: full, corner, filled, 3D, circle, diamond, capsule and hexagon
   boxes with a 1-4 px thickness slider and near emphasis (heavier boxes and
-  bones inside 20-150 m), 16-bone skeleton,
+  bones inside 20-150 m), 16-bone skeleton with lines / joints / both styles
+  and its own 0-500 m range (0 = max distance),
   names, distance, snaplines with four anchors (bottom, corner, top,
   crosshair), three endpoints (feet, middle, head) and a visible-only filter,
-  head marker shapes (dot, circle, cross, box) with a 2-8 px size slider,
+  head marker shapes (dot, circle, cross, box, diamond, triangle, X) with a
+  2-8 px size slider,
   knocked and bot filters, optional visible-only heuristic and a dim tint for
   players the visibility check marks as hidden. Optional health, shield and
   overshield bars sit beside the box (left or right, solid or four segments)
@@ -49,14 +51,18 @@ No DLL injection, no hooks, no writes to the game process.
   Optional distance labels show metres next to player blips, a blip size
   slider scales them from 50% to 200%, and a background slider sets radar
   backdrop opacity from 30% to 100%. Optional bearing lines draw from the
-  radar center to each player blip, and blip outlines add a bright ring. A HUD
+  radar center to each player blip, and blip outlines add a bright ring. Blips
+  can draw as dots, outward arrows or both, and an optional fade dims far
+  blips. A HUD
   chip shows the storm phase, timer,
   distance and inside / outside status. When you are outside the next circle,
   the chip adds the distance to it and turns yellow, and the radar draws an
   arrow to the next circle center.
 - **Aimbot**: humanized aiming with ease curves, jitter, reaction delay, target
-  stickiness, hitbox choice, velocity prediction and its own visible-only
-  filter. Optional per-weapon profiles (rifle, shotgun, SMG, pistol, sniper,
+  stickiness, hitbox choice (head, neck, chest, pelvis or closest bone),
+  velocity prediction and its own visible-only filter. Priority can rank by
+  crosshair, physical distance, visible first or low health. Optional
+  per-weapon profiles (rifle, shotgun, SMG, pistol, sniper,
   other) set FOV, smooth and hitbox for each weapon class. Optional projectile
   lead predicts travel time and bullet drop from the weapon projectile speed
   and gravity. New deadzone slider leaves the mouse alone inside a small ring,
@@ -95,8 +101,9 @@ No DLL injection, no hooks, no writes to the game process.
   has a storm row and falls back to the camera position when the local root is
   missing. The HUD adds a "watching: ..." line under the spectator badge.
 - **Current settings**: hit chain window slider (300-2000 ms), three profile
-  quick slots, aim toggle, head marker shape and size, box style shapes, near
-  emphasis and range, trigger-requires-aim, per-weapon aim
+  quick slots, aim toggle, aim hitbox and priority, head marker shape and size,
+  box style shapes, near emphasis and range, skeleton style and range,
+  trigger-requires-aim, per-weapon aim
   profiles, projectile lead, deadzone, max speed, filled FOV, deadzone circle,
   second aim key, trigger scoped / head / LMB / shotgun safety, trigger max
   distance, battle mode and range, compass bar, loot rarity,
@@ -105,7 +112,8 @@ No DLL injection, no hooks, no writes to the game process.
   mode and dot size, target line, FOV arrow radius / size / style / distance, weapon
   type and ammo type filters, container ESP with kind toggles and range, radar
   compass, north-up mode, grid, corner position, distance labels, blip size,
-  background opacity, bearing lines, blip outlines, snapline anchor, end and
+  background opacity, bearing lines, blip outlines, blip style, distance fade,
+  snapline anchor, end and
   visible-only mode, box thickness, loot blips and container
   blips, dim hidden players, health / shield / overshield bars (solid or
   segmented, left or right side), player info
@@ -134,7 +142,7 @@ The release exe is unsigned.
 
 ```bat
 build.bat        :: build nightfall.exe
-tests.bat        :: headless checks (7278 checks, 0 failures at 1.84)
+tests.bat        :: headless checks (7361 checks, 0 failures at 1.85)
 ```
 
 Start Fortnite, get in a match, then run `run.bat` (`--no-console`).
@@ -182,7 +190,7 @@ docs/                offsets notes, render previews, research notes
 
 ## Tested and not tested
 
-- Tested headless: `tests.bat` prints **7278 checks, 0 failures** at 1.84.
+- Tested headless: `tests.bat` prints **7361 checks, 0 failures** at 1.85.
   The checks cover projection, name decrypt, JSON, offsets loading, humanize
   helpers, FName decode, radar basis and compass angles, loot filters,
   categories, throwables / consumables / traps, smart heals thresholds, hide
@@ -191,7 +199,8 @@ docs/                offsets notes, render previews, research notes
   thickness, crosshair snapline, head marker shapes and size, segmented and
   right-side bars, snapline end and visible-only mode, radar bearing lines and
   blip outlines, snapline style 3 save/load fix, box shape points, near
-  emphasis, arrow styles, weapon types and ammo types,
+  emphasis, arrow styles, aim hitboxes and low-health priority, skeleton
+  style and range, radar blip style and fade, weapon types and ammo types,
   container filters and class names,
   aim profiles, projectile lead, aim deadzone, max speed, trigger distance,
   shotgun-only trigger, battle mode, compass bar, radar grid and corners,
@@ -222,10 +231,11 @@ docs/                offsets notes, render previews, research notes
   `--verify` in a match. The FName decoder, container class names, the
   weapon FText layout, the vehicle pointer and the safe zone component scan
   may differ in live builds; the reader falls back to empty text, hides the
-  field or keeps the pickup-only loot walk. 1.84 adds no new memory offsets;
-  circle, diamond, capsule and hexagon box styles, near emphasis and the
-  triangle / chevron / outline arrow styles are local settings and existing
-  render paths.
+  field or keeps the pickup-only loot walk. 1.85 adds no new memory offsets;
+  pelvis and closest-bone aim hitboxes, low-health priority, skeleton style
+  and range, the diamond / triangle / X head markers, radar blip style and
+  radar distance fade are local settings and existing render paths. Closest
+  bone picks from the existing head, neck, spine and pelvis bones.
 - **The packaged exe was not launched on the user's PC** in this round. The
   build and tests ran headless.
 - A read-only external overlay still has a visible process handle and window to

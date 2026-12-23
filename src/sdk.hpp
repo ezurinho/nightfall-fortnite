@@ -608,16 +608,15 @@ enum BoneSlot : int {
 // neck, spine and pelvis. Returns the number of slots written (always 4).
 inline int triggerBoneSlots(int hitbox, int out[4])
 {
-    const int chosen = hitbox == 1 ? kBoneNeck : (hitbox == 2 ? kBoneSpine : kBoneHead);
-    const int order[4] = { chosen, kBoneHead, kBoneNeck, kBoneSpine };
+    const int chosen = hitbox == 1 ? kBoneNeck : (hitbox == 2 ? kBoneSpine : (hitbox == 3 ? kBonePelvis : kBoneHead));
+    const int order[5] = { chosen, kBoneHead, kBoneNeck, kBoneSpine, kBonePelvis };
     int n = 0;
-    for (int i = 0; i < 4; ++i) {
+    for (int i = 0; i < 5; ++i) {
         bool dup = false;
         for (int j = 0; j < n; ++j)
             if (out[j] == order[i]) dup = true;
-        if (!dup) out[n++] = order[i];
+        if (!dup && n != 4) out[n++] = order[i];
     }
-    out[n++] = kBonePelvis;
     return n;
 }
 
