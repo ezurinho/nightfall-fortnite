@@ -928,3 +928,21 @@ Felonious Funnery, Modding Central, Vivid, ForgeCheats, fncheat), public
 external source layouts (simply-codes/Fortnite-External-P2C, gmh5225 Fortnite
 external source) and the existing 44.10 SDK data. Live Fortnite verification
 is still not possible in this environment.
+
+---
+
+## 12. 1.80 notes (2026-12-23)
+
+No new memory offsets were added in 1.80. The new loot buckets, smart heals,
+hide loot on ADS and team ID use local settings and existing player fields:
+`loot_throwables`, `loot_consumables`, `loot_traps`, `smart_heals`,
+`smart_health_threshold`, `smart_shield_threshold`, `loot_ads_hide` and
+`show_team` are local settings only. Smart heals read the current local health
+and shield from the existing `player.Health` / `player.Shield` fields. Hide
+loot on ADS reads the existing `bIsTargeting` flag. Team ID reads the existing
+PlayerState team id. Old offsets.json files keep working with no extra reads.
+
+Sources checked this round: public Fortnite external feature pages (fcheats
+Ghost ESP, Lunar, ESHUB, Calamari, Sint, CoreLabs, ExeEdge), public feature
+lists and the existing 44.10 SDK data. Live Fortnite verification is still not
+possible in this environment.

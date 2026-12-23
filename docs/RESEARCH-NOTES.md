@@ -1387,3 +1387,54 @@ Cheats page, ForgeCheats GHOST Fortnite page, fncheat features page, public
 DeepWiki notes for simply-codes/Fortnite-External-P2C and gmh5225 Fortnite
 external source. Live Fortnite verification is still not possible in this
 environment.
+
+## 1.80 research: loot buckets, smart heals, hide loot on ADS, team ID
+
+What was still missing or weak after 1.79:
+
+- Loot had five buckets (weapons, ammo, heals, materials, other). Throwables
+  and consumables fell into "other" or "ammo", and traps / utility items had no
+  bucket. Public tools list Throwables, Consumables and Traps / Utility.
+- Heals were always on or off. Public tools list Smart Heals with separate
+  health and shield thresholds, so a player can hide full-health items while
+  low on shield (or the other way around).
+- Loot and container extras stayed on screen while aiming down sights.
+  Public tools list Hide Loot On ADS (and Loot FOV).
+- The player info line had level, platform, kills, weapon, ammo and state
+  flags but no team ID. Public tools list Team ID display.
+
+Research findings:
+
+- fcheats Ghost ESP, Lunar and ESHUB list loot categories: Throwables,
+  Consumables and Traps / Utility. Calamari lists smart heals with separate
+  health and shield thresholds.
+- ESHUB lists Hide Loot On ADS and Loot FOV. Calamari, Lunar, Sint and
+  CoreLabs list Team ID display. Calamari and ExeEdge list target line /
+  target highlight, and Calamari lists reload / ammo bars.
+- The 44.10 SDK and the existing reader already expose player team, health,
+  shield and the `bIsTargeting` flag, so 1.80 needs no new memory offsets.
+
+Decisions:
+
+- Loot categories add Throwable, Consumable and Trap / utility buckets.
+  Order matters: "Ammo: Grenades" stays ammo, "Grenade Launcher" stays a
+  weapon, and "Grenade" becomes a throwable. "Mini Shield" and "Shield Bubble"
+  are sorted correctly too.
+- Smart heals use the local player's health and shield. Health items check the
+  health threshold, shield items check the shield threshold, and items that
+  heal both (Chug Jug, Chug Splash, Slurp Juice) show when either stat is low.
+  Unknown heal names and missing vitals show the item, so the filter fails
+  open. It applies to loot ESP and radar loot.
+- Hide loot on ADS hides loot and container ESP and radar loot / container
+  blips while the local player aims down sights. It is off by default.
+- Team ID adds `Team N` to the info line in ESP, HUD target chip and preview
+  panel. It is off by default and appended after kills.
+- Skipped this round: view-direction / Looking At You (needs player rotation,
+  not in the current reader), reload / ammo bars (no verified magazine size
+  offset), and target line (FOV arrows and the locked gold box already cover
+  most of it).
+
+Sources checked: fcheats Ghost ESP page, Lunar Fortnite page, ESHUB feature
+list, Calamari Fortnite External page, Sint Fortnite page, CoreLabs Fortnite
+page, ExeEdge Fortnite page, and the existing 44.10 SDK data. Live Fortnite
+verification is still not possible in this environment.

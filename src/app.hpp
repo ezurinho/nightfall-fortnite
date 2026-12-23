@@ -219,6 +219,7 @@ struct Settings {
     std::atomic<bool> showWeapon{ false };
     std::atomic<bool> showAmmo{ false }; // 1.74: ammo count / reload on the info line
     std::atomic<bool> showState{ true }; // 1.75: crouch / slide / ADS / skydive / glide flags
+    std::atomic<bool> showTeam{ false }; // 1.80: team ID on the info line
     std::atomic<bool> showLevel{ true }; // 1.76: season level on the info line
     std::atomic<bool> aimVisibleOnly{ false };
     std::atomic<bool> triggerVisibleOnly{ false };
@@ -227,6 +228,14 @@ struct Settings {
     std::atomic<bool> lootHeals{ true };
     std::atomic<bool> lootMaterials{ true };
     std::atomic<bool> lootOther{ true };
+    // 1.80: loot throwables, consumables, traps, smart heals and hide on ADS.
+    std::atomic<bool> lootThrowables{ true };
+    std::atomic<bool> lootConsumables{ true };
+    std::atomic<bool> lootTraps{ true };
+    std::atomic<bool> smartHeals{ false };
+    std::atomic<int> smartHealthThreshold{ 75 };
+    std::atomic<int> smartShieldThreshold{ 75 };
+    std::atomic<bool> lootAdsHide{ false };
     // 1.76: weapon type filters for loot ESP and radar loot blips.
     std::atomic<bool> lootRifles{ true };
     std::atomic<bool> lootShotguns{ true };

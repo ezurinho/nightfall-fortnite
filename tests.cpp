@@ -559,7 +559,7 @@ static void testOffsetsFeed()
 static void testSelfUpdate()
 {
     using namespace app;
-            CHECK(std::string(versionString()) == "1.79");
+            CHECK(std::string(versionString()) == "1.80");
     // 1.10: Simple / Advanced view defaults to Simple and round-trips through config.
     CHECK(app::gSet.advancedView.load() == false);
     // 1.16: null bullet fallback helper + null_aim_fallback persistence.
@@ -825,7 +825,7 @@ static void testSelfUpdate()
         bool parsed = true;
         try { profile = nlohmann::json::parse(profileText); } catch (...) { parsed = false; }
         CHECK(parsed);
-        CHECK(profile.contains("version") && profile["version"] == "1.79");
+        CHECK(profile.contains("version") && profile["version"] == "1.80");
         CHECK(profile.contains("preset"));
         CHECK(profile.contains("settings") && profile["settings"].is_object());
         CHECK(profile["settings"].contains("aim_fov"));
@@ -4268,6 +4268,174 @@ static void testRound22_79()
     }
 }
 
+static void testRound23_80()
+{
+    using namespace nf;
+    using namespace app;
+    // 1.80: loot buckets for throwables, consumables and traps.
+    {
+        CHECK(lootCategory("Grenade") == LootCategory::Throwable);
+        CHECK(lootCategory("Shockwave Grenade") == LootCategory::Throwable);
+        CHECK(lootCategory("Boogie Bomb") == LootCategory::Throwable);
+        CHECK(lootCategory("Stink Bomb") == LootCategory::Throwable);
+        CHECK(lootCategory("Grenade Launcher") == LootCategory::Weapon);
+        CHECK(lootCategory("Rocket Launcher") == LootCategory::Weapon);
+        CHECK(lootCategory("Ammo: Grenades") == LootCategory::Ammo);
+        CHECK(lootCategory("Fish") == LootCategory::Consumable);
+        CHECK(lootCategory("Banana") == LootCategory::Consumable);
+        CHECK(lootCategory("Meat") == LootCategory::Consumable);
+        CHECK(lootCategory("Launch Pad") == LootCategory::Trap);
+        CHECK(lootCategory("Damage Trap") == LootCategory::Trap);
+        CHECK(lootCategory("Shield Bubble") == LootCategory::Trap);
+        CHECK(lootCategory("Mini Shield") == LootCategory::Heal);
+        CHECK(lootCategoryVisible(LootCategory::Throwable, false, false, false, false, false, true, false, false));
+        CHECK(!lootCategoryVisible(LootCategory::Throwable, true, true, true, true, true, false, true, true));
+        CHECK(lootCategoryVisible(LootCategory::Consumable, false, false, false, false, false, false, true, false));
+        CHECK(!lootCategoryVisible(LootCategory::Consumable, true, true, true, true, true, true, false, true));
+        CHECK(lootCategoryVisible(LootCategory::Trap, false, false, false, false, false, false, false, true));
+        CHECK(!lootCategoryVisible(LootCategory::Trap, true, true, true, true, true, true, true, false));
+        LootFilter f;
+        f.throwables = false;
+        CHECK(!f.passes("Grenade", 0, 10.0));
+        CHECK(!f.passes("Shockwave Grenade", 0, 10.0));
+        CHECK(f.passes("Assault Rifle", 0, 10.0));
+        f.throwables = true;
+        f.consumables = false;
+        CHECK(!f.passes("Fish", 0, 10.0));
+        CHECK(f.passes("Wood", 0, 10.0));
+        f.consumables = true;
+        f.traps = false;
+        CHECK(!f.passes("Launch Pad", 0, 10.0));
+        CHECK(f.passes("Shield Potion", 0, 10.0));
+    }
+    // 1.80: smart heals split health, shield and both items.
+    {
+        CHECK(healItemKind("Med Kit") == HealKind::Health);
+        CHECK(healItemKind("Bandage") == HealKind::Health);
+        CHECK(healItemKind("Shield Potion") == HealKind::Shield);
+        CHECK(healItemKind("Mini Shield") == HealKind::Shield);
+        CHECK(healItemKind("Slurp Juice") == HealKind::Both);
+        CHECK(healItemKind("Chug Jug") == HealKind::Both);
+        CHECK(healItemKind("Chug Splash") == HealKind::Both);
+        CHECK(healItemKind("") == HealKind::None);
+        CHECK(smartHealVisible("Med Kit", 50.f, 100.f, 75.f, 75.f));
+        CHECK(!smartHealVisible("Med Kit", 80.f, 20.f, 75.f, 75.f));
+        CHECK(smartHealVisible("Shield Potion", 80.f, 50.f, 75.f, 75.f));
+        CHECK(!smartHealVisible("Shield Potion", 50.f, 80.f, 75.f, 75.f));
+        CHECK(smartHealVisible("Slurp Juice", 50.f, 100.f, 75.f, 75.f));
+        CHECK(smartHealVisible("Slurp Juice", 100.f, 50.f, 75.f, 75.f));
+        CHECK(!smartHealVisible("Slurp Juice", 100.f, 100.f, 75.f, 75.f));
+        CHECK(smartHealVisible("Med Kit", std::nanf(""), 100.f, 75.f, 75.f));
+        LootFilter f;
+        f.smartHeals = true;
+        f.haveVitals = true;
+        f.selfHealth = 60.f;
+        f.selfShield = 100.f;
+        f.smartHealthThreshold = 75.f;
+        f.smartShieldThreshold = 75.f;
+        CHECK(f.passes("Med Kit", 0, 10.0));
+        CHECK(!f.passes("Shield Potion", 0, 10.0));
+        CHECK(f.passes("Slurp Juice", 0, 10.0));
+        f.selfHealth = 100.f;
+        f.selfShield = 100.f;
+        CHECK(!f.passes("Med Kit", 0, 10.0));
+        CHECK(!f.passes("Shield Potion", 0, 10.0));
+        CHECK(!f.passes("Slurp Juice", 0, 10.0));
+        CHECK(f.passes("Grenade", 0, 10.0));
+        f.smartHeals = false;
+        CHECK(f.passes("Med Kit", 0, 10.0));
+        f.haveVitals = false;
+        f.smartHeals = true;
+        CHECK(f.passes("Med Kit", 0, 10.0));
+    }
+    // 1.80: hide loot on ADS and team ID on the info line.
+    {
+        CHECK(!adsHideActive(false, true));
+        CHECK(!adsHideActive(true, false));
+        CHECK(adsHideActive(true, true));
+        CHECK(playerInfoText("Windows", true, 7, true, "Assault_Rifle", true, true, true, true,
+            24, true, false, true, 42, true, true, 3, true, true)
+            == "Lv 42 \u00b7 PC \u00b7 7 kills \u00b7 Team 3 \u00b7 Assault Rifle 24");
+        CHECK(playerInfoText("Windows", true, 7, true, "Assault_Rifle", true, true, true, true,
+            24, true, false, true, 42, true, true, 3, true, false)
+            == "Lv 42 \u00b7 PC \u00b7 7 kills \u00b7 Assault Rifle 24");
+        CHECK(playerInfoText("Windows", true, 7, true, "Assault_Rifle", true, true, true, true,
+            24, true, false, true, 42, true, true, 3, false, true)
+            == "Lv 42 \u00b7 PC \u00b7 7 kills \u00b7 Assault Rifle 24");
+    }
+    // 1.80: new settings defaults, round-trip and save.
+    {
+        resetSettingsDefaults();
+        CHECK(gSet.lootThrowables.load() && gSet.lootConsumables.load() && gSet.lootTraps.load());
+        CHECK(!gSet.smartHeals.load() && gSet.smartHealthThreshold.load() == 75
+            && gSet.smartShieldThreshold.load() == 75);
+        CHECK(!gSet.lootAdsHide.load() && !gSet.showTeam.load());
+        gSet.lootThrowables = false;
+        gSet.lootConsumables = false;
+        gSet.lootTraps = false;
+        gSet.smartHeals = true;
+        gSet.smartHealthThreshold = 60;
+        gSet.smartShieldThreshold = 40;
+        gSet.lootAdsHide = true;
+        gSet.showTeam = true;
+        const std::string bundle = exportProfileJson();
+        const nlohmann::json parsed = nlohmann::json::parse(bundle);
+        CHECK(parsed["settings"]["loot_throwables"] == false);
+        CHECK(parsed["settings"]["loot_consumables"] == false);
+        CHECK(parsed["settings"]["loot_traps"] == false);
+        CHECK(parsed["settings"]["smart_heals"] == true);
+        CHECK(parsed["settings"]["smart_health_threshold"] == 60);
+        CHECK(parsed["settings"]["smart_shield_threshold"] == 40);
+        CHECK(parsed["settings"]["loot_ads_hide"] == true);
+        CHECK(parsed["settings"]["show_team"] == true);
+        resetSettingsDefaults();
+        CHECK(gSet.lootThrowables.load() && gSet.lootConsumables.load() && gSet.lootTraps.load());
+        CHECK(!gSet.smartHeals.load() && !gSet.lootAdsHide.load() && !gSet.showTeam.load());
+        std::string error;
+        CHECK(importProfileJsonText(bundle, error));
+        CHECK(!gSet.lootThrowables.load() && !gSet.lootConsumables.load() && !gSet.lootTraps.load());
+        CHECK(gSet.smartHeals.load() && gSet.smartHealthThreshold.load() == 60
+            && gSet.smartShieldThreshold.load() == 40);
+        CHECK(gSet.lootAdsHide.load() && gSet.showTeam.load());
+        loadSettings(nlohmann::json::parse(R"({"settings":{"loot_throwables":true,"loot_consumables":false,"loot_traps":false,"smart_heals":false,"smart_health_threshold":999,"smart_shield_threshold":-5,"loot_ads_hide":false,"show_team":false}})"));
+        CHECK(gSet.lootThrowables.load() && !gSet.lootConsumables.load() && !gSet.lootTraps.load());
+        CHECK(!gSet.smartHeals.load() && gSet.smartHealthThreshold.load() == 100
+            && gSet.smartShieldThreshold.load() == 0);
+        CHECK(!gSet.lootAdsHide.load() && !gSet.showTeam.load());
+        std::error_code ec;
+        const std::filesystem::path savePath = std::filesystem::temp_directory_path(ec)
+            / ("nightfall-180-test-" + std::to_string(GetCurrentProcessId()) + ".json");
+        {
+            std::ofstream out(savePath, std::ios::binary | std::ios::trunc);
+            out << "{\"meta\":{\"build\":\"test\"},\"settings\":{}}\n";
+        }
+        resetSettingsDefaults();
+        gSet.lootThrowables = false;
+        gSet.smartHeals = true;
+        gSet.smartHealthThreshold = 55;
+        gSet.lootAdsHide = true;
+        gSet.showTeam = true;
+        CHECK(saveSettings(savePath.string()));
+        nlohmann::json saved;
+        {
+            std::ifstream in(savePath, std::ios::binary);
+            in >> saved;
+        }
+        CHECK(saved["settings"]["loot_throwables"] == false);
+        CHECK(saved["settings"]["smart_heals"] == true);
+        CHECK(saved["settings"]["smart_health_threshold"] == 55);
+        CHECK(saved["settings"]["loot_ads_hide"] == true);
+        CHECK(saved["settings"]["show_team"] == true);
+        resetSettingsDefaults();
+        loadSettings(saved);
+        CHECK(!gSet.lootThrowables.load() && gSet.smartHeals.load()
+            && gSet.smartHealthThreshold.load() == 55);
+        CHECK(gSet.lootAdsHide.load() && gSet.showTeam.load());
+        std::filesystem::remove(savePath, ec);
+        resetSettingsDefaults();
+    }
+}
+
 static std::string fixtureReadFile(const std::wstring& path)
 {
     std::ifstream in(path, std::ios::binary);
@@ -4846,6 +5014,7 @@ int main(int argc, char** argv)
     testRound20_76();
     testRound21_78();
     testRound22_79();
+    testRound23_80();
     // 1.70: offsets refresh schedule while waiting for the game.
     {
         CHECK(!nf::offsetsRefreshDue(0, false));
