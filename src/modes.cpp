@@ -61,6 +61,19 @@ void printState(const State& state)
     }
     std::printf("[state] player list %s, %d players\n",
         state.listOk ? "ok" : "unreadable", state.listCount);
+    if (state.zone.valid) {
+        double lx = 0.0, ly = 0.0;
+        bool hasLocal = false;
+        for (const auto& p : state.players) {
+            if (p.self && p.hasRoot) { lx = p.root.x; ly = p.root.y; hasLocal = true; break; }
+        }
+        if (!hasLocal && state.camera.valid) {
+            lx = state.camera.location.x; ly = state.camera.location.y; hasLocal = true;
+        }
+        std::printf("[state] zone %s\n", nf::zoneChipText(nf::zoneView(state.zone, lx, ly, hasLocal)).c_str());
+    } else {
+        std::printf("[state] zone n/a\n");
+    }
 
     const int width = gScreenWidth.load() > 0 ? gScreenWidth.load() : 1920;
     const int height = gScreenHeight.load() > 0 ? gScreenHeight.load() : 1080;
@@ -83,11 +96,22 @@ void printState(const State& state)
             std::snprintf(buf, sizeof(buf), "  os %.0f/%.0f", p.overshield, p.maxOvershield);
             vitals += buf;
         }
-        std::printf("  %-24s team %2d  dist %6.1f m  %s%s%s%s  head %s%s  render %.3f/%.3f %s%s\n",
+        std::string flags = nf::playerStateText(p.crouched, p.sliding, p.targeting,
+            p.skydiving, p.parachute, true);
+        if (!flags.empty()) flags = "  " + flags;
+        std::string gear;
+        if (p.hasWeapon) {
+            gear = "  " + nf::weaponShortName(p.weapon, 18);
+            if (p.hasAmmo) gear += p.reloading ? " (reload)" : (" " + std::to_string(p.ammo));
+        } else if (p.hasAmmo) {
+            gear = p.reloading ? "  reloading" : ("  " + std::to_string(p.ammo) + " ammo");
+        }
+        std::printf("  %-24s team %2d  dist %6.1f m  %s%s%s%s  head %s%s  render %.3f/%.3f %s%s%s%s\n",
             p.name.c_str(), p.team, p.distance, p.self ? "SELF " : "", p.bot ? "BOT " : "",
             p.dbno ? "DBNO " : "", p.dying ? "DYING " : "",
             p.hasHead ? "ok" : "none", onScreen ? " (on screen)" : "",
-            p.renderPrimary, p.renderAlt, p.visible ? "visible" : "hidden", vitals.c_str());
+            p.renderPrimary, p.renderAlt, p.visible ? "visible" : "hidden", vitals.c_str(),
+            flags.c_str(), gear.c_str());
     }
 }
 

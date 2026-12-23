@@ -13,7 +13,7 @@
 
 namespace app {
 
-State readState(nf::Game& game)
+State readState(nf::Game& game, bool fullInfo)
 {
     State st;
     if (!game.refresh()) return st;
@@ -22,10 +22,14 @@ State readState(nf::Game& game)
     st.localPawn = game.localPawn();
     st.gameState = game.gameState();
     st.camera = game.readCamera();
-    st.listOk = game.readPlayers(st.players, st.camera, gSet.showWeapon.load() || gSet.showAmmo.load());
+    // 1.75: the Advanced Info page nearby list always shows weapon and ammo,
+    // so read the weapon chain there too (not only when the ESP toggles are on).
+    const bool readWeapon = fullInfo || gSet.showWeapon.load() || gSet.showAmmo.load()
+        || gSet.advancedView.load();
+    st.listOk = game.readPlayers(st.players, st.camera, readWeapon);
     st.listCount = static_cast<int>(st.players.size());
     if (gSet.lootEsp.load() || gSet.radarLoot.load()) game.readLoot(st.loot, st.camera);
-    if (gSet.stormEsp.load()) game.readZone(st.zone); // 1.74: storm circle
+    if (fullInfo || gSet.stormEsp.load()) game.readZone(st.zone); // 1.74: storm circle
     return st;
 }
 

@@ -1061,3 +1061,69 @@ Reddit / elitepvpers feature feedback, underscores.dev `AFortSafeZoneIndicator`
 / `AActor`, Erbium `FortGameMode.cpp` and `BattleRoyaleGamePhaseLogic.cpp`,
 itsunderscores `offsets.h`. Live Fortnite verification is still not possible
 in this environment.
+
+---
+
+## 1.75 research: player state flags, next zone warning and nearby list fixes
+
+Session date: 2026-12-23. Public pages were fetched as untrusted data only.
+
+What was still missing or broken after 1.74:
+
+- Player state flags: other Fortnite externals show crouch, slide, ADS and
+  skydive / parachute state on the player label. Nightfall had the offsets in
+  the 44.10 SDK dump but did not read them.
+- Next zone warning: the zone chip showed the current circle distance and
+  inside / outside status, but not the distance to the next circle. A player
+  inside the current circle can still be outside the next one.
+- Nearby list read bug: the Advanced Info page always shows weapon and ammo,
+  but `readState` only read the weapon chain when the ESP weapon or ammo
+  toggles were on. With the default settings the nearby list had no weapon.
+- Nearby list layout: long names and details could overlap the label in
+  `infoRow`.
+- Info page storm row: it used only the local player root. If the root was
+  missing it showed "0 m · outside" instead of using the camera position.
+- `--verify` did not print the zone, state flags or weapon / ammo, so live
+  checks could not confirm the new fields.
+
+Offsets used (44.10 SDK dump on underscores.dev and the 44.10 cheatoffsets
+dump):
+
+- `ACharacter::bIsCrouched` `0x440`, bit 1 (mask `0x02`).
+- `AFortPawn::bIsSliding` `0x768`, bit 6 (mask `0x40`).
+- `AFortPlayerPawn::bIsSkydiving` `0x243b`, plain bool byte.
+- `AFortPlayerPawn::bIsParachuteOpen` `0x243c`, plain bool byte.
+- `AFortWeapon::bIsTargeting` `0x1298`, bit 6 (mask `0x40`).
+
+Decisions:
+
+- State flags are optional offsets. Missing keys do no extra reads and the
+  flags stay off. Masks are configurable keys so a patch can move a bit
+  without a code change.
+- ADS needs the held weapon pointer. When the full weapon read is off, the
+  reader still reads the weapon pointer and the targeting byte for ADS, but
+  skips the FText name and ammo reads.
+- `show_state` is on by default. The info line only shows the flags that are
+  true, so most players show nothing extra.
+- The zone chip adds "next N m" only when the player is outside the next
+  circle. The HUD chip turns yellow in that case. When there is no local
+  position, the chip does not add a fake "next 0 m".
+- The Advanced Info page reads the weapon chain even when the ESP toggles are
+  off. Nearby rows clip names to 16 chars and details to 72 chars, and
+  `infoRow` clips any value that would overlap the label.
+- `--verify` and `--info` read full info. `--verify` prints a zone line,
+  state flags and weapon / ammo. `--info` adds the state flags and computed
+  zone distance fields.
+
+Still skipped: container ESP (chests, ammo boxes, llamas, supply drops,
+vehicles). It still needs a GNames / FNamePool reader. The public kittyhook
+dump lists `gnames 0x1C603B00` and FNamePool constants, but the file is dated
+2025-01-19 and the decrypt helpers are marked unverified. There is no live
+Fortnite client in this environment to confirm the FName header layout or the
+class names. This stays on the list for a later round with a verified GNames
+source.
+
+Sources checked: underscores.dev `/api/export.json` and `/api/export.h`
+(44.10 SDK), cheatoffsets 44.10 page (bit positions), itsunderscores
+`offsets.h`, kittyhook `offsets.hpp` (unverified, skipped). Live Fortnite
+verification is still not possible in this environment.

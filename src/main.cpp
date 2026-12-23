@@ -446,7 +446,7 @@ int main(int argc, char** argv)
     if (flags.verify || flags.dump || flags.info) {
         app::gScreenWidth = 1920;
         app::gScreenHeight = 1080;
-        const app::State state = app::readState(game);
+        const app::State state = app::readState(game, true);
         if (flags.info) std::printf("%s", app::stateJson(state, offsets.build).c_str());
         else app::printState(state);
         return state.listOk && !state.players.empty() ? 0 : 3;
