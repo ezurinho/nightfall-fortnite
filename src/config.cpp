@@ -185,7 +185,7 @@ void loadSettings(const nlohmann::json& j)
     gSet.humanizeJitter = clampFloat(jsonFloat(s, "humanize_jitter", gSet.humanizeJitter.load()), 0.f, 3.f);
     gSet.humanizeCurve = clampInt(jsonInt(s, "humanize_curve", gSet.humanizeCurve.load()), 0, 2);
     gSet.aimReactionMs = clampInt(jsonInt(s, "aim_reaction_ms", gSet.aimReactionMs.load()), 0, 600);
-    gSet.aimHitbox = clampInt(jsonInt(s, "aim_hitbox", gSet.aimHitbox.load()), 0, 2);
+    gSet.aimHitbox = clampInt(jsonInt(s, "aim_hitbox", gSet.aimHitbox.load()), 0, nf::aimHitboxCount() - 1); // 1.85: + pelvis, closest bone
     gSet.aimPrediction = jsonBool(s, "aim_prediction", gSet.aimPrediction.load());
     gSet.aimSticky = clampFloat(jsonFloat(s, "aim_sticky", gSet.aimSticky.load()), 0.f, 400.f);
     gSet.aimDeadzone = clampFloat(jsonFloat(s, "aim_deadzone", gSet.aimDeadzone.load()), 0.f, 30.f); // 1.79
@@ -202,7 +202,7 @@ void loadSettings(const nlohmann::json& j)
         gSet.aimProfiles[i].smooth = clampFloat(jsonFloat(s, (p + "smooth").c_str(),
             gSet.aimProfiles[i].smooth.load()), 1.f, 30.f);
         gSet.aimProfiles[i].hitbox = clampInt(jsonInt(s, (p + "hitbox").c_str(),
-            gSet.aimProfiles[i].hitbox.load()), 0, 2);
+            gSet.aimProfiles[i].hitbox.load()), 0, nf::aimHitboxCount() - 1); // 1.85
     }
     gSet.triggerHumanize = jsonBool(s, "trigger_humanize", gSet.triggerHumanize.load());
     gSet.triggerHoldMs = clampInt(jsonInt(s, "trigger_hold_ms", gSet.triggerHoldMs.load()), 15, 300);
@@ -229,7 +229,7 @@ void loadSettings(const nlohmann::json& j)
     gSet.presetCycleKey = clampInt(jsonInt(s, "preset_cycle_key", gSet.presetCycleKey.load()), 0, 255);
     gSet.autoSave = jsonBool(s, "auto_save", gSet.autoSave.load());
     // 1.31: aim priority mode.
-    gSet.aimPriority = clampInt(jsonInt(s, "aim_priority", gSet.aimPriority.load()), 0, 2);
+    gSet.aimPriority = clampInt(jsonInt(s, "aim_priority", gSet.aimPriority.load()), 0, nf::aimPriorityCount() - 1); // 1.85: + low health
     // 1.33: radar zoom cycle key.
     gSet.radarCycleKey = clampInt(jsonInt(s, "radar_cycle_key", gSet.radarCycleKey.load()), 0, 255);
     // 1.34: name truncation + spectator alert.
@@ -240,6 +240,8 @@ void loadSettings(const nlohmann::json& j)
     // 1.36: skeleton width + color mode.
     gSet.skeletonWidthPct = clampInt(jsonInt(s, "skeleton_width_pct", gSet.skeletonWidthPct.load()), 50, 300);
     gSet.skeletonColorMode = clampInt(jsonInt(s, "skeleton_color_mode", gSet.skeletonColorMode.load()), 0, 2);
+    gSet.skeletonStyle = clampInt(jsonInt(s, "skeleton_style", gSet.skeletonStyle.load()), 0, nf::skeletonStyleCount() - 1); // 1.85
+    gSet.skeletonRange = clampFloat(jsonFloat(s, "skeleton_range", gSet.skeletonRange.load()), 0.f, 500.f); // 1.85
     // 1.37: box fill opacity.
     gSet.boxFillPct = clampInt(jsonInt(s, "box_fill_pct", gSet.boxFillPct.load()), 0, 100);
     // 1.38: box corner radius + FOV circle style.
@@ -314,6 +316,8 @@ void loadSettings(const nlohmann::json& j)
     gSet.radarOpacity = clampInt(jsonInt(s, "radar_opacity", gSet.radarOpacity.load()), 30, 100); // 1.82
     gSet.radarBearing = jsonBool(s, "radar_bearing", gSet.radarBearing.load()); // 1.83
     gSet.radarBlipOutline = jsonBool(s, "radar_blip_outline", gSet.radarBlipOutline.load()); // 1.83
+    gSet.radarBlipStyle = clampInt(jsonInt(s, "radar_blip_style", gSet.radarBlipStyle.load()), 0, nf::radarBlipStyleCount() - 1); // 1.85
+    gSet.radarFade = jsonBool(s, "radar_fade", gSet.radarFade.load()); // 1.85
     gSet.battleMode = jsonBool(s, "battle_mode", gSet.battleMode.load()); // 1.79
     gSet.battleModeRange = clampFloat(jsonFloat(s, "battle_mode_range", gSet.battleModeRange.load()), 10.f, 200.f);
     gSet.compassBar = jsonBool(s, "compass_bar", gSet.compassBar.load());
@@ -459,6 +463,7 @@ void resetSettingsDefaults()
     gSet.maxNameChars = 0; gSet.spectatorAlert = true;
     gSet.radarTrails = true;
     gSet.skeletonWidthPct = 100; gSet.skeletonColorMode = 0;
+    gSet.skeletonStyle = 2; gSet.skeletonRange = 0.f; // 1.85
     gSet.boxFillPct = 30;
     gSet.boxRadiusPx = 0; gSet.fovCircleStyle = 0; gSet.boxThickness = 1.8f;
     gSet.nearEmphasis = false; gSet.nearRange = 75.f; // 1.84
@@ -488,6 +493,7 @@ void resetSettingsDefaults()
     gSet.radarGrid = false; gSet.radarCorner = 0; // 1.78
     gSet.radarDistance = false; gSet.radarBlipPct = 100; gSet.radarOpacity = 100; // 1.82
     gSet.radarBearing = false; gSet.radarBlipOutline = false; // 1.83
+    gSet.radarBlipStyle = 0; gSet.radarFade = false; // 1.85
     gSet.battleMode = false; gSet.battleModeRange = 60.f; gSet.compassBar = false; // 1.79
     gSet.lootMinRarity = 0; gSet.lootMaxDistance = 250.f; gSet.lootDistance = true;
     gSet.dimHidden = true;
@@ -604,6 +610,8 @@ bool saveSettings(const std::string& path)
         { "radar_trails", gSet.radarTrails.load() },
         { "skeleton_width_pct", gSet.skeletonWidthPct.load() },
         { "skeleton_color_mode", gSet.skeletonColorMode.load() },
+        { "skeleton_style", gSet.skeletonStyle.load() }, // 1.85
+        { "skeleton_range", gSet.skeletonRange.load() }, // 1.85
         { "box_fill_pct", gSet.boxFillPct.load() },
         { "box_radius_px", gSet.boxRadiusPx.load() },
         { "box_thickness", gSet.boxThickness.load() },
@@ -736,6 +744,8 @@ bool saveSettings(const std::string& path)
         { "radar_opacity", gSet.radarOpacity.load() },
         { "radar_bearing", gSet.radarBearing.load() }, // 1.83
         { "radar_blip_outline", gSet.radarBlipOutline.load() }, // 1.83
+        { "radar_blip_style", gSet.radarBlipStyle.load() }, // 1.85
+        { "radar_fade", gSet.radarFade.load() }, // 1.85
         { "battle_mode", gSet.battleMode.load() }, // 1.79
         { "battle_mode_range", gSet.battleModeRange.load() },
         { "compass_bar", gSet.compassBar.load() }
@@ -915,6 +925,8 @@ std::string exportProfileJson()
         { "radar_trails", gSet.radarTrails.load() },
         { "skeleton_width_pct", gSet.skeletonWidthPct.load() },
         { "skeleton_color_mode", gSet.skeletonColorMode.load() },
+        { "skeleton_style", gSet.skeletonStyle.load() }, // 1.85
+        { "skeleton_range", gSet.skeletonRange.load() }, // 1.85
         { "box_fill_pct", gSet.boxFillPct.load() },
         { "box_radius_px", gSet.boxRadiusPx.load() },
         { "box_thickness", gSet.boxThickness.load() },
@@ -1041,6 +1053,8 @@ std::string exportProfileJson()
         { "radar_opacity", gSet.radarOpacity.load() },
         { "radar_bearing", gSet.radarBearing.load() }, // 1.83
         { "radar_blip_outline", gSet.radarBlipOutline.load() }, // 1.83
+        { "radar_blip_style", gSet.radarBlipStyle.load() }, // 1.85
+        { "radar_fade", gSet.radarFade.load() }, // 1.85
         { "battle_mode", gSet.battleMode.load() }, // 1.79
         { "battle_mode_range", gSet.battleModeRange.load() },
         { "compass_bar", gSet.compassBar.load() }

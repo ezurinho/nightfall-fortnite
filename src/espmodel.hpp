@@ -477,6 +477,18 @@ inline int radarBlipSize(double distance, double range, int base = 3)
     return size < 2 ? 2 : (size > 5 ? 5 : size);
 }
 
+// 1.85: radar blip style: 0 dots, 1 arrows, 2 both.
+inline int radarBlipStyleCount() { return 3; }
+inline const char* radarBlipStyleName(int style)
+{
+    switch (style) {
+    case 1: return "Arrows";
+    case 2: return "Both";
+    default: return "Dots";
+    }
+}
+inline bool radarBlipStyleValid(int style) { return style >= 0 && style <= radarBlipStyleCount() - 1; }
+
 // 1.82: radar blip size scale from a percent setting (50-200%), pure.
 inline float radarBlipScale(int pct)
 {
@@ -940,6 +952,26 @@ inline float nearEmphasisWidthScale(double distance, bool enabled, float rangeM)
     return nearEmphasisBonus(distance, enabled, rangeM) > 0.f ? 1.25f : 1.f;
 }
 
+// 1.85: skeleton draw style: 0 lines, 1 joints, 2 both.
+inline int skeletonStyleCount() { return 3; }
+inline const char* skeletonStyleName(int style)
+{
+    switch (style) {
+    case 1: return "Joints";
+    case 2: return "Both";
+    default: return "Lines";
+    }
+}
+inline bool skeletonStyleValid(int style) { return style >= 0 && style <= skeletonStyleCount() - 1; }
+
+// 1.85: separate skeleton range. 0 or bad range means no extra limit.
+inline bool skeletonRangeAllows(double distance, float rangeM)
+{
+    if (!std::isfinite(distance) || !(distance >= 0.0)) return false;
+    if (!std::isfinite(rangeM) || !(rangeM > 0.f)) return true;
+    return distance <= static_cast<double>(rangeM);
+}
+
 // 1.36: skeleton line width in px: percent of the 1.3 px base, clamped to
 // [50, 300] and to a sane [0.5, 5] window.
 inline float skeletonLineWidth(int widthPct)
@@ -1032,23 +1064,56 @@ inline float radarRangeNext(float current)
 
 // 1.31: aim priority modes. 0 = closest to crosshair (default), 1 = closest
 // physically (world metres, not pixels), 2 = visible first (unspotted
-// candidates get a flat penalty). The base score is the screen distance; the
-// mode re-ranks candidates already inside the FOV, never widens it.
-enum class AimPriority { Crosshair = 0, Physical = 1, Visible = 2 };
+// candidates get a flat penalty), 3 = low health (lowest health fraction
+// first). The base score is the screen distance; the mode re-ranks candidates
+// already inside the FOV, never widens it.
+enum class AimPriority { Crosshair = 0, Physical = 1, Visible = 2, LowHealth = 3 };
 
-inline float aimPriorityScore(float screenDist, float worldDist, bool visible, AimPriority mode)
+inline int aimPriorityCount() { return 4; }
+inline const char* aimPriorityName(int mode)
+{
+    switch (mode) {
+    case 1: return "Physical";
+    case 2: return "Visible first";
+    case 3: return "Low health";
+    default: return "Crosshair";
+    }
+}
+inline bool aimPriorityValid(int mode) { return mode >= 0 && mode <= aimPriorityCount() - 1; }
+
+inline float aimPriorityScore(float screenDist, float worldDist, bool visible, AimPriority mode,
+    float healthFrac = 1.f)
 {
     float score = screenDist;
     if (mode == AimPriority::Physical) score += static_cast<float>(worldDist) * 2.f;
     if (mode == AimPriority::Visible && !visible) score += 1000.f;
+    if (mode == AimPriority::LowHealth) {
+        if (!std::isfinite(healthFrac) || !(healthFrac >= 0.f)) healthFrac = 1.f;
+        if (healthFrac > 1.f) healthFrac = 1.f;
+        score += healthFrac * 1000.f;
+    }
     return score;
 }
 
 inline AimPriority aimPriorityNext(int current)
 {
     const int next = current + 1;
-    return static_cast<AimPriority>(next > 2 ? 0 : next);
+    return static_cast<AimPriority>(next > 3 ? 0 : next);
 }
+
+// 1.85: aim hitbox: 0 head, 1 neck, 2 chest, 3 pelvis, 4 closest bone.
+inline int aimHitboxCount() { return 5; }
+inline const char* aimHitboxName(int hitbox)
+{
+    switch (hitbox) {
+    case 1: return "Neck";
+    case 2: return "Chest";
+    case 3: return "Pelvis";
+    case 4: return "Closest bone";
+    default: return "Head";
+    }
+}
+inline bool aimHitboxValid(int hitbox) { return hitbox >= 0 && hitbox <= aimHitboxCount() - 1; }
 
 // 1.79: aim deadzone. True when the target is inside the deadzone radius, so
 // the aimbot leaves the mouse alone and does not fight small hand movement.
@@ -1199,18 +1264,21 @@ inline const char* snaplineEndName(int mode)
 }
 inline bool snaplineEndValid(int mode) { return mode >= 0 && mode < snaplineEndCount(); }
 
-// 1.83: head marker shapes: 0 dot, 1 circle, 2 cross, 3 box.
-inline int headMarkerStyleCount() { return 4; }
+// 1.83: head marker shapes: 0 dot, 1 circle, 2 cross, 3 box. 1.85: + diamond, triangle, x.
+inline int headMarkerStyleCount() { return 7; }
 inline const char* headMarkerStyleName(int style)
 {
     switch (style) {
     case 1: return "Circle";
     case 2: return "Cross";
     case 3: return "Box";
+    case 4: return "Diamond";
+    case 5: return "Triangle";
+    case 6: return "X";
     default: return "Dot";
     }
 }
-inline bool headMarkerStyleValid(int style) { return style >= 0 && style < headMarkerStyleCount(); }
+inline bool headMarkerStyleValid(int style) { return style >= 0 && style <= headMarkerStyleCount() - 1; }
 
 // 1.83: head marker size clamp (2-8 px); bad input falls back to 3.4.
 inline float headMarkerSizeClamp(float px)
@@ -1284,6 +1352,13 @@ inline float distanceFadeAlpha(double distance, float maxDistance)
     const double eased = 1.0 - (1.0 - t) * (1.0 - t); // ease-out
     const float a = static_cast<float>(1.0 - 0.65 * eased);
     return a < 0.35f ? 0.35f : a;
+}
+
+// 1.85: radar blip alpha with optional distance fade. Off -> full alpha.
+inline float radarBlipAlpha(bool fade, double distance, float range)
+{
+    if (!fade) return 1.f;
+    return distanceFadeAlpha(distance, range);
 }
 
 // 1.26: next crosshair style for the cycle hotkey: dot -> cross -> T -> circle.
