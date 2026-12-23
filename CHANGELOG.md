@@ -1,5 +1,20 @@
 # nightfall changelog
 
+## 1.84 - box shapes, near emphasis, arrow styles
+
+- Box shapes: `Box style` now has Circle, Diamond, Capsule and Hexagon in
+  addition to Full, Corners, Filled and 3D. Locked targets get a gold outline
+  in the same shape. Setting: `box_style` values 4-7.
+- Near emphasis: new `Near emphasis` toggle and `Near range` slider (20-150 m,
+  default 75) draw boxes and bones heavier inside the range. Settings:
+  `near_emphasis`, `near_range`.
+- Off-screen arrows: new `Arrow style` dropdown chooses Triangle, Chevron or
+  Outline. Setting: `fov_arrow_style`.
+- No new memory offsets: 1.84 uses local settings and existing render paths.
+- Preview tool: the ESP scene shows circle boxes, near emphasis and chevron
+  arrows; the Visuals preview panel shows the circle box.
+- Version 1.84 everywhere; 7278 checks.
+
 ## 1.83 - ESP readability pack, radar lines, snapline fix
 
 - Head marker: `Head dot` is now `Head marker` with four shapes: Dot, Circle,

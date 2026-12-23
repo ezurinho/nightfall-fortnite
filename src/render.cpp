@@ -652,6 +652,7 @@ std::string snapshotState()
     j["vitalsSegmented"] = gSet.vitalsSegmented.load(); j["vitalsRight"] = gSet.vitalsRight.load();
     j["snaplineEnd"] = gSet.snaplineEnd.load(); j["snaplineVisibleOnly"] = gSet.snaplineVisibleOnly.load();
     j["radarBearing"] = gSet.radarBearing.load(); j["radarBlipOutline"] = gSet.radarBlipOutline.load();
+    j["nearEmphasis"] = gSet.nearEmphasis.load(); j["nearRange"] = gSet.nearRange.load(); j["fovArrowStyle"] = gSet.fovArrowStyle.load(); // 1.84
     return j.dump();
 }
 
@@ -785,6 +786,7 @@ void applySnapshotState(const std::string& state)
     flag("vitalsSegmented", gSet.vitalsSegmented); flag("vitalsRight", gSet.vitalsRight);
     num("snaplineEnd", gSet.snaplineEnd); flag("snaplineVisibleOnly", gSet.snaplineVisibleOnly);
     flag("radarBearing", gSet.radarBearing); flag("radarBlipOutline", gSet.radarBlipOutline);
+    flag("nearEmphasis", gSet.nearEmphasis); flt("nearRange", gSet.nearRange); num("fovArrowStyle", gSet.fovArrowStyle); // 1.84
 }
 
 // Undo stack (pure logic in undostack.hpp so it is unit tested).
@@ -1300,11 +1302,36 @@ void drawEspBox(ImDrawList* draw, const ImVec2& min, const ImVec2& max, int styl
         };
         for (const auto& seg : segs) draw->AddLine(seg[0], seg[1], outline, thickness + 2.2f);
         for (const auto& seg : segs) draw->AddLine(seg[0], seg[1], color, thickness);
+    } else if (style >= 4) {
+        const int n = nf::boxOutlinePointCount(style);
+        if (n >= 3) {
+            ImVec2 pts[32];
+            for (int i = 0; i != n; ++i) {
+                float px = min.x, py = min.y;
+                nf::boxOutlinePoint(style, min.x, min.y, max.x, max.y, i, px, py);
+                pts[i] = ImVec2(px, py);
+            }
+            draw->AddPolyline(pts, n, outline, ImDrawFlags_Closed, thickness + 2.2f);
+            draw->AddPolyline(pts, n, color, ImDrawFlags_Closed, thickness);
+        }
     }
     if (locked) {
         const float arm = std::max(6.f, std::min(w, h) * 0.22f);
         const ImU32 gold = IM_COL32(255, 205, 70, static_cast<int>(200.f + 55.f * pulse));
         const float t = 2.4f;
+        if (style >= 4) {
+            const int n = nf::boxOutlinePointCount(style);
+            if (n >= 3) {
+                ImVec2 pts[32];
+                for (int i = 0; i != n; ++i) {
+                    float px = min.x, py = min.y;
+                    nf::boxOutlinePoint(style, min.x, min.y, max.x, max.y, i, px, py);
+                    pts[i] = ImVec2(px, py);
+                }
+                draw->AddPolyline(pts, n, gold, ImDrawFlags_Closed, t);
+            }
+            return;
+        }
         draw->AddLine(min, ImVec2(min.x + arm, min.y), gold, t);
         draw->AddLine(min, ImVec2(min.x, min.y + arm), gold, t);
         draw->AddLine(ImVec2(max.x - arm, min.y), ImVec2(max.x, min.y), gold, t);
@@ -1544,9 +1571,22 @@ void drawEsp()
             const float px = -std::sin(a) * (arrowSize * 4.f / 7.f), py = std::cos(a) * (arrowSize * 4.f / 7.f);
             const ImU32 col = scaleColorAlpha(teamColor(p.team),
                 nf::visibilityAlpha(p.visible, gSet.dimHidden.load()));
-            draw->AddTriangleFilled(ImVec2(tipX, tipY), ImVec2(bx + px, by + py), ImVec2(bx - px, by - py),
-                IM_COL32(0, 0, 0, 110));
-            draw->AddTriangleFilled(ImVec2(tipX, tipY), ImVec2(bx + px, by + py), ImVec2(bx - px, by - py), col);
+            const ImVec2 tip(tipX, tipY), wingL(bx + px, by + py), wingR(bx - px, by - py);
+            const int arrowStyle = gSet.fovArrowStyle.load(); // 1.84
+            if (arrowStyle == 1) {
+                draw->AddLine(tip, wingL, IM_COL32(0, 0, 0, 150), 4.4f);
+                draw->AddLine(tip, wingR, IM_COL32(0, 0, 0, 150), 4.4f);
+                draw->AddLine(tip, wingL, col, 2.0f);
+                draw->AddLine(tip, wingR, col, 2.0f);
+            } else if (arrowStyle == 2) {
+                const ImVec2 tri[3] = { tip, wingL, wingR };
+                draw->AddPolyline(tri, 3, IM_COL32(0, 0, 0, 190), ImDrawFlags_Closed, 3.4f);
+                draw->AddPolyline(tri, 3, col, ImDrawFlags_Closed, 1.8f);
+            } else {
+                const ImVec2 tri[3] = { tip, wingL, wingR };
+                draw->AddPolyline(tri, 3, IM_COL32(0, 0, 0, 150), ImDrawFlags_Closed, 3.0f);
+                draw->AddTriangleFilled(tip, wingL, wingR, col);
+            }
             if (gSet.fovArrowDistance.load()) { // 1.81: distance next to each off-screen arrow
                 const int distM = static_cast<int>(std::lround(std::max(0.0, p.distance)));
                 const std::string dl = std::to_string(distM) + "m";
@@ -1610,6 +1650,7 @@ void drawEsp()
         const int style = gSet.boxStyle.load(); // 0 full, 1 corners, 2 filled, 3 3D (1.24)
         const float pulse = reduceMotion ? 0.5f : (0.5f + 0.5f * std::sin(static_cast<float>(ImGui::GetTime()) * 5.f));
         const float boxLine = nf::boxThicknessClamp(gSet.boxThickness.load()); // 1.82
+        const float nearBonus = nf::nearEmphasisBonus(p.distance, gSet.nearEmphasis.load(), gSet.nearRange.load()); // 1.84
         if (gSet.box.load() && style == 3) {
             // 1.24: 3D box — project the eight world corners and draw the 12
             // edges. Same corner bit order as nf::box3DCorners: 1 = +x, 2 = +y,
@@ -1621,7 +1662,7 @@ void drawEsp()
                 if (nf::worldToScreen(st.camera, b3.c[i], width, height, sc[i].x, sc[i].y)) projOk |= 1 << i;
             if (projOk == 0xFF) { // one unreadable corner would tear the cage
                 static const int kEdges[12][2] = { {0,1},{2,3},{4,5},{6,7}, {0,2},{1,3},{4,6},{5,7}, {0,4},{1,5},{2,6},{3,7} };
-                const float thick = locked ? boxLine + 0.6f : boxLine;
+                const float thick = boxLine + nearBonus + (locked ? 0.6f : 0.f);
                 for (const auto& e : kEdges)
                     draw->AddLine(sc[e[0]], sc[e[1]], IM_COL32(0, 0, 0, 95), thick + 2.2f);
                 for (const auto& e : kEdges)
@@ -1634,7 +1675,7 @@ void drawEsp()
             const float cornerR = nf::boxCornerRadius(static_cast<float>(gSet.boxRadiusPx.load()),
                 boxWidth, bottom - top); // 1.38
             drawEspBox(draw, ImVec2(left, top), ImVec2(left + boxWidth, bottom), style, color,
-                static_cast<float>(fillA), cornerR, locked ? boxLine + 0.6f : boxLine, locked, pulse);
+                static_cast<float>(fillA), cornerR, boxLine + nearBonus + (locked ? 0.6f : 0.f), locked, pulse);
         }
         // 1.71: health, shield and overshield bars left of the box.
         drawVitalsBars(draw, left, left + boxWidth, top, bottom, p, distFade * visA);
@@ -1660,7 +1701,8 @@ void drawEsp()
             ImU32 skelColor = color;
             if (gSet.skeletonColorMode.load() == 1) skelColor = scaleColorAlpha(IM_COL32(255, 200, 60, 235), visA);
             else if (gSet.skeletonColorMode.load() == 2) skelColor = scaleColorAlpha(IM_COL32(240, 240, 240, 235), visA);
-            const float skelW = nf::skeletonLineWidth(gSet.skeletonWidthPct.load());
+            const float skelW = nf::skeletonLineWidth(gSet.skeletonWidthPct.load())
+                * nf::nearEmphasisWidthScale(p.distance, gSet.nearEmphasis.load(), gSet.nearRange.load()); // 1.84
             drawEspSkeleton(draw, points, ok, skelColor, skelW, true);
         }
 
@@ -3010,10 +3052,10 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
                 // 1.24: 2D corners / 2D full / filled / 3D box. 1.67: the live
                 // preview below uses the current settings so the style is visible
                 // before it hits the overlay.
-                static const char* kBoxStyles[] = { "Full (2D)", "Corners (2D)", "Filled (2D)", "3D box" };
+                static const char* kBoxStyles[] = { "Full (2D)", "Corners (2D)", "Filled (2D)", "3D box", "Circle", "Diamond", "Capsule", "Hexagon" };
                 int style = gSet.boxStyle.load();
-                if (style < 0 || style > 3) style = 0;
-                if (widgets::comboRow("boxstyle", "Box style", &style, kBoxStyles, 4)) gSet.boxStyle = style;
+                if (!nf::boxShapeStyleValid(style)) style = 0;
+                if (widgets::comboRow("boxstyle", "Box style", &style, kBoxStyles, nf::boxShapeStyleCount())) gSet.boxStyle = style;
                 {
                     const ImVec2 pvPos = ImGui::GetCursorScreenPos();
                     ImDrawList* pdraw = ImGui::GetWindowDrawList();
@@ -3111,6 +3153,14 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
                     if (widgets::sliderRow("boxthick", "Box thickness", &boxLine, 1.f, 4.f, "%.1f px",
                             "Box line width"))
                         gSet.boxThickness = boxLine; // 1.82
+                    toggle("nearemp", "Near emphasis", gSet.nearEmphasis,
+                        "Draw players inside the near range with thicker boxes and bones"); // 1.84
+                    if (gSet.nearEmphasis.load()) {
+                        float nearRange = gSet.nearRange.load();
+                        if (widgets::sliderRow("nearrange", "Near range", &nearRange, 20.f, 150.f, "%.0f m",
+                                "Distance for near emphasis"))
+                            gSet.nearRange = nearRange; // 1.84
+                    }
                     int skelPct = gSet.skeletonWidthPct.load();
                     if (widgets::sliderIntRow("skelw", "Skeleton width", &skelPct, 50, 300, "%d %%",
                             "Bone line thickness (100 = the classic 1.3 px)"))
@@ -3351,6 +3401,12 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
                         float arrowS = gSet.fovArrowSize.load();
                         if (widgets::sliderRow("fovarrowsz", "Arrow size", &arrowS, 4.f, 16.f, "%.0f px"))
                             gSet.fovArrowSize = arrowS;
+                        static const char* kArrowStyles[] = { "Triangle", "Chevron", "Outline" };
+                        int arrowStyle = gSet.fovArrowStyle.load();
+                        if (!nf::fovArrowStyleValid(arrowStyle)) arrowStyle = 0;
+                        if (widgets::comboRow("fovarrowstyle", "Arrow style", &arrowStyle, kArrowStyles,
+                                nf::fovArrowStyleCount(), "Shape of each off-screen arrow"))
+                            gSet.fovArrowStyle = arrowStyle; // 1.84
                         toggle("fovarrowd", "Arrow distance", gSet.fovArrowDistance,
                             "Show metres next to each off-screen arrow");
                     }

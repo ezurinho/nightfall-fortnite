@@ -249,6 +249,18 @@ inline float fovArrowRadiusFor(float settingRadius, float aimFov)
     return 140.f;
 }
 
+// 1.84: off-screen arrow styles: 0 triangle, 1 chevron, 2 outline.
+inline int fovArrowStyleCount() { return 3; }
+inline const char* fovArrowStyleName(int style)
+{
+    switch (style) {
+    case 1: return "Chevron";
+    case 2: return "Outline";
+    default: return "Triangle";
+    }
+}
+inline bool fovArrowStyleValid(int style) { return style >= 0 && style < fovArrowStyleCount(); }
+
 // 1.81: target line from the crosshair to the locked target head.
 struct TargetLine {
     bool visible = false;
@@ -830,6 +842,102 @@ inline float boxThicknessClamp(float px)
     if (px < 1.f) return 1.f;
     if (px > 4.f) return 4.f;
     return px;
+}
+
+// 1.84: box styles: 0 full, 1 corners, 2 filled, 3 3D, 4 circle, 5 diamond,
+// 6 capsule, 7 hexagon.
+inline int boxShapeStyleCount() { return 8; }
+inline const char* boxShapeStyleName(int style)
+{
+    switch (style) {
+    case 1: return "Corners (2D)";
+    case 2: return "Filled (2D)";
+    case 3: return "3D box";
+    case 4: return "Circle";
+    case 5: return "Diamond";
+    case 6: return "Capsule";
+    case 7: return "Hexagon";
+    default: return "Full (2D)";
+    }
+}
+inline bool boxShapeStyleValid(int style) { return style >= 0 && style < boxShapeStyleCount(); }
+
+// 1.84: point count for the extra outline shapes (4-7). Rect styles return 0.
+inline int boxOutlinePointCount(int style)
+{
+    switch (style) {
+    case 4: return 28;
+    case 5: return 4;
+    case 6: return 24;
+    case 7: return 6;
+    default: return 0;
+    }
+}
+
+// 1.84: point on an extra box outline, clockwise from the top. Pure so tests
+// can check bounds and finite coordinates without a window.
+inline bool boxOutlinePoint(int style, float x0, float y0, float x1, float y1, int index,
+    float& x, float& y)
+{
+    if (!std::isfinite(x0) || !std::isfinite(y0) || !std::isfinite(x1) || !std::isfinite(y1))
+        return false;
+    if (x1 < x0) { const float t = x0; x0 = x1; x1 = t; }
+    if (y1 < y0) { const float t = y0; y0 = y1; y1 = t; }
+    const int n = boxOutlinePointCount(style);
+    if (n == 0 || index < 0 || index >= n) return false;
+    const float cx = (x0 + x1) * 0.5f, cy = (y0 + y1) * 0.5f;
+    const float rx = (x1 - x0) * 0.5f, ry = (y1 - y0) * 0.5f;
+    if (style == 4) {
+        const float a = -1.5707963f + 6.2831853f * static_cast<float>(index) / static_cast<float>(n);
+        x = cx + std::cos(a) * rx;
+        y = cy + std::sin(a) * ry;
+        return true;
+    }
+    if (style == 5) {
+        switch (index) {
+        case 0: x = cx; y = y0; return true;
+        case 1: x = x1; y = cy; return true;
+        case 2: x = cx; y = y1; return true;
+        default: x = x0; y = cy; return true;
+        }
+    }
+    if (style == 6) {
+        const float r = rx < ry ? rx : ry;
+        const int half = n / 2;
+        if (index < half) {
+            const float a = 3.14159265f + 3.14159265f * static_cast<float>(index) / static_cast<float>(half - 1);
+            x = cx + std::cos(a) * r;
+            y = (y0 + r) + std::sin(a) * r;
+        } else {
+            const int k = index - half;
+            const float a = 3.14159265f * static_cast<float>(k) / static_cast<float>(half - 1);
+            x = cx + std::cos(a) * r;
+            y = (y1 - r) + std::sin(a) * r;
+        }
+        return true;
+    }
+    if (style == 7) {
+        static const float hx[6] = { 0.f, 1.f, 1.f, 0.f, -1.f, -1.f };
+        static const float hy[6] = { -1.f, -0.5f, 0.5f, 1.f, 0.5f, -0.5f };
+        x = cx + hx[index] * rx;
+        y = cy + hy[index] * ry;
+        return true;
+    }
+    return false;
+}
+
+// 1.84: nearby emphasis: extra box thickness (0 or 0.6 px) and bone width
+// scale (1 or 1.25) for players inside the near range.
+inline float nearEmphasisBonus(double distance, bool enabled, float rangeM)
+{
+    if (!enabled) return 0.f;
+    if (!std::isfinite(distance) || !std::isfinite(rangeM)) return 0.f;
+    if (rangeM <= 0.f || distance < 0.0 || distance > static_cast<double>(rangeM)) return 0.f;
+    return 0.6f;
+}
+inline float nearEmphasisWidthScale(double distance, bool enabled, float rangeM)
+{
+    return nearEmphasisBonus(distance, enabled, rangeM) > 0.f ? 1.25f : 1.f;
 }
 
 // 1.36: skeleton line width in px: percent of the 1.3 px base, clamped to
