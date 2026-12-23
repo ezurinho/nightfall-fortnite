@@ -191,6 +191,7 @@ struct Settings {
     std::atomic<bool> showWeapon{ false };
     std::atomic<bool> showAmmo{ false }; // 1.74: ammo count / reload on the info line
     std::atomic<bool> showState{ true }; // 1.75: crouch / slide / ADS / skydive / glide flags
+    std::atomic<bool> showLevel{ true }; // 1.76: season level on the info line
     std::atomic<bool> aimVisibleOnly{ false };
     std::atomic<bool> triggerVisibleOnly{ false };
     std::atomic<bool> lootWeapons{ true };
@@ -198,6 +199,13 @@ struct Settings {
     std::atomic<bool> lootHeals{ true };
     std::atomic<bool> lootMaterials{ true };
     std::atomic<bool> lootOther{ true };
+    // 1.76: weapon type filters for loot ESP and radar loot blips.
+    std::atomic<bool> lootRifles{ true };
+    std::atomic<bool> lootShotguns{ true };
+    std::atomic<bool> lootSmgs{ true };
+    std::atomic<bool> lootPistols{ true };
+    std::atomic<bool> lootSnipers{ true };
+    std::atomic<bool> lootOtherGuns{ true };
     std::atomic<bool> radarLoot{ false };
     std::atomic<bool> stormEsp{ true }; // 1.74: storm circle on radar + zone HUD chip
 };

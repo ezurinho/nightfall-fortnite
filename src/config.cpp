@@ -303,6 +303,14 @@ void loadSettings(const nlohmann::json& j)
     gSet.stormEsp = jsonBool(s, "storm_esp", gSet.stormEsp.load());
     // 1.75: player state flags on the info line.
     gSet.showState = jsonBool(s, "show_state", gSet.showState.load());
+    // 1.76: player level and loot weapon type filters.
+    gSet.showLevel = jsonBool(s, "show_level", gSet.showLevel.load());
+    gSet.lootRifles = jsonBool(s, "loot_rifles", gSet.lootRifles.load());
+    gSet.lootShotguns = jsonBool(s, "loot_shotguns", gSet.lootShotguns.load());
+    gSet.lootSmgs = jsonBool(s, "loot_smgs", gSet.lootSmgs.load());
+    gSet.lootPistols = jsonBool(s, "loot_pistols", gSet.lootPistols.load());
+    gSet.lootSnipers = jsonBool(s, "loot_snipers", gSet.lootSnipers.load());
+    gSet.lootOtherGuns = jsonBool(s, "loot_other_guns", gSet.lootOtherGuns.load());
     app::gMenuScale = clampInt(static_cast<int>(jsonFloat(s, "menu_scale", static_cast<float>(app::gMenuScale.load()))), 80, 140);
     if (s.contains("name_filter") && s["name_filter"].is_string()) {
         const std::string f = s["name_filter"].get<std::string>();
@@ -392,6 +400,9 @@ void resetSettingsDefaults()
     gSet.lootMaterials = true; gSet.lootOther = true; gSet.radarLoot = false;
     gSet.showAmmo = false; gSet.stormEsp = true;
     gSet.showState = true;
+    gSet.showLevel = true;
+    gSet.lootRifles = true; gSet.lootShotguns = true; gSet.lootSmgs = true;
+    gSet.lootPistols = true; gSet.lootSnipers = true; gSet.lootOtherGuns = true;
     app::gMenuScale = 100;
     for (int i = 0; i < 32; ++i) gSet.nameFilter[i].store(0);
 }
@@ -534,6 +545,13 @@ bool saveSettings(const std::string& path)
         { "show_ammo", gSet.showAmmo.load() },
         { "storm_esp", gSet.stormEsp.load() },
         { "show_state", gSet.showState.load() },
+        { "show_level", gSet.showLevel.load() },
+        { "loot_rifles", gSet.lootRifles.load() },
+        { "loot_shotguns", gSet.lootShotguns.load() },
+        { "loot_smgs", gSet.lootSmgs.load() },
+        { "loot_pistols", gSet.lootPistols.load() },
+        { "loot_snipers", gSet.lootSnipers.load() },
+        { "loot_other_guns", gSet.lootOtherGuns.load() },
         { "menu_scale", app::gMenuScale.load() },
         { "name_filter", std::string(gSet.nameFilter[0].load() == 0 ? "" : nameFilterString()) }
     };
@@ -587,9 +605,11 @@ std::string stateJson(const State& state, const std::string& offsetsBuild)
         pj["has_overshield"] = p.hasOvershield;
         pj["platform"] = p.platform;
         pj["kills"] = p.kills;
+        pj["level"] = p.level;
         pj["weapon"] = p.weapon;
         pj["has_platform"] = p.hasPlatform;
         pj["has_kills"] = p.hasKills;
+        pj["has_level"] = p.hasLevel;
         pj["has_weapon"] = p.hasWeapon;
         pj["ammo"] = p.ammo;
         pj["has_ammo"] = p.hasAmmo;
@@ -599,6 +619,8 @@ std::string stateJson(const State& state, const std::string& offsetsBuild)
         pj["targeting"] = p.targeting;
         pj["skydiving"] = p.skydiving;
         pj["parachute"] = p.parachute;
+        pj["driving"] = p.driving;
+        pj["in_storm"] = p.inStorm;
         j["players"].push_back(pj);
     }
     j["loot"] = state.loot.size();
@@ -741,6 +763,13 @@ std::string exportProfileJson()
         { "show_ammo", gSet.showAmmo.load() },
         { "storm_esp", gSet.stormEsp.load() },
         { "show_state", gSet.showState.load() },
+        { "show_level", gSet.showLevel.load() },
+        { "loot_rifles", gSet.lootRifles.load() },
+        { "loot_shotguns", gSet.lootShotguns.load() },
+        { "loot_smgs", gSet.lootSmgs.load() },
+        { "loot_pistols", gSet.lootPistols.load() },
+        { "loot_snipers", gSet.lootSnipers.load() },
+        { "loot_other_guns", gSet.lootOtherGuns.load() },
         { "menu_scale", app::gMenuScale.load() },
         { "name_filter", std::string(gSet.nameFilter[0].load() == 0 ? "" : nameFilterString()) }
     };
