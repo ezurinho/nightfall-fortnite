@@ -74,6 +74,15 @@ void printState(const State& state)
     } else {
         std::printf("[state] zone n/a\n");
     }
+    if (!state.spectators.empty()) {
+        std::string names;
+        for (const auto& s : state.spectators) {
+            if (!names.empty()) names += ", ";
+            names += s.name;
+            if (s.hasPlatform && !s.platform.empty()) names += " (" + nf::platformShortName(s.platform) + ")";
+        }
+        std::printf("[state] spectators %zu: %s\n", state.spectators.size(), names.c_str());
+    }
 
     const int width = gScreenWidth.load() > 0 ? gScreenWidth.load() : 1920;
     const int height = gScreenHeight.load() > 0 ? gScreenHeight.load() : 1080;
@@ -97,7 +106,7 @@ void printState(const State& state)
             vitals += buf;
         }
         std::string flags = nf::playerStateText(p.crouched, p.sliding, p.targeting,
-            p.skydiving, p.parachute, true, p.driving, p.inStorm);
+            p.skydiving, p.parachute, true, p.driving, p.inStorm, p.redeploy, p.jetpack);
         if (!flags.empty()) flags = "  " + flags;
         std::string lvl;
         if (p.hasLevel) lvl = "  Lv " + std::to_string(p.level);

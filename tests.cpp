@@ -232,6 +232,26 @@ static void testOffsets(const std::string& path)
         CHECK(off.currentVehicle == 0x2DD0u);
         CHECK(off.bIsInAnyStorm == 0x2860u);
         CHECK(off.inStormMask == 0x01u);
+        // 1.77: FName, container, spectator and redeploy/jetpack offsets.
+        CHECK(off.gnames == 0x1C603B00ull);
+        CHECK(off.uobjectClass == 0x20u);
+        CHECK(off.uobjectName == 0x18u);
+        CHECK(off.fname.chunkOff == 0x10u);
+        CHECK(off.fname.entryStride == 2u);
+        CHECK(off.fname.hdrMask == 0x3FFu);
+        CHECK(off.fname.hdrXor == 0x5Fu);
+        CHECK(off.fname.wideBit == 15u);
+        CHECK(off.fname.indexFallback == 0xC67C4A66u);
+        CHECK(off.lootSearchedFlags == 0xD32u);
+        CHECK(off.lootSearchedMask == 0x10u);
+        CHECK(off.lootSearchText == 0xD90u);
+        CHECK(off.lootHighestRarity == 0xD30u);
+        CHECK(off.spectatorItemSize == 0x18u);
+        CHECK(off.spectatorItemState == 0x10u);
+        CHECK(off.bInGliderRedeploy == 0x243Eu);
+        CHECK(off.redeployMask == 0x04u);
+        CHECK(off.bIsUsingJetpack == 0x243Fu);
+        CHECK(off.jetpackMask == 0x40u);
     }
 
     // A file without the world chain keys is rejected with a clear message.
@@ -539,7 +559,7 @@ static void testOffsetsFeed()
 static void testSelfUpdate()
 {
     using namespace app;
-            CHECK(std::string(versionString()) == "1.76");
+            CHECK(std::string(versionString()) == "1.77");
     // 1.10: Simple / Advanced view defaults to Simple and round-trips through config.
     CHECK(app::gSet.advancedView.load() == false);
     // 1.16: null bullet fallback helper + null_aim_fallback persistence.
@@ -805,7 +825,7 @@ static void testSelfUpdate()
         bool parsed = true;
         try { profile = nlohmann::json::parse(profileText); } catch (...) { parsed = false; }
         CHECK(parsed);
-        CHECK(profile.contains("version") && profile["version"] == "1.76");
+        CHECK(profile.contains("version") && profile["version"] == "1.77");
         CHECK(profile.contains("preset"));
         CHECK(profile.contains("settings") && profile["settings"].is_object());
         CHECK(profile["settings"].contains("aim_fov"));
@@ -3702,6 +3722,253 @@ static void testRound20_76()
         CHECK(j["players"][0]["driving"] == true);
         CHECK(j["players"][0]["in_storm"] == true);
     }
+    // 1.77: FName decode helpers.
+    {
+        FNameParams p;
+        CHECK(fnameIndexFromRaw(0) == 0);
+        CHECK(fnameNumberFromRaw(0) == 0);
+        const uint32_t idx = 0x1234;
+        const uint32_t raw = fixture::fnameEncodeIndex(idx);
+        CHECK(fnameIndexFromRaw(raw) == idx);
+        const uint32_t num = 7;
+        const uint32_t rawNum = fixture::fnameEncodeNumber(num);
+        CHECK(fnameNumberFromRaw(rawNum) == num);
+        const std::string text = "Tiered_Chest";
+        const uint32_t len = static_cast<uint32_t>(text.size());
+        const uint32_t hdr = (((len ^ 0x5Fu) & 0x3FFu) << 0);
+        std::vector<uint8_t> entry(2 + len);
+        entry[0] = static_cast<uint8_t>(hdr);
+        entry[1] = static_cast<uint8_t>(hdr >> 8);
+        const std::vector<uint8_t> chars = fixture::fnameEncodeChars(text, false);
+        std::memcpy(entry.data() + 2, chars.data(), chars.size());
+        std::string out;
+        CHECK(fnameDecodeEntry(entry.data(), entry.size(), p, out));
+        CHECK(out == text);
+        const std::string wideText = "FortAthenaSupplyDrop";
+        const uint32_t wlen = static_cast<uint32_t>(wideText.size());
+        const uint32_t whdr = (((wlen ^ 0x5Fu) & 0x3FFu) << 0) | (1u << 15);
+        std::vector<uint8_t> wentry(2 + wlen * 2);
+        wentry[0] = static_cast<uint8_t>(whdr);
+        wentry[1] = static_cast<uint8_t>(whdr >> 8);
+        const std::vector<uint8_t> wchars = fixture::fnameEncodeChars(wideText, true);
+        std::memcpy(wentry.data() + 2, wchars.data(), wchars.size());
+        CHECK(fnameDecodeEntry(wentry.data(), wentry.size(), p, out));
+        CHECK(out == wideText);
+        const uint16_t nhdr = static_cast<uint16_t>((0x5Fu & 0x3FFu) << 0);
+        CHECK(fnameEntryNumbered(nhdr, p));
+        CHECK(!fnameEntryNumbered(static_cast<uint16_t>(hdr), p));
+        CHECK(fnameEntryLen(static_cast<uint16_t>(hdr), p) == len);
+        CHECK(!fnameEntryWide(static_cast<uint16_t>(hdr), p));
+        CHECK(fnameEntryWide(static_cast<uint16_t>(whdr), p));
+        CHECK(!fnameDecodeEntry(nullptr, 0, p, out));
+        CHECK(!fnameDecodeEntry(entry.data(), 1, p, out));
+        CHECK(!fnameDecodeChars(nullptr, 4, false, out));
+        CHECK(!fnameDecodeChars(chars.data(), 0, false, out));
+    }
+    // 1.77: ammo type filters.
+    {
+        CHECK(lootAmmoClass("Ammo: Light Bullets") == LootAmmoClass::Light);
+        CHECK(lootAmmoClass("Light Ammo") == LootAmmoClass::Light);
+        CHECK(lootAmmoClass("Ammo: Medium Bullets") == LootAmmoClass::Medium);
+        CHECK(lootAmmoClass("Medium Ammo") == LootAmmoClass::Medium);
+        CHECK(lootAmmoClass("Ammo: Heavy Bullets") == LootAmmoClass::Heavy);
+        CHECK(lootAmmoClass("Heavy Ammo") == LootAmmoClass::Heavy);
+        CHECK(lootAmmoClass("Ammo: Shells") == LootAmmoClass::Shells);
+        CHECK(lootAmmoClass("Shotgun Ammo") == LootAmmoClass::Shells);
+        CHECK(lootAmmoClass("Ammo: Rockets") == LootAmmoClass::Rockets);
+        CHECK(lootAmmoClass("Explosive Ammo") == LootAmmoClass::Rockets);
+        CHECK(lootAmmoClass("Ammo: Grenades") == LootAmmoClass::Rockets);
+        CHECK(lootAmmoClass("Ammo") == LootAmmoClass::Other);
+        CHECK(lootAmmoClass("") == LootAmmoClass::Other);
+        CHECK(lootAmmoClassVisible(LootAmmoClass::Light, true, false, false, false, false, false));
+        CHECK(lootAmmoClassVisible(LootAmmoClass::Medium, false, true, false, false, false, false));
+        CHECK(lootAmmoClassVisible(LootAmmoClass::Heavy, false, false, true, false, false, false));
+        CHECK(lootAmmoClassVisible(LootAmmoClass::Shells, false, false, false, true, false, false));
+        CHECK(lootAmmoClassVisible(LootAmmoClass::Rockets, false, false, false, false, true, false));
+        CHECK(lootAmmoClassVisible(LootAmmoClass::Other, false, false, false, false, false, true));
+        CHECK(!lootAmmoClassVisible(LootAmmoClass::Light, false, true, true, true, true, true));
+        LootFilter f;
+        CHECK(f.passes("Ammo: Shells", 1, 5.0));
+        f.ammoShells = false;
+        CHECK(!f.passes("Ammo: Shells", 1, 5.0));
+        CHECK(f.passes("Ammo: Light Bullets", 1, 5.0));
+        f.ammoLight = false;
+        CHECK(!f.passes("Ammo: Light Bullets", 1, 5.0));
+        CHECK(f.passes("Ammo: Medium Bullets", 1, 5.0));
+        f.ammoMedium = false;
+        CHECK(!f.passes("Ammo: Medium Bullets", 1, 5.0));
+        CHECK(f.passes("Ammo: Heavy Bullets", 1, 5.0));
+        f.ammoHeavy = false;
+        CHECK(!f.passes("Ammo: Heavy Bullets", 1, 5.0));
+        CHECK(f.passes("Ammo: Rockets", 1, 5.0));
+        f.ammoRockets = false;
+        CHECK(!f.passes("Ammo: Rockets", 1, 5.0));
+        CHECK(f.passes("Ammo", 1, 5.0));
+        f.ammoOther = false;
+        CHECK(!f.passes("Ammo", 1, 5.0));
+        CHECK(f.passes("Assault Rifle", 3, 5.0));
+    }
+    // 1.77: container class helpers and filter.
+    {
+        CHECK(isPickupClass("FortPickup"));
+        CHECK(isPickupClass("FortPickupAthena"));
+        CHECK(!isPickupClass("FortPickupEffect"));
+        CHECK(!isPickupClass("FortPickupCapsuleComponent"));
+        CHECK(isContainerClass("BuildingContainer"));
+        CHECK(isContainerClass("Tiered_Chest"));
+        CHECK(isContainerClass("Tiered_Ammo"));
+        CHECK(isContainerClass("SupplyLlama"));
+        CHECK(isSupplyDropClass("FortAthenaSupplyDrop"));
+        CHECK(isVehicleClass("Valet_BasicCar_C"));
+        CHECK(isVehicleClass("FortAthenaVehicle"));
+        CHECK(isVehicleClass("MeatballVehicle"));
+        CHECK(!isVehicleClass("FortPlayerPawnAthena"));
+        std::string label;
+        CHECK(containerKindFromClass("Tiered_Chest", "", label) == ContainerKind::Chest && label == "Chest");
+        CHECK(containerKindFromClass("Tiered_Ammo", "", label) == ContainerKind::AmmoBox && label == "Ammo Box");
+        CHECK(containerKindFromClass("SupplyLlama", "", label) == ContainerKind::Llama && label == "Llama");
+        CHECK(containerKindFromClass("BuildingContainer", "Ammo Box", label) == ContainerKind::AmmoBox && label == "Ammo Box");
+        CHECK(containerKindFromClass("BuildingContainer", "Chest", label) == ContainerKind::Chest && label == "Chest");
+        CHECK(containerKindFromClass("BuildingContainer", "", label) == ContainerKind::Generic && label == "Container");
+        CHECK(vehicleLabelFromClass("Valet_BasicCar_C") == "Car");
+        CHECK(vehicleLabelFromClass("Motorboat_C") == "Boat");
+        CHECK(vehicleLabelFromClass("Biplane_C") == "Plane");
+        CHECK(vehicleLabelFromClass("FortAthenaVehicle") == "Vehicle");
+        ContainerFilter cf;
+        CHECK(cf.passes(ContainerKind::Chest, 10.0));
+        CHECK(cf.passes(ContainerKind::AmmoBox, 10.0));
+        CHECK(cf.passes(ContainerKind::Llama, 10.0));
+        CHECK(cf.passes(ContainerKind::SupplyDrop, 10.0));
+        CHECK(cf.passes(ContainerKind::Vehicle, 10.0));
+        CHECK(!cf.passes(ContainerKind::Chest, 250.0));
+        cf.chests = false;
+        CHECK(!cf.passes(ContainerKind::Chest, 10.0));
+        CHECK(cf.passes(ContainerKind::AmmoBox, 10.0));
+        cf.ammo = false; cf.llamas = false; cf.supply = false; cf.vehicles = false;
+        CHECK(!cf.passes(ContainerKind::AmmoBox, 10.0));
+        CHECK(!cf.passes(ContainerKind::Llama, 10.0));
+        CHECK(!cf.passes(ContainerKind::SupplyDrop, 10.0));
+        CHECK(!cf.passes(ContainerKind::Vehicle, 10.0));
+        cf.maxDistance = 0.f; cf.chests = true;
+        CHECK(cf.passes(ContainerKind::Chest, 999.0));
+    }
+    // 1.77: spectator list text.
+    {
+        std::vector<Spectator> list;
+        CHECK(spectatorListText(list).empty());
+        list.push_back({ "Alice", "Windows", true });
+        CHECK(spectatorListText(list) == "Alice (PC)");
+        list.push_back({ "Bob", "PS5", true });
+        CHECK(spectatorListText(list) == "Alice (PC), Bob (PS)");
+        list.push_back({ "Cara", "", false });
+        list.push_back({ "Dan", "XboxSeriesX", true });
+        CHECK(spectatorListText(list, 2) == "Alice (PC), Bob (PS) +2");
+        CHECK(spectatorListText(list, 3).find("Cara") != std::string::npos);
+        CHECK(spectatorListText(list, 0) == "Alice (PC) +3");
+    }
+    // 1.77: redeploy and jetpack flags.
+    {
+        CHECK(playerStateText(false, false, false, false, false, true, false, false, true, false) == "redeploy");
+        CHECK(playerStateText(false, false, false, false, false, true, false, false, false, true) == "jetpack");
+        CHECK(playerStateText(false, false, false, false, false, true, true, true, true, true)
+            == "driving \u00b7 storm \u00b7 redeploy \u00b7 jetpack");
+        CHECK(playerStateText(true, true, true, true, true, false, true, true, true, true).empty());
+    }
+    // 1.77: new settings round-trip, defaults and save to offsets.json.
+    {
+        resetSettingsDefaults();
+        CHECK(!gSet.containerEsp.load());
+        CHECK(gSet.containerChests.load() && gSet.containerAmmo.load() && gSet.containerLlamas.load()
+            && gSet.containerSupply.load() && gSet.containerVehicles.load());
+        CHECK(gSet.containerRange.load() == 200.f);
+        CHECK(gSet.containerDistance.load());
+        CHECK(!gSet.radarContainers.load());
+        CHECK(gSet.lootAmmoLight.load() && gSet.lootAmmoMedium.load() && gSet.lootAmmoHeavy.load()
+            && gSet.lootAmmoShells.load() && gSet.lootAmmoRockets.load() && gSet.lootAmmoOther.load());
+        gSet.containerEsp = true;
+        gSet.containerChests = false;
+        gSet.containerAmmo = false;
+        gSet.containerLlamas = false;
+        gSet.containerSupply = false;
+        gSet.containerVehicles = false;
+        gSet.containerRange = 123.f;
+        gSet.containerDistance = false;
+        gSet.radarContainers = true;
+        gSet.lootAmmoLight = false;
+        gSet.lootAmmoMedium = false;
+        gSet.lootAmmoHeavy = false;
+        gSet.lootAmmoShells = false;
+        gSet.lootAmmoRockets = false;
+        gSet.lootAmmoOther = false;
+        const std::string bundle = exportProfileJson();
+        const nlohmann::json parsed = nlohmann::json::parse(bundle);
+        CHECK(parsed["settings"].contains("container_esp") && parsed["settings"]["container_esp"] == true);
+        CHECK(parsed["settings"].contains("container_chests") && parsed["settings"]["container_chests"] == false);
+        CHECK(parsed["settings"].contains("container_ammo") && parsed["settings"]["container_ammo"] == false);
+        CHECK(parsed["settings"].contains("container_llamas") && parsed["settings"]["container_llamas"] == false);
+        CHECK(parsed["settings"].contains("container_supply") && parsed["settings"]["container_supply"] == false);
+        CHECK(parsed["settings"].contains("container_vehicles") && parsed["settings"]["container_vehicles"] == false);
+        CHECK(parsed["settings"].contains("container_range") && parsed["settings"]["container_range"] == 123.f);
+        CHECK(parsed["settings"].contains("container_distance") && parsed["settings"]["container_distance"] == false);
+        CHECK(parsed["settings"].contains("radar_containers") && parsed["settings"]["radar_containers"] == true);
+        CHECK(parsed["settings"].contains("loot_ammo_light") && parsed["settings"]["loot_ammo_light"] == false);
+        CHECK(parsed["settings"].contains("loot_ammo_medium") && parsed["settings"]["loot_ammo_medium"] == false);
+        CHECK(parsed["settings"].contains("loot_ammo_heavy") && parsed["settings"]["loot_ammo_heavy"] == false);
+        CHECK(parsed["settings"].contains("loot_ammo_shells") && parsed["settings"]["loot_ammo_shells"] == false);
+        CHECK(parsed["settings"].contains("loot_ammo_rockets") && parsed["settings"]["loot_ammo_rockets"] == false);
+        CHECK(parsed["settings"].contains("loot_ammo_other") && parsed["settings"]["loot_ammo_other"] == false);
+        resetSettingsDefaults();
+        CHECK(!gSet.containerEsp.load() && gSet.containerChests.load() && gSet.lootAmmoLight.load());
+        std::string error;
+        CHECK(importProfileJsonText(bundle, error));
+        CHECK(gSet.containerEsp.load() == true && !gSet.containerChests.load() && !gSet.lootAmmoLight.load());
+        CHECK(gSet.containerRange.load() == 123.f && gSet.radarContainers.load() == true);
+        loadSettings(nlohmann::json::parse(R"({"settings":{"container_esp":false,"container_chests":true,"loot_ammo_shells":false,"radar_containers":true}})"));
+        CHECK(!gSet.containerEsp.load() && gSet.containerChests.load() && !gSet.lootAmmoShells.load() && gSet.radarContainers.load());
+        std::error_code ec;
+        const std::filesystem::path savePath = std::filesystem::temp_directory_path(ec)
+            / ("nightfall-container-test-" + std::to_string(GetCurrentProcessId()) + ".json");
+        {
+            std::ofstream out(savePath, std::ios::binary | std::ios::trunc);
+            out << "{\"meta\":{\"build\":\"test\"},\"settings\":{}}\n";
+        }
+        resetSettingsDefaults();
+        gSet.containerEsp = true;
+        gSet.containerVehicles = false;
+        gSet.lootAmmoRockets = false;
+        CHECK(saveSettings(savePath.string()));
+        nlohmann::json saved;
+        {
+            std::ifstream in(savePath, std::ios::binary);
+            in >> saved;
+        }
+        CHECK(saved["settings"].contains("container_esp") && saved["settings"]["container_esp"] == true);
+        CHECK(saved["settings"].contains("container_vehicles") && saved["settings"]["container_vehicles"] == false);
+        CHECK(saved["settings"].contains("loot_ammo_rockets") && saved["settings"]["loot_ammo_rockets"] == false);
+        resetSettingsDefaults();
+        loadSettings(saved);
+        CHECK(gSet.containerEsp.load() == true && !gSet.containerVehicles.load() && !gSet.lootAmmoRockets.load());
+        std::filesystem::remove(savePath, ec);
+        resetSettingsDefaults();
+    }
+    // 1.77: --info JSON carries spectators, containers, redeploy and jetpack.
+    {
+        State st;
+        Player p;
+        p.name = "A";
+        p.redeploy = true; p.jetpack = true;
+        st.players.push_back(p);
+        st.spectators.push_back({ "Watcher", "Windows", true });
+        st.containers.push_back({ 0x1, ContainerKind::Chest, "Chest", { 1, 2, 3 }, 4.0, 4 });
+        const nlohmann::json j = nlohmann::json::parse(stateJson(st, "test"));
+        CHECK(j["players"][0]["redeploy"] == true);
+        CHECK(j["players"][0]["jetpack"] == true);
+        CHECK(j["spectators"].size() == 1);
+        CHECK(j["spectators"][0]["name"] == "Watcher");
+        CHECK(j["spectators"][0]["platform"] == "Windows");
+        CHECK(j["spectators"][0]["has_platform"] == true);
+        CHECK(j["containers"] == 1);
+    }
 }
 
 static std::string fixtureReadFile(const std::wstring& path)
@@ -3773,9 +4040,10 @@ static void testProcessFixture()
     const uintptr_t fixtureBase = field("base");
     const uintptr_t region = field("region");
     const uintptr_t engineRva = field("engine_rva");
+    const uintptr_t fnameRva = field("fname_rva");
     const uintptr_t patternRva = field("pattern_rva");
     CHECK(fixturePid != 0 && fixturePid != GetCurrentProcessId());
-    CHECK(fixtureBase != 0 && region != 0 && engineRva != 0 && patternRva != 0);
+    CHECK(fixtureBase != 0 && region != 0 && engineRva != 0 && fnameRva != 0 && patternRva != 0);
 
     // attach() finds the fixture by module name; attachPid() by pid.
     wraith::Process proc;
@@ -3857,6 +4125,19 @@ static void testProcessFixture()
     off.rarityIndex = oRarityIndex;
     off.spectators = oSpectators;
     off.spectatorArray = oSpectatorArray;
+    off.spectatorItemSize = oSpectatorItemSize;
+    off.spectatorItemState = oSpectatorItemState;
+    off.gnames = fnameRva;
+    off.uobjectClass = oUObjectClass;
+    off.uobjectName = oUObjectName;
+    off.lootSearchedFlags = oLootSearchedFlags;
+    off.lootSearchedMask = 0x10;
+    off.lootSearchText = oLootSearchText;
+    off.lootHighestRarity = oLootHighestRarity;
+    off.bInGliderRedeploy = oIsRedeploy;
+    off.redeployMask = 0x04;
+    off.bIsUsingJetpack = oIsJetpack;
+    off.jetpackMask = 0x40;
     off.health = oHealth;
     off.maxHealth = oMaxHealth;
     off.shield = oShield;
@@ -3962,6 +4243,7 @@ static void testProcessFixture()
         CHECK(self->hasKills && self->kills == 7);
         CHECK(self->hasLevel && self->level == 42); // 1.76
         CHECK(!self->driving && !self->inStorm); // 1.76
+        CHECK(!self->redeploy && !self->jetpack); // 1.77
         CHECK(self->hasWeapon && self->weapon == "Assault_Rifle");
         CHECK(self->hasAmmo && self->ammo == 24 && !self->reloading);
         CHECK(!self->crouched && !self->sliding && !self->targeting && !self->skydiving && !self->parachute);
@@ -3987,6 +4269,7 @@ static void testProcessFixture()
         CHECK(enemy->hasKills && enemy->kills == 3);
         CHECK(enemy->hasLevel && enemy->level == 7); // 1.76
         CHECK(enemy->driving && enemy->inStorm); // 1.76
+        CHECK(enemy->redeploy && enemy->jetpack); // 1.77
         CHECK(enemy->hasWeapon && enemy->weapon == "Pump_Shotgun");
         CHECK(enemy->hasAmmo && enemy->ammo == 5 && enemy->reloading);
         CHECK(enemy->crouched && enemy->sliding && enemy->targeting && enemy->skydiving && enemy->parachute);
@@ -4009,6 +4292,7 @@ static void testProcessFixture()
         CHECK(!alt->hasKills && alt->kills == 0);
         CHECK(!alt->hasLevel && alt->level == 0); // 1.76: negative level rejected
         CHECK(!alt->driving && !alt->inStorm); // 1.76
+        CHECK(!alt->redeploy && !alt->jetpack); // 1.77
         CHECK(!alt->hasWeapon && alt->weapon.empty());
         CHECK(!alt->hasAmmo && alt->ammo == 0 && !alt->reloading);
         CHECK(!alt->crouched && !alt->sliding && !alt->targeting && !alt->skydiving && !alt->parachute);
@@ -4035,6 +4319,7 @@ static void testProcessFixture()
         nf::Offsets noInfo = off;
         noInfo.platform = 0; noInfo.killScore = 0;
         noInfo.seasonLevel = 0; noInfo.currentVehicle = 0; noInfo.bIsInAnyStorm = 0;
+        noInfo.bInGliderRedeploy = 0; noInfo.bIsUsingJetpack = 0;
         noInfo.weaponCurrent = 0; noInfo.weaponData = 0; noInfo.weaponItemName = 0;
         noInfo.weaponAmmo = 0; noInfo.weaponReloading = 0;
         noInfo.bIsCrouched = 0; noInfo.bIsSliding = 0; noInfo.bIsSkydiving = 0;
@@ -4047,7 +4332,7 @@ static void testProcessFixture()
         for (const auto& p : plain)
             CHECK(!p.hasPlatform && !p.hasKills && !p.hasLevel && !p.hasWeapon && !p.hasAmmo
                 && !p.crouched && !p.sliding && !p.targeting && !p.skydiving && !p.parachute
-                && !p.driving && !p.inStorm);
+                && !p.driving && !p.inStorm && !p.redeploy && !p.jetpack);
         nf::SafeZone noZone;
         CHECK(!game.readZone(noZone));
         CHECK(!noZone.valid);
@@ -4108,6 +4393,63 @@ static void testProcessFixture()
         CHECK_NEAR(loot[0].location.y, 2100.0, 1e-6);
         CHECK_NEAR(loot[0].location.z, 320.0, 1e-6);
         CHECK_NEAR(loot[0].distance, std::sqrt(200.0 * 200.0 + 100.0 * 100.0 + 80.0 * 80.0) / 100.0, 1e-6);
+    }
+
+    // 1.77: spectator list with names and platforms.
+    {
+        std::vector<nf::Spectator> specs;
+        CHECK(game.readSpectators(specs));
+        CHECK(specs.size() == 2);
+        if (specs.size() == 2) {
+            CHECK(specs[0].name == "Enemy 42");
+            CHECK(specs[0].hasPlatform && specs[0].platform == "PS5");
+            CHECK(specs[1].name == "Alt");
+            CHECK(!specs[1].hasPlatform && specs[1].platform.empty());
+        }
+    }
+
+    // 1.77: container walk with FName class names.
+    {
+        std::vector<nf::LootItem> worldLoot;
+        std::vector<nf::ContainerItem> containers;
+        CHECK(game.readWorld(worldLoot, containers, cam));
+        CHECK(worldLoot.size() == 1);
+        CHECK(containers.size() == 5);
+        int chests = 0, ammo = 0, supply = 0, vehicles = 0;
+        bool sawSearched = false, sawEffect = false;
+        for (const auto& c : containers) {
+            if (c.kind == nf::ContainerKind::Chest) { ++chests; CHECK(c.label == "Chest"); }
+            if (c.kind == nf::ContainerKind::AmmoBox) { ++ammo; CHECK(c.label == "Ammo Box"); }
+            if (c.kind == nf::ContainerKind::SupplyDrop) { ++supply; CHECK(c.label == "Supply Drop"); }
+            if (c.kind == nf::ContainerKind::Vehicle) { ++vehicles; CHECK(c.label == "Car"); }
+            if (c.actor == region + kChestSearchedActor) sawSearched = true;
+            if (c.actor == region + kPickupEffectActor) sawEffect = true;
+            if (c.actor == region + kChestActor) {
+                CHECK(c.kind == nf::ContainerKind::Chest);
+                CHECK(c.rarity == 4);
+                CHECK_NEAR(c.location.x, 1400.0, 1e-6);
+                CHECK_NEAR(c.distance, std::sqrt(400.0 * 400.0 + 100.0 * 100.0 + 80.0 * 80.0) / 100.0, 1e-6);
+            }
+            if (c.actor == region + kChestNumberedActor) CHECK(c.kind == nf::ContainerKind::Chest);
+        }
+        CHECK(chests == 2);
+        CHECK(ammo == 1);
+        CHECK(supply == 1);
+        CHECK(vehicles == 1);
+        CHECK(!sawSearched && !sawEffect);
+    }
+
+    // 1.77: without GNames the old pickup-only walk still works.
+    {
+        nf::Offsets noNames = off;
+        noNames.gnames = 0;
+        game.setOffsets(noNames);
+        std::vector<nf::LootItem> worldLoot;
+        std::vector<nf::ContainerItem> containers;
+        CHECK(game.readWorld(worldLoot, containers, cam));
+        CHECK(worldLoot.size() == 1);
+        CHECK(containers.empty());
+        game.setOffsets(off);
     }
 
     // Swapping offsets on a live Game works, and a bad gEngine fails bootstrap.
