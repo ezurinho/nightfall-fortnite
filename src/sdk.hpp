@@ -685,7 +685,7 @@ struct NearbyRow {
     bool bot = false;
 };
 
-inline std::vector<NearbyRow> nearbyPlayerRows(const std::vector<Player>& players, size_t maxRows = 8)
+inline std::vector<NearbyRow> nearbyPlayerRows(const std::vector<Player>& players, size_t maxRows = 8, int unit = 0)
 {
     std::vector<const Player*> list;
     for (const auto& p : players) {
@@ -706,7 +706,7 @@ inline std::vector<NearbyRow> nearbyPlayerRows(const std::vector<Player>& player
         row.distance = p->distance;
         row.visible = p->visible;
         row.bot = p->bot;
-        std::string detail = std::to_string(static_cast<int>(std::lround(p->distance))) + " m";
+        std::string detail = distanceLabel(p->distance, unit);
         if (p->hasLevel && p->level > 0) detail += " \u00b7 Lv " + std::to_string(p->level);
         const std::string state = playerStateText(p->crouched, p->sliding, p->targeting,
             p->skydiving, p->parachute, true, p->driving, p->inStorm, p->redeploy, p->jetpack,

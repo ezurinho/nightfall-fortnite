@@ -264,8 +264,9 @@ void aimStep(nf::Game& game, const nf::Camera& cam, uintptr_t mePawn,
     // can neither arm nor keep the latch while the game is unfocused.
     AimLatch& latch = aimLatch();
     const bool usable = gSet.aimbot.load() && !gMenuOpen.load() && !gPanic.load() && gameForeground();
-    const bool down = keyDown(gSet.aimKey.load())
-        || (gSet.aimKey2.load() != 0 && keyDown(gSet.aimKey2.load())); // 1.79: secondary aim key
+    const bool key1Down = keyDown(gSet.aimKey.load());
+    const bool key2Down = gSet.aimKey2.load() != 0 && keyDown(gSet.aimKey2.load()); // 1.79: secondary aim key
+    const bool down = key1Down || key2Down;
     if (gSet.aimToggle.load()) {
         if (!usable) latch.latched = false;
         else if (down && !latch.prevKey) latch.latched = !latch.latched;
@@ -296,7 +297,9 @@ void aimStep(nf::Game& game, const nf::Camera& cam, uintptr_t mePawn,
     const nf::Player* self = selfPlayer(players);
     const bool useProjectile = gSet.aimProjectile.load() && self && self->hasProjectile
         && self->projectileSpeed > 0.f;
-    const int hitbox = tuning.hitbox;
+    int hitbox = tuning.hitbox;
+    const int key2Hitbox = gSet.aimKey2Hitbox.load(); // 1.86: secondary aim key hitbox
+    if (key2Down && key2Hitbox > 0 && key2Hitbox <= nf::aimHitboxCount()) hitbox = key2Hitbox - 1;
     const float fovPx = tuning.fov;
     const float sticky = gSet.aimSticky.load();
     const ULONGLONG now = GetTickCount64();
@@ -495,7 +498,8 @@ void triggerStep(const nf::Camera& cam, uintptr_t mePawn,
         trig.target = 0;
         return;
     }
-    if (now - trig.lastShot < 60) return;
+    const int cooldownMs = nf::triggerCooldownClamp(gSet.triggerCooldownMs.load()); // 1.86
+    if (cooldownMs > 0 && !(now - trig.lastShot >= static_cast<ULONGLONG>(cooldownMs))) return;
     // 1.39: tap mode — after a shot the trigger re-arms only once the
     // crosshair leaves a target, and not before the tap cadence elapses.
     if (gSet.triggerFireMode.load() == 1) {

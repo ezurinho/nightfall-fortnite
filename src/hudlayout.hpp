@@ -43,13 +43,15 @@ inline bool hudShowPeak(float current, float peak)
 // "  pk N" suffix is appended so narrow screens keep the 1.52 peak hint
 // without clipping (43 chars at worst fit 370 px at 15 px).
 inline std::string hudNarrowText(bool worldOk, size_t players, double nearest,
-    bool cameraOk, float fps, float peak = 0.f)
+    bool cameraOk, float fps, float peak = 0.f, int unit = 0)
 {
     char text[192]{};
-    if (nearest >= 0.0)
-        std::snprintf(text, sizeof(text), "world %s  p %zu  %.0f m  cam %s  %.0f fps",
-            worldOk ? "ok" : "none", players, nearest, cameraOk ? "ok" : "none", fps);
-    else
+    if (nearest >= 0.0) {
+        const double value = unit == 1 ? nearest * 3.280839895 : nearest;
+        const char* suffix = unit == 1 ? "ft" : "m";
+        std::snprintf(text, sizeof(text), "world %s  p %zu  %.0f %s  cam %s  %.0f fps",
+            worldOk ? "ok" : "none", players, value, suffix, cameraOk ? "ok" : "none", fps);
+    } else
         std::snprintf(text, sizeof(text), "world %s  p %zu  cam %s  %.0f fps",
             worldOk ? "ok" : "none", players, cameraOk ? "ok" : "none", fps);
     std::string out(text);

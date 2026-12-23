@@ -31,12 +31,14 @@ struct Settings {
     std::atomic<int> menuKey{ VK_INSERT };
     std::atomic<int> aimKey{ VK_RBUTTON };
     std::atomic<int> aimKey2{ 0 }; // 1.79: secondary aim key (0 = none)
+    std::atomic<int> aimKey2Hitbox{ 0 }; // 1.86: 0 same as main, 1..5 hitbox + 1
     std::atomic<int> triggerKey{ VK_XBUTTON2 };
     std::atomic<bool> esp{ true };
     std::atomic<bool> box{ true };
     std::atomic<bool> snaplines{ false };
     std::atomic<bool> names{ true };
     std::atomic<bool> distance{ true };
+    std::atomic<int> distanceUnit{ 0 }; // 1.86: 0 metres, 1 feet
     std::atomic<bool> skeleton{ true };
     std::atomic<bool> teamCheck{ true };
     std::atomic<bool> showBots{ false };
@@ -48,11 +50,15 @@ struct Settings {
     std::atomic<float> maxDistance{ 400.f };
     std::atomic<float> triggerRadius{ 4.f };
     std::atomic<int> triggerDelay{ 120 };
+    std::atomic<int> triggerCooldownMs{ 60 }; // 1.86: min ms between trigger shots
     std::atomic<int> boxStyle{ 0 }; // 1.4: 0 full, 1 corners, 2 filled
     std::atomic<bool> badges{ true }; // 1.4: BOT / KNOCKED badges above the box
     std::atomic<bool> visibleOnly{ false }; // 1.5: only draw/aim at players the visibility heuristic says are on screen
     std::atomic<bool> radar{ true };
     std::atomic<bool> radarCone{ true };
+    std::atomic<int> radarConeLength{ 100 }; // 1.86: view cone length percent (25-100)
+    std::atomic<bool> radarRings{ true }; // 1.86: inner range rings
+    std::atomic<bool> radarBorderOnly{ false }; // 1.86: skip radar backdrop fill
     std::atomic<bool> smartRadar{ true }; // 1.8: dim radar blips for players outside the camera view
     std::atomic<float> radarSize{ 170.f };
     std::atomic<float> radarRange{ 150.f };
@@ -167,7 +173,7 @@ struct Settings {
     std::atomic<float> boxThickness{ 1.8f }; // 1.82: box line thickness
     std::atomic<bool> nearEmphasis{ false }; // 1.84: heavier boxes and bones near range
     std::atomic<float> nearRange{ 75.f };    // 1.84: near emphasis range m
-    std::atomic<int> fovCircleStyle{ 0 };
+    std::atomic<int> fovCircleStyle{ 0 }; // 1.86: 0 solid, 1 dashed, 2 gradient, 3 RGB rotating
     // 1.39: trigger fire mode (0 hold, 1 tap) + ms between shots in tap mode.
     std::atomic<int> triggerFireMode{ 0 };
     std::atomic<int> triggerTapMs{ 250 };

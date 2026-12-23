@@ -1,5 +1,27 @@
 # nightfall changelog
 
+## 1.86 - distance units, FOV styles, radar display
+
+- Distance units: new `Distance units` dropdown chooses Metres or Feet.
+  All distance labels (ESP, loot, containers, radar, HUD, arrows, preview and
+  nearby list) use the chosen unit. Setting: `distance_unit` 0 Metres, 1 Feet.
+- FOV circle: `FOV circle style` now has Gradient and RGB rotating in
+  addition to Solid and Dashed (four styles). RGB rotating stops with Reduce
+  motion. Setting: `fov_circle_style` values 2-3.
+- Radar display: new `Range rings` toggle, `View cone length` slider
+  (25-100%) and `Border only` toggle. Settings: `radar_rings`,
+  `radar_cone_length`, `radar_border_only`.
+- Aimbot: new `Key 2 hitbox` dropdown picks a separate hitbox while the second
+  aim key is held (Same as main, Head, Neck, Chest, Pelvis, Closest bone).
+  Setting: `aim_key2_hitbox` values 0-5.
+- Triggerbot: new `Cooldown ms` slider (0-1000, default 60) replaces the fixed
+  60 ms wait. Setting: `trigger_cooldown_ms`.
+- UI: distance descriptions no longer say metres when Feet is selected.
+- No new memory offsets: 1.86 uses local settings and existing render paths.
+- Preview tool: the ESP scene shows feet labels, gradient FOV circle and radar
+  rings / cone; the Radar page shows the view cone length slider.
+- Version 1.86 everywhere; 7439 checks.
+
 ## 1.85 - aim hitboxes, skeleton style, radar blips
 
 - Aim hitboxes: `Hitbox` now has Pelvis and Closest bone in addition to Head,

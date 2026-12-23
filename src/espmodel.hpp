@@ -16,6 +16,24 @@
 
 namespace nf {
 
+// 1.86: distance units: 0 metres, 1 feet.
+inline int distanceUnitCount() { return 2; }
+inline const char* distanceUnitName(int unit) { return unit == 1 ? "Feet" : "Metres"; }
+inline bool distanceUnitValid(int unit) { return unit >= 0 && unit <= distanceUnitCount() - 1; }
+inline const char* distanceUnitSuffix(int unit) { return unit == 1 ? "ft" : "m"; }
+inline double distanceUnitValue(double metres, int unit)
+{
+    if (!std::isfinite(metres)) return 0.0;
+    if (!(metres >= 0.0)) metres = 0.0;
+    return unit == 1 ? metres * 3.280839895 : metres;
+}
+inline std::string distanceLabel(double metres, int unit, bool compact = false)
+{
+    const int value = static_cast<int>(std::lround(distanceUnitValue(metres, unit)));
+    if (compact) return std::to_string(value) + distanceUnitSuffix(unit);
+    return std::to_string(value) + " " + distanceUnitSuffix(unit);
+}
+
 // 1.4: radar blip. The old radar culled on a square (|x| > range || |z| > range)
 // and then placed the dot outside the circle. This clamps to the circle radius
 // and tells the caller when the blip sits on the rim (target beyond range).
@@ -371,14 +389,12 @@ inline std::string namePlaceholder(const std::string& name, int index, bool zero
 }
 
 // 1.15: locked target badge for the HUD. Empty when nothing is locked.
-inline std::string targetBadge(const std::string& name, double distance, bool locked)
+inline std::string targetBadge(const std::string& name, double distance, bool locked, int unit = 0)
 {
     if (!locked) return "";
     std::string n = name.empty() ? std::string("target") : name;
     if (n.size() > 18) n = n.substr(0, 15) + "...";
-    int d = static_cast<int>(distance + 0.5);
-    if (d < 0) d = 0;
-    return "locked  " + n + "  " + std::to_string(d) + " m";
+    return "locked  " + n + "  " + distanceLabel(distance, unit);
 }
 
 // 1.16: null bullet fallback. When the locked aim target disappears, keep a
@@ -838,6 +854,19 @@ inline int fovDashSegments(float radiusPx)
     return n;
 }
 
+// 1.86: FOV circle styles: 0 solid, 1 dashed, 2 gradient, 3 RGB rotating.
+inline int fovCircleStyleCount() { return 4; }
+inline const char* fovCircleStyleName(int style)
+{
+    switch (style) {
+    case 1: return "Dashed";
+    case 2: return "Gradient";
+    case 3: return "RGB rotating";
+    default: return "Solid";
+    }
+}
+inline bool fovCircleStyleValid(int style) { return style >= 0 && style <= fovCircleStyleCount() - 1; }
+
 // 1.37: box fill alpha from the fill percent: 0 = no fill, 100 = the classic
 // solid look. Clamped, mapped into the 15-120 alpha band used by the painter.
 inline int boxFillAlpha(int fillPct)
@@ -1115,6 +1144,29 @@ inline const char* aimHitboxName(int hitbox)
 }
 inline bool aimHitboxValid(int hitbox) { return hitbox >= 0 && hitbox <= aimHitboxCount() - 1; }
 
+// 1.86: secondary aim key hitbox: 0 same as main, 1..5 hitbox + 1.
+inline int aimKey2HitboxCount() { return 6; }
+inline const char* aimKey2HitboxName(int mode)
+{
+    switch (mode) {
+    case 1: return "Head";
+    case 2: return "Neck";
+    case 3: return "Chest";
+    case 4: return "Pelvis";
+    case 5: return "Closest bone";
+    default: return "Same as main";
+    }
+}
+inline bool aimKey2HitboxValid(int mode) { return mode >= 0 && mode <= aimKey2HitboxCount() - 1; }
+
+// 1.86: trigger cooldown ms clamp (0-1000), pure.
+inline int triggerCooldownClamp(int ms)
+{
+    if (ms <= 0) return 0;
+    if (ms >= 1000) return 1000;
+    return ms;
+}
+
 // 1.79: aim deadzone. True when the target is inside the deadzone radius, so
 // the aimbot leaves the mouse alone and does not fight small hand movement.
 inline bool aimDeadzoneBlock(float dx, float dy, float deadzone)
@@ -1206,6 +1258,13 @@ inline RadarCenter radarCenter(float width, float height, float radius, int corn
     const bool top = corner == 2 || corner == 3;
     return { right ? width - margin - radius : margin + radius,
         top ? margin + radius : height - margin - radius };
+}
+
+// 1.86: radar view cone length percent (25-100), pure.
+inline float radarConeLengthScale(int pct)
+{
+    const int clamped = pct <= 25 ? 25 : (pct >= 100 ? 100 : pct);
+    return static_cast<float>(clamped) / 100.f;
 }
 
 // 1.78: half length of a radar grid line at fraction f of the radius.
@@ -1405,14 +1464,15 @@ inline int aimReactionTotalMs(int configuredMs, float smoothingPercent)
 // 1.54: optional session peak. Same 10 % and 1 fps gap as the HUD chip, so the
 // strip stays silent at a steady frame rate and only names a real spike.
 inline std::string hudStripText(bool worldOk, size_t players, double nearest,
-    bool cameraOk, float fps, const char* profile, float peak = 0.f)
+    bool cameraOk, float fps, const char* profile, float peak = 0.f, int unit = 0)
 {
     char text[256]{};
-    if (nearest >= 0.0)
-        std::snprintf(text, sizeof(text), "%s | %s | %zu players | nearest %.0f m | %s | %.0f fps",
+    if (nearest >= 0.0) {
+        const std::string nearText = distanceLabel(nearest, unit);
+        std::snprintf(text, sizeof(text), "%s | %s | %zu players | nearest %s | %s | %.0f fps",
             profile ? profile : "nightfall", worldOk ? "world ok" : "no world", players,
-            nearest, cameraOk ? "camera ok" : "no camera", fps);
-    else
+            nearText.c_str(), cameraOk ? "camera ok" : "no camera", fps);
+    } else
         std::snprintf(text, sizeof(text), "%s | %s | %zu players | %s | %.0f fps",
             profile ? profile : "nightfall", worldOk ? "world ok" : "no world", players,
             cameraOk ? "camera ok" : "no camera", fps);
@@ -1512,7 +1572,7 @@ struct HudStatusModel {
 };
 
 inline HudStatusModel hudStatusModel(bool worldOk, size_t players, double nearest,
-    bool cameraOk, float fps, float peak = 0.f)
+    bool cameraOk, float fps, float peak = 0.f, int unit = 0)
 {
     HudStatusModel m;
     if (!worldOk) m.tone = 2;
@@ -1521,9 +1581,7 @@ inline HudStatusModel hudStatusModel(bool worldOk, size_t players, double neares
     m.segments.push_back({ "world", worldOk ? "ok" : "none", worldOk ? 1 : 2 });
     m.segments.push_back({ "players", std::to_string(players), players > 0 ? 1 : 0 });
     if (nearest >= 0.0) {
-        char buf[32]{};
-        std::snprintf(buf, sizeof(buf), "%.0f m", nearest);
-        m.segments.push_back({ "nearest", buf, 0 });
+        m.segments.push_back({ "nearest", distanceLabel(nearest, unit), 0 });
     }
     m.segments.push_back({ "camera", cameraOk ? "ok" : "none", cameraOk ? 1 : 2 });
     char fpsBuf[32]{};
@@ -1623,13 +1681,11 @@ inline bool lootVisible(int rarity, double distance, int minRarity, float maxDis
 }
 
 // Loot label with an optional distance: "Ranger AR  42 m".
-inline std::string lootLabel(const std::string& raw, size_t maxLen, double distance, bool showDistance)
+inline std::string lootLabel(const std::string& raw, size_t maxLen, double distance, bool showDistance, int unit = 0)
 {
     std::string out = lootShortName(raw, maxLen);
     if (!showDistance || !std::isfinite(distance) || distance < 0.0) return out;
-    char buf[24]{};
-    std::snprintf(buf, sizeof(buf), "  %.0f m", distance);
-    return out + buf;
+    return out + "  " + distanceLabel(distance, unit);
 }
 
 // Alpha for a player the visibility check marks as hidden. Visible players
@@ -2288,7 +2344,7 @@ inline std::string zoneTimerText(float seconds)
     return buf;
 }
 
-inline std::string zoneChipText(const ZoneView& v)
+inline std::string zoneChipText(const ZoneView& v, int unit = 0)
 {
     if (!v.valid) return {};
     std::string out = "ZONE ";
@@ -2297,10 +2353,10 @@ inline std::string zoneChipText(const ZoneView& v)
     if (v.paused) out += " \u00b7 paused " + zoneTimerText(v.timeLeft);
     else if (v.shrinking) out += " \u00b7 shrink " + zoneTimerText(v.timeLeft);
     else if (v.timeLeft > 0.f) out += " \u00b7 next " + zoneTimerText(v.timeLeft);
-    out += " \u00b7 " + std::to_string(static_cast<int>(std::lround(v.distanceM))) + " m";
+    out += " \u00b7 " + distanceLabel(v.distanceM, unit);
     out += v.inside ? " \u00b7 inside" : " \u00b7 outside";
     if (v.hasNext && !v.nextInside && v.nextDistanceM > 0.f)
-        out += " \u00b7 next " + std::to_string(static_cast<int>(std::lround(v.nextDistanceM))) + " m";
+        out += " \u00b7 next " + distanceLabel(v.nextDistanceM, unit);
     return out;
 }
 
