@@ -1,5 +1,27 @@
 # nightfall changelog
 
+## 1.80 - loot buckets, smart heals, hide loot on ADS, team ID
+
+- Loot categories split: new `Throwables`, `Consumables` and `Traps / utility`
+  toggles in Advanced > Visuals > LOOT CATEGORIES. "Grenade" is now a
+  throwable, "Grenade Launcher" stays a weapon and "Ammo: Grenades" stays ammo.
+  Settings: `loot_throwables`, `loot_consumables`, `loot_traps`.
+- Smart heals: new `Smart heals` toggle plus `Health below` and `Shield below`
+  sliders (0-100). Health items show when health is below the health
+  threshold, shield items show when shield is below the shield threshold, and
+  items that heal both show when either stat is low. Local vitals only; when
+  no vitals are read, all heals show. Settings: `smart_heals`,
+  `smart_health_threshold`, `smart_shield_threshold`. Applied to loot ESP and
+  radar loot.
+- Hide loot on ADS: new `Hide loot on ADS` toggle hides loot and container ESP
+  and radar loot / container blips while the local player aims down sights.
+  Setting: `loot_ads_hide`.
+- Team ID: new `Team ID` toggle in Advanced > Visuals > PLAYER INFO adds
+  `Team N` to the info line in ESP, HUD target chip and preview panel. Setting:
+  `show_team`.
+- No new memory offsets: 1.80 uses local settings and existing player fields.
+- Version 1.80 everywhere; 6872 checks.
+
 ## 1.79 - aim feel, trigger distance, battle mode, compass bar
 
 - Aim feel: new `Deadzone px` slider (0-30) leaves the mouse alone inside a
