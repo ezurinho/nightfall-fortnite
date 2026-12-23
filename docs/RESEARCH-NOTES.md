@@ -1585,3 +1585,52 @@ Sources checked: Calamari Fortnite External, R6NFAS feature list, DEVIN
 Fortnite DMA, Lunar Fortnite, public radar / ESP guide pages and the existing
 44.10 SDK data. Live Fortnite verification is still not possible in this
 environment.
+
+## 1.84 research: box shapes, near emphasis, arrow styles
+
+What was still missing or weak after 1.83:
+
+- Box style had only full, corners, filled and 3D. Public tools list circle,
+  diamond, capsule and hexagon boxes.
+- Close players looked the same as far players; public tools list nearby
+  emphasis that draws close threats heavier.
+- Off-screen arrows had one fixed triangle shape; public tools list triangle,
+  chevron and outlined arrows.
+- The `box_style` load clamp still stopped at 3, so the new shape values would
+  have been reset on reload.
+
+Research findings:
+
+- Lunar lists box styles square, corners, circle, diamond, capsule and
+  hexagon, plus seven head shapes and radar styles.
+- DEVIN DMA lists nearby emphasis (players within 75 m drawn heavier) and
+  triangle, chevron or outlined off-screen arrows.
+- CoreLabs and fncheat list box style, box thickness, filled boxes and
+  snaplines from center / top / bottom. 1.83 already covered the snapline
+  endpoints and visible-only filter.
+- zadeyo settings guide recommends sensible ESP and radar ranges; near
+  emphasis uses a 20-150 m range with a 75 m default.
+- No new offsets are needed: box shapes are pure screen-space points, near
+  emphasis uses the existing distance, and arrow styles only change the draw
+  path.
+
+Decisions:
+
+- Add four outline shapes: Circle (28 points), Diamond (4), Capsule (24) and
+  Hexagon (6). They use the same dark underlay and thickness as the existing
+  boxes. Locked targets get a gold outline in the same shape instead of the
+  rectangular corner brackets.
+- Near emphasis adds 0.6 px to the box line and scales skeleton width by 1.25
+  inside the range. It is off by default and keeps the old look when off.
+- Arrow style defaults to Triangle. Chevron draws two arms with a dark
+  underlay; Outline draws a closed triangle stroke with no fill.
+- Raise the `box_style` load clamp to the full style count (0-7) and cover it
+  with export/import and save/load tests.
+- Still skipped: reload / ammo bars (no magazine size offset), view direction
+  (needs player rotation), rank ESP (no simple field), weapon rarity
+  (DisplayTier is not EFortRarity), radar square layout and distance units.
+
+Sources checked: Calamari Fortnite External, DEVIN Fortnite DMA, Lunar
+Fortnite, CoreLabs Disconnect Fortnite External, fncheat feature list, zadeyo
+settings guide and the existing 44.10 SDK data. Live Fortnite verification is
+still not possible in this environment.

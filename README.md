@@ -5,11 +5,13 @@ Read-only external overlay for **Fortnite** (Unreal Engine 5,
 rights, follows a public pointer chain, and draws in its own layered window.
 No DLL injection, no hooks, no writes to the game process.
 
-[![Download nightfall.exe](https://img.shields.io/badge/Download-v1.83-2f855a?style=for-the-badge&logo=github)](https://github.com/ezurinho/nightfall-fortnite/releases/latest)
+[![Download nightfall.exe](https://img.shields.io/badge/Download-v1.84-2f855a?style=for-the-badge&logo=github)](https://github.com/ezurinho/nightfall-fortnite/releases/latest)
 
 ## What it does
 
-- **ESP**: corner boxes with a 1-4 px thickness slider, 16-bone skeleton,
+- **ESP**: full, corner, filled, 3D, circle, diamond, capsule and hexagon
+  boxes with a 1-4 px thickness slider and near emphasis (heavier boxes and
+  bones inside 20-150 m), 16-bone skeleton,
   names, distance, snaplines with four anchors (bottom, corner, top,
   crosshair), three endpoints (feet, middle, head) and a visible-only filter,
   head marker shapes (dot, circle, cross, box) with a 2-8 px size slider,
@@ -62,8 +64,8 @@ No DLL injection, no hooks, no writes to the game process.
   The FOV circle and FOV arrows now follow the weapon profile FOV. Optional
   filled FOV circle and deadzone ring help tuning. Optional target line draws
   a line from the crosshair to the locked target. FOV arrows can use a custom
-  radius (0 = aim FOV), size and optional distance labels. Moves the mouse with
-  relative `SendInput`.
+  radius (0 = aim FOV), size, triangle / chevron / outline style and optional
+  distance labels. Moves the mouse with relative `SendInput`.
 - **Triggerbot**: delayed, randomized click inside a pixel radius. Tests the
   chosen hitbox plus head, neck, spine and pelvis, and has its own visible-only
   filter. Safety toggles: scoped only, head only, never while holding LMB and
@@ -93,13 +95,14 @@ No DLL injection, no hooks, no writes to the game process.
   has a storm row and falls back to the camera position when the local root is
   missing. The HUD adds a "watching: ..." line under the spectator badge.
 - **Current settings**: hit chain window slider (300-2000 ms), three profile
-  quick slots, aim toggle, head marker shape and size, trigger-requires-aim, per-weapon aim
+  quick slots, aim toggle, head marker shape and size, box style shapes, near
+  emphasis and range, trigger-requires-aim, per-weapon aim
   profiles, projectile lead, deadzone, max speed, filled FOV, deadzone circle,
   second aim key, trigger scoped / head / LMB / shotgun safety, trigger max
   distance, battle mode and range, compass bar, loot rarity,
   range, category, throwables / consumables / traps, smart heals with health
   and shield thresholds, hide loot on ADS, loot FOV with radius, circle, dot
-  mode and dot size, target line, FOV arrow radius / size / distance, weapon
+  mode and dot size, target line, FOV arrow radius / size / style / distance, weapon
   type and ammo type filters, container ESP with kind toggles and range, radar
   compass, north-up mode, grid, corner position, distance labels, blip size,
   background opacity, bearing lines, blip outlines, snapline anchor, end and
@@ -131,7 +134,7 @@ The release exe is unsigned.
 
 ```bat
 build.bat        :: build nightfall.exe
-tests.bat        :: headless checks (7023 checks, 0 failures at 1.83)
+tests.bat        :: headless checks (7278 checks, 0 failures at 1.84)
 ```
 
 Start Fortnite, get in a match, then run `run.bat` (`--no-console`).
@@ -179,7 +182,7 @@ docs/                offsets notes, render previews, research notes
 
 ## Tested and not tested
 
-- Tested headless: `tests.bat` prints **7023 checks, 0 failures** at 1.83.
+- Tested headless: `tests.bat` prints **7278 checks, 0 failures** at 1.84.
   The checks cover projection, name decrypt, JSON, offsets loading, humanize
   helpers, FName decode, radar basis and compass angles, loot filters,
   categories, throwables / consumables / traps, smart heals thresholds, hide
@@ -187,7 +190,8 @@ docs/                offsets notes, render previews, research notes
   FOV arrow radius, radar distance labels, blip size, background opacity, box
   thickness, crosshair snapline, head marker shapes and size, segmented and
   right-side bars, snapline end and visible-only mode, radar bearing lines and
-  blip outlines, snapline style 3 save/load fix, weapon types and ammo types,
+  blip outlines, snapline style 3 save/load fix, box shape points, near
+  emphasis, arrow styles, weapon types and ammo types,
   container filters and class names,
   aim profiles, projectile lead, aim deadzone, max speed, trigger distance,
   shotgun-only trigger, battle mode, compass bar, radar grid and corners,
@@ -218,11 +222,10 @@ docs/                offsets notes, render previews, research notes
   `--verify` in a match. The FName decoder, container class names, the
   weapon FText layout, the vehicle pointer and the safe zone component scan
   may differ in live builds; the reader falls back to empty text, hides the
-  field or keeps the pickup-only loot walk. 1.83 adds no new memory offsets;
-  head marker shapes and size, segmented or right-side bars, snapline end and
-  visible-only mode, radar bearing lines and blip outlines are local settings
-  and existing render paths. The 1.83 config fix keeps `snapline_style` value 3
-  when settings load.
+  field or keeps the pickup-only loot walk. 1.84 adds no new memory offsets;
+  circle, diamond, capsule and hexagon box styles, near emphasis and the
+  triangle / chevron / outline arrow styles are local settings and existing
+  render paths.
 - **The packaged exe was not launched on the user's PC** in this round. The
   build and tests ran headless.
 - A read-only external overlay still has a visible process handle and window to

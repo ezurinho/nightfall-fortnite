@@ -559,7 +559,7 @@ static void testOffsetsFeed()
 static void testSelfUpdate()
 {
     using namespace app;
-            CHECK(std::string(versionString()) == "1.83");
+            CHECK(std::string(versionString()) == "1.84");
     // 1.10: Simple / Advanced view defaults to Simple and round-trips through config.
     CHECK(app::gSet.advancedView.load() == false);
     // 1.16: null bullet fallback helper + null_aim_fallback persistence.
@@ -825,7 +825,7 @@ static void testSelfUpdate()
         bool parsed = true;
         try { profile = nlohmann::json::parse(profileText); } catch (...) { parsed = false; }
         CHECK(parsed);
-        CHECK(profile.contains("version") && profile["version"] == "1.83");
+        CHECK(profile.contains("version") && profile["version"] == "1.84");
         CHECK(profile.contains("preset"));
         CHECK(profile.contains("settings") && profile["settings"].is_object());
         CHECK(profile["settings"].contains("aim_fov"));
@@ -4748,6 +4748,133 @@ static void testRound26_83()
     }
 }
 
+static void testRound27_84()
+{
+    using namespace nf;
+    using namespace app;
+    // 1.84: box shapes, near emphasis and arrow style helpers.
+    {
+        CHECK(boxShapeStyleCount() == 8);
+        CHECK(std::string(boxShapeStyleName(0)) == "Full (2D)");
+        CHECK(std::string(boxShapeStyleName(1)) == "Corners (2D)");
+        CHECK(std::string(boxShapeStyleName(2)) == "Filled (2D)");
+        CHECK(std::string(boxShapeStyleName(3)) == "3D box");
+        CHECK(std::string(boxShapeStyleName(4)) == "Circle");
+        CHECK(std::string(boxShapeStyleName(5)) == "Diamond");
+        CHECK(std::string(boxShapeStyleName(6)) == "Capsule");
+        CHECK(std::string(boxShapeStyleName(7)) == "Hexagon");
+        CHECK(std::string(boxShapeStyleName(99)) == "Full (2D)");
+        CHECK(boxShapeStyleValid(0) && boxShapeStyleValid(4) && boxShapeStyleValid(7));
+        CHECK(!boxShapeStyleValid(-1) && !boxShapeStyleValid(8));
+        CHECK(boxOutlinePointCount(0) == 0 && boxOutlinePointCount(3) == 0);
+        CHECK(boxOutlinePointCount(4) == 28 && boxOutlinePointCount(5) == 4);
+        CHECK(boxOutlinePointCount(6) == 24 && boxOutlinePointCount(7) == 6);
+        float x = 0.f, y = 0.f;
+        CHECK(boxOutlinePoint(4, 0.f, 0.f, 100.f, 200.f, 0, x, y));
+        CHECK_NEAR(x, 50.f, 0.02f);
+        CHECK_NEAR(y, 0.f, 0.02f);
+        CHECK(boxOutlinePoint(5, 0.f, 0.f, 100.f, 200.f, 1, x, y));
+        CHECK(x == 100.f && y == 100.f);
+        CHECK(boxOutlinePoint(6, 0.f, 0.f, 100.f, 200.f, 0, x, y));
+        CHECK_NEAR(x, 0.f, 0.01f);
+        CHECK_NEAR(y, 50.f, 0.01f);
+        CHECK(boxOutlinePoint(6, 0.f, 0.f, 100.f, 200.f, 12, x, y));
+        CHECK_NEAR(x, 100.f, 0.01f);
+        CHECK_NEAR(y, 150.f, 0.01f);
+        CHECK(boxOutlinePoint(7, 0.f, 0.f, 100.f, 200.f, 0, x, y));
+        CHECK(x == 50.f && y == 0.f);
+        CHECK(boxOutlinePoint(7, 0.f, 0.f, 100.f, 200.f, 3, x, y));
+        CHECK(x == 50.f && y == 200.f);
+        CHECK(!boxOutlinePoint(0, 0.f, 0.f, 100.f, 200.f, 0, x, y));
+        CHECK(!boxOutlinePoint(4, 0.f, 0.f, 100.f, 200.f, -1, x, y));
+        CHECK(!boxOutlinePoint(4, 0.f, 0.f, 100.f, 200.f, 28, x, y));
+        for (int style = 4; style != 8; ++style) {
+            const int n = boxOutlinePointCount(style);
+            for (int i = 0; i != n; ++i) {
+                CHECK(boxOutlinePoint(style, 0.f, 0.f, 100.f, 200.f, i, x, y));
+                CHECK(x >= -0.01f && std::max(-0.01f, std::min(100.01f, x)) == x);
+                CHECK(y >= -0.01f && std::max(-0.01f, std::min(200.01f, y)) == y);
+            }
+        }
+    }
+    {
+        CHECK(nearEmphasisBonus(10.0, false, 75.f) == 0.f);
+        CHECK(nearEmphasisBonus(10.0, true, 75.f) == 0.6f);
+        CHECK(nearEmphasisBonus(75.0, true, 75.f) == 0.6f);
+        CHECK(nearEmphasisBonus(75.1, true, 75.f) == 0.f);
+        CHECK(nearEmphasisBonus(-1.0, true, 75.f) == 0.f);
+        CHECK(nearEmphasisBonus(std::nan(""), true, 75.f) == 0.f);
+        CHECK(nearEmphasisBonus(10.0, true, 0.f) == 0.f);
+        CHECK(nearEmphasisWidthScale(10.0, true, 75.f) == 1.25f);
+        CHECK(nearEmphasisWidthScale(100.0, true, 75.f) == 1.f);
+        CHECK(nearEmphasisWidthScale(10.0, false, 75.f) == 1.f);
+    }
+    {
+        CHECK(fovArrowStyleCount() == 3);
+        CHECK(std::string(fovArrowStyleName(0)) == "Triangle");
+        CHECK(std::string(fovArrowStyleName(1)) == "Chevron");
+        CHECK(std::string(fovArrowStyleName(2)) == "Outline");
+        CHECK(std::string(fovArrowStyleName(9)) == "Triangle");
+        CHECK(fovArrowStyleValid(0) && fovArrowStyleValid(2));
+        CHECK(!fovArrowStyleValid(-1) && !fovArrowStyleValid(3));
+    }
+    // 1.84: new settings defaults, round-trip, clamp and save.
+    {
+        resetSettingsDefaults();
+        CHECK(gSet.boxStyle.load() == 0);
+        CHECK(!gSet.nearEmphasis.load() && gSet.nearRange.load() == 75.f);
+        CHECK(gSet.fovArrowStyle.load() == 0);
+        gSet.boxStyle = 7;
+        gSet.nearEmphasis = true;
+        gSet.nearRange = 42.f;
+        gSet.fovArrowStyle = 2;
+        const std::string bundle = exportProfileJson();
+        const nlohmann::json parsed = nlohmann::json::parse(bundle);
+        CHECK(parsed["settings"]["box_style"] == 7);
+        CHECK(parsed["settings"]["near_emphasis"] == true);
+        CHECK(parsed["settings"]["near_range"] == 42.f);
+        CHECK(parsed["settings"]["fov_arrow_style"] == 2);
+        resetSettingsDefaults();
+        std::string error;
+        CHECK(importProfileJsonText(bundle, error));
+        CHECK(gSet.boxStyle.load() == 7 && gSet.nearEmphasis.load() && gSet.nearRange.load() == 42.f);
+        CHECK(gSet.fovArrowStyle.load() == 2);
+        loadSettings(nlohmann::json::parse(R"({"settings":{"box_style":99,"near_range":1,"fov_arrow_style":9}})"));
+        CHECK(gSet.boxStyle.load() == 7 && gSet.nearRange.load() == 20.f && gSet.fovArrowStyle.load() == 2);
+        loadSettings(nlohmann::json::parse(R"({"settings":{"box_style":-3,"near_range":999,"fov_arrow_style":-2}})"));
+        CHECK(gSet.boxStyle.load() == 0 && gSet.nearRange.load() == 150.f && gSet.fovArrowStyle.load() == 0);
+        std::error_code ec;
+        const std::filesystem::path savePath = std::filesystem::temp_directory_path(ec)
+            / ("nightfall-184-test-" + std::to_string(GetCurrentProcessId()) + ".json");
+        {
+            std::ofstream out(savePath, std::ios::binary | std::ios::trunc);
+            const std::string init = "{\"meta\":{\"build\":\"test\"},\"settings\":{}}\n";
+            out.write(init.data(), static_cast<std::streamsize>(init.size()));
+        }
+        resetSettingsDefaults();
+        gSet.boxStyle = 6;
+        gSet.nearEmphasis = true;
+        gSet.nearRange = 55.f;
+        gSet.fovArrowStyle = 1;
+        CHECK(saveSettings(savePath.string()));
+        nlohmann::json saved;
+        {
+            std::ifstream in(savePath, std::ios::binary);
+            in >> saved;
+        }
+        CHECK(saved["settings"]["box_style"] == 6);
+        CHECK(saved["settings"]["near_emphasis"] == true);
+        CHECK(saved["settings"]["near_range"] == 55.f);
+        CHECK(saved["settings"]["fov_arrow_style"] == 1);
+        resetSettingsDefaults();
+        loadSettings(saved);
+        CHECK(gSet.boxStyle.load() == 6 && gSet.nearEmphasis.load());
+        CHECK(gSet.nearRange.load() == 55.f && gSet.fovArrowStyle.load() == 1);
+        std::filesystem::remove(savePath, ec);
+        resetSettingsDefaults();
+    }
+}
+
 static std::string fixtureReadFile(const std::wstring& path)
 {
     std::ifstream in(path, std::ios::binary);
@@ -5330,6 +5457,7 @@ int main(int argc, char** argv)
     testRound24_81();
     testRound25_82();
     testRound26_83();
+    testRound27_84();
     // 1.70: offsets refresh schedule while waiting for the game.
     {
         CHECK(!nf::offsetsRefreshDue(0, false));
