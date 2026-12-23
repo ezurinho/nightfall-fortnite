@@ -240,6 +240,33 @@ inline FovArrow fovArrow(float lateralM, float forwardM, float centerX, float ce
     return out;
 }
 
+// 1.81: off-screen arrow radius. 0 means use the aim FOV, with the old 140 px
+// fallback when the FOV is too small.
+inline float fovArrowRadiusFor(float settingRadius, float aimFov)
+{
+    if (std::isfinite(settingRadius) && settingRadius > 0.f) return settingRadius;
+    if (std::isfinite(aimFov) && aimFov > 40.f) return aimFov;
+    return 140.f;
+}
+
+// 1.81: target line from the crosshair to the locked target head.
+struct TargetLine {
+    bool visible = false;
+    float x0 = 0.f, y0 = 0.f;
+    float x1 = 0.f, y1 = 0.f;
+};
+
+inline TargetLine targetLineTo(float cx, float cy, float tx, float ty, bool enabled, bool valid)
+{
+    TargetLine out;
+    if (!enabled || !valid) return out;
+    if (!std::isfinite(cx) || !std::isfinite(cy) || !std::isfinite(tx) || !std::isfinite(ty)) return out;
+    out.visible = true;
+    out.x0 = cx; out.y0 = cy;
+    out.x1 = tx; out.y1 = ty;
+    return out;
+}
+
 // 1.9: nearest enemy distance for the HUD chip. Returns -1 when none.
 inline double nearestDistance(const double* distances, int count)
 {
@@ -1605,6 +1632,26 @@ inline std::string playerStateText(bool crouched, bool sliding, bool targeting, 
     return out;
 }
 
+// 1.81: health numbers for the info line: "75 HP · 50 SH". Missing or
+// disabled parts are skipped. Bad values clamp to 0..999.
+inline std::string playerVitalsText(bool hasHealth, float health,
+    bool hasShield, float shield, bool enabled = true)
+{
+    if (!enabled) return {};
+    const auto stat = [](float value) {
+        if (!std::isfinite(value)) return 0;
+        const long v = std::lround(value);
+        return static_cast<int>(std::max(0L, std::min(999L, v)));
+    };
+    std::string out;
+    if (hasHealth) out = std::to_string(stat(health)) + " HP";
+    if (hasShield) {
+        if (!out.empty()) out += " \u00b7 ";
+        out += std::to_string(stat(shield)) + " SH";
+    }
+    return out;
+}
+
 // 1.75: clip a UTF-8 string to maxLen bytes without splitting a code point.
 inline std::string clipText(const std::string& raw, size_t maxLen)
 {
@@ -1651,6 +1698,17 @@ inline bool smartHealVisible(const std::string& raw, float health, float shield,
 inline bool adsHideActive(bool enabled, bool targeting)
 {
     return enabled && targeting;
+}
+
+// 1.81: loot FOV keeps items inside a circle around the screen centre.
+inline bool lootInFov(float sx, float sy, float cx, float cy, float radius, bool enabled)
+{
+    if (!enabled || radius <= 0.f) return true;
+    if (!std::isfinite(sx) || !std::isfinite(sy) || !std::isfinite(cx)
+        || !std::isfinite(cy) || !std::isfinite(radius)) return true;
+    const float dx = sx - cx;
+    const float dy = sy - cy;
+    return dx * dx + dy * dy <= radius * radius;
 }
 
 // Classifies a loot label by common item words. The order matters: ammo,

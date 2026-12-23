@@ -1438,3 +1438,60 @@ Sources checked: fcheats Ghost ESP page, Lunar Fortnite page, ESHUB feature
 list, Calamari Fortnite External page, Sint Fortnite page, CoreLabs Fortnite
 page, ExeEdge Fortnite page, and the existing 44.10 SDK data. Live Fortnite
 verification is still not possible in this environment.
+
+## 1.81 research: loot FOV, dot mode, target line, health numbers, arrow tuning
+
+What was still missing or weak after 1.80:
+
+- Loot ESP had category, rarity and range filters but no screen-space loot
+  FOV. Public tools list Loot FOV radius, Loot FOV circle, Loot FOV dot mode
+  and dot size.
+- Aimbot had FOV arrows but no target line and no arrow radius, size or
+  distance controls. Public tools list target line, off-screen arrows with
+  adjustable radius / size and arrow distance labels.
+- Player info had health and shield bars but no numeric health / shield text.
+  Public tools list health numbers on the ESP info line.
+- The menu search box kept old text after the menu closed, while the active
+  filter was cleared; reopening the menu showed old text that did nothing.
+
+Research findings:
+
+- ESHUB Loot ESP and Harmony feature lists name Hide Loot On ADS, Loot FOV Dot
+  Mode, Loot FOV Radius, Loot Dot Size, Show Loot FOV Circle and Loot Text
+  Scale. 1.80 added Hide Loot On ADS; the rest of the loot display pack was
+  still missing.
+- Calamari, Zenith, ExeEdge, EldroMods SMBIOS, Solar Services and Elys list
+  off-screen arrows with adjustable radius / size and optional distance labels.
+  Calamari and Spectra DMA also list a target line as an aim guide.
+- Spectra DMA lists health numbers and team tags; 1.80 already added team ID,
+  so health numbers completes that info pair.
+- The existing reader already exposes player health, shield and aim target
+  head position, so 1.81 needs no new memory offsets.
+
+Decisions:
+
+- Loot FOV is a screen-space circle around the crosshair. Items and containers
+  outside the circle are skipped. Radius is 60-900 px. The optional circle uses
+  a soft cyan ring so it does not look like the gold aim FOV. Dot mode hides
+  loot labels and draws dots only, with a 2-8 px dot size slider.
+- Target line draws from the screen centre to the locked target head, with a
+  dark outline, gold line and small head dot. It only draws when the target is
+  locked and on screen. It is off by default.
+- FOV arrow radius 0 keeps the old automatic rule (aim FOV, or 140 px when the
+  FOV is too small). Size scales the triangle up and down. Arrow distance
+  draws metres next to each off-screen arrow. All off by default except size 7.
+- Health numbers show `75 HP · 50 SH` on the info line in ESP, HUD target
+  chip and preview panel. Values clamp to 0-999 and missing parts are skipped.
+  It is off by default.
+- Menu fix: move the search buffer beside the open state and clear it when
+  the menu closes, matching the cleared filter.
+- Skipped this round: view-direction / Looking At You (needs player rotation,
+  not in the current reader), reload / ammo bars (no verified magazine size
+  offset), square radar layout, rank ESP (no simple rank field in the 44.10
+  `AFortPlayerStateAthena` dump), and loot text scale / fade range.
+
+Sources checked: ESHUB Loot ESP page, Harmony Fortnite and Squad feature lists,
+Calamari Fortnite External and radar guide pages, Zenith Fortnite page,
+ExeEdge Fortnite External page, EldroMods SMBIOS Fortnite docs, Spectra DMA
+page, Solar Services and Elys feature lists, and the existing 44.10 SDK data.
+Live Fortnite verification is still not possible in this environment.

@@ -5,7 +5,7 @@ Read-only external overlay for **Fortnite** (Unreal Engine 5,
 rights, follows a public pointer chain, and draws in its own layered window.
 No DLL injection, no hooks, no writes to the game process.
 
-[![Download nightfall.exe](https://img.shields.io/badge/Download-v1.80-2f855a?style=for-the-badge&logo=github)](https://github.com/ezurinho/nightfall-fortnite/releases/latest)
+[![Download nightfall.exe](https://img.shields.io/badge/Download-v1.81-2f855a?style=for-the-badge&logo=github)](https://github.com/ezurinho/nightfall-fortnite/releases/latest)
 
 ## What it does
 
@@ -14,18 +14,20 @@ No DLL injection, no hooks, no writes to the game process.
   the visibility check marks as hidden. Optional health, shield and overshield
   bars sit left of the box when the `player.Health` / `player.Shield` offsets
   are in `offsets.json` (they ship in the default file). Optional info line
-  with season level, platform, kills, team ID, held weapon, ammo / reload state
-  and player state flags (crouch, slide, ADS, skydive, glide, driving, storm,
-  redeploy, jetpack, talking, reboot).
+  with season level, platform, kills, team ID, health numbers, held weapon,
+  ammo / reload state and player state flags (crouch, slide, ADS, skydive,
+  glide, driving, storm, redeploy, jetpack, talking, reboot).
 - **Loot ESP**: names, rarity colors and optional distance labels, with a
   minimum rarity filter, its own loot range, category filters (weapons, ammo,
   heals, throwables, consumables, traps / utility, materials, other), weapon
   type filters (rifles, shotguns, SMGs, pistols, snipers, other guns) and ammo
-  type filters (light, medium, heavy, shells, rockets, other). Optional smart
-  heals show health items only when your health is low and shield items only
-  when your shield is low, using two 0-100 sliders. Optional hide loot on ADS
-  clears loot and container ESP plus radar loot / container blips while you
-  aim down sights.
+  type filters (light, medium, heavy, shells, rockets, other). Optional Loot
+  FOV limits loot and containers to a circle around the crosshair (60-900 px),
+  with an optional screen circle and a dot mode with adjustable dot size.
+  Optional smart heals show health items only when your health is low and
+  shield items only when your shield is low, using two 0-100 sliders. Optional
+  hide loot on ADS clears loot and container ESP plus radar loot / container
+  blips while you aim down sights.
 - **Container ESP**: chests, ammo boxes, supply llamas, supply drops,
   vehicles, vending machines, campfires, nitro barrels and ziplines. Reads
   actor class names from the FName pool, skips searched containers and draws a
@@ -49,7 +51,9 @@ No DLL injection, no hooks, no writes to the game process.
   and gravity. New deadzone slider leaves the mouse alone inside a small ring,
   new max speed slider caps the aim step, and a second aim key can be bound.
   The FOV circle and FOV arrows now follow the weapon profile FOV. Optional
-  filled FOV circle and deadzone ring help tuning. Moves the mouse with
+  filled FOV circle and deadzone ring help tuning. Optional target line draws
+  a line from the crosshair to the locked target. FOV arrows can use a custom
+  radius (0 = aim FOV), size and optional distance labels. Moves the mouse with
   relative `SendInput`.
 - **Triggerbot**: delayed, randomized click inside a pixel radius. Tests the
   chosen hitbox plus head, neck, spine and pelvis, and has its own visible-only
@@ -64,7 +68,8 @@ No DLL injection, no hooks, no writes to the game process.
   layout, a menu scale from 80% to 140%, and a working search box. Simple view
   shows only the basic options; Advanced has all fine settings, key binds,
   offsets, profiles and runtime info. The switch is in the header and the
-  choice is saved.
+  choice is saved. Closing the menu clears the search box, so old search text
+  never stays on screen.
 - **HUD stats strip**: fps, 1% low, peak fps, average frame time, local clock,
   uptime, session hits, best chain, peak hits per minute and a `LOW` fps warning.
   Optional top-centre compass bar with N / E / S / W, 15-degree ticks and the
@@ -84,11 +89,13 @@ No DLL injection, no hooks, no writes to the game process.
   second aim key, trigger scoped / head / LMB / shotgun safety, trigger max
   distance, battle mode and range, compass bar, loot rarity,
   range, category, throwables / consumables / traps, smart heals with health
-  and shield thresholds, hide loot on ADS, weapon type and ammo type filters,
-  container ESP with kind toggles and range, radar compass, north-up mode,
-  grid, corner position, loot blips and container blips, dim hidden players,
-  health / shield / overshield bars, player info line (level, platform, kills,
-  team ID, weapon, ammo / reload, state flags), storm circle and zone chip with
+  and shield thresholds, hide loot on ADS, loot FOV with radius, circle, dot
+  mode and dot size, target line, FOV arrow radius / size / distance, weapon
+  type and ammo type filters, container ESP with kind toggles and range, radar
+  compass, north-up mode, grid, corner position, loot blips and container
+  blips, dim hidden players, health / shield / overshield bars, player info
+  line (level, platform, kills, team ID, health numbers, weapon, ammo / reload,
+  state flags), storm circle and zone chip with
   next circle warning, separate aim / trigger visible-only filters, beep
   volume, menu scale, custom binds and two panic keys (`END` hide, `F12`
   disable aim/trigger/ESP).
@@ -112,7 +119,7 @@ The release exe is unsigned.
 
 ```bat
 build.bat        :: build nightfall.exe
-tests.bat        :: headless checks (6872 checks, 0 failures at 1.80)
+tests.bat        :: headless checks (6927 checks, 0 failures at 1.81)
 ```
 
 Start Fortnite, get in a match, then run `run.bat` (`--no-console`).
@@ -160,11 +167,12 @@ docs/                offsets notes, render previews, research notes
 
 ## Tested and not tested
 
-- Tested headless: `tests.bat` prints **6872 checks, 0 failures** at 1.80.
+- Tested headless: `tests.bat` prints **6927 checks, 0 failures** at 1.81.
   The checks cover projection, name decrypt, JSON, offsets loading, humanize
   helpers, FName decode, radar basis and compass angles, loot filters,
   categories, throwables / consumables / traps, smart heals thresholds, hide
-  loot on ADS, team ID, weapon types and ammo types, container filters and class names,
+  loot on ADS, team ID, loot FOV circle, dot mode, target line, health numbers,
+  FOV arrow radius, weapon types and ammo types, container filters and class names,
   aim profiles, projectile lead, aim deadzone, max speed, trigger distance,
   shotgun-only trigger, battle mode, compass bar, radar grid and corners,
   talking / reboot flags, spectator text, hidden tint, vitals bars, player
@@ -194,9 +202,9 @@ docs/                offsets notes, render previews, research notes
   `--verify` in a match. The FName decoder, container class names, the
   weapon FText layout, the vehicle pointer and the safe zone component scan
   may differ in live builds; the reader falls back to empty text, hides the
-  field or keeps the pickup-only loot walk. 1.80 adds no new memory offsets;
-  the loot split, smart heals, hide loot on ADS and team ID use local settings
-  and existing player fields.
+  field or keeps the pickup-only loot walk. 1.81 adds no new memory offsets;
+  loot FOV, dot mode, target line, health numbers and arrow tuning are local
+  settings and existing render paths.
 - **The packaged exe was not launched on the user's PC** in this round. The
   build and tests ran headless.
 - A read-only external overlay still has a visible process handle and window to

@@ -1,5 +1,30 @@
 # nightfall changelog
 
+## 1.81 - loot FOV, dot mode, target line, health numbers, arrow tuning
+
+- Loot FOV: new `Loot FOV` toggle limits loot and containers to a circle
+  around the crosshair. New `Loot FOV radius` slider (60-900 px) and `Loot FOV
+  circle` toggle draw the guide on screen. Settings: `loot_fov`,
+  `loot_fov_radius`, `loot_fov_circle`.
+- Loot dot mode: new `Loot dot mode` toggle hides loot labels and draws dots
+  only. New `Loot dot size` slider (2-8 px). Settings: `loot_dot_mode`,
+  `loot_dot_size`.
+- Target line: new `Target line` toggle in Aimbot draws a line from the
+  crosshair to the locked target head. Setting: `target_line`.
+- FOV arrow tuning: new `Arrow radius` slider (0 = aim FOV, up to 600 px),
+  `Arrow size` slider (4-16 px) and `Arrow distance` toggle for metres next to
+  each off-screen arrow. Settings: `fov_arrow_radius`, `fov_arrow_size`,
+  `fov_arrow_distance`.
+- Health numbers: new `Health numbers` toggle in Advanced > Visuals > PLAYER
+  INFO adds health and shield numbers to the info line in ESP, HUD target chip
+  and preview panel. Setting: `show_vitals_text`.
+- Menu fix: closing the menu now clears the search text, so old search text
+  never stays on screen when the menu opens again.
+- No new memory offsets: 1.81 uses local settings and existing render paths.
+- Preview tool: the ESP scene shows the target line, loot FOV circle and
+  health numbers; the Visuals preview panel shows health numbers.
+- Version 1.81 everywhere; 6927 checks.
+
 ## 1.80 - loot buckets, smart heals, hide loot on ADS, team ID
 
 - Loot categories split: new `Throwables`, `Consumables` and `Traps / utility`

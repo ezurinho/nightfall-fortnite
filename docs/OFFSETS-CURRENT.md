@@ -946,3 +946,22 @@ Sources checked this round: public Fortnite external feature pages (fcheats
 Ghost ESP, Lunar, ESHUB, Calamari, Sint, CoreLabs, ExeEdge), public feature
 lists and the existing 44.10 SDK data. Live Fortnite verification is still not
 possible in this environment.
+
+---
+
+## 13. 1.81 notes (2026-12-23)
+
+No new memory offsets were added in 1.81. Loot FOV, dot mode, target line,
+health numbers and FOV arrow tuning use local settings and existing render
+paths: `loot_fov`, `loot_fov_radius`, `loot_fov_circle`, `loot_dot_mode`,
+`loot_dot_size`, `target_line`, `fov_arrow_radius`, `fov_arrow_size`,
+`fov_arrow_distance` and `show_vitals_text` are local settings only. Health
+numbers read the existing `player.Health` / `player.Shield` fields. The target
+line uses the existing aim target pawn and head position. Old offsets.json
+files keep working with no extra reads.
+
+Sources checked this round: ESHUB Loot ESP page, Harmony Fortnite / Squad loot
+feature lists, Calamari Fortnite External and radar guide pages, Zenith
+Fortnite page, ExeEdge Fortnite External page, EldroMods SMBIOS Fortnite docs,
+Spectra DMA page, public feature lists and the existing 44.10 SDK data. Live
+Fortnite verification is still not possible in this environment.
