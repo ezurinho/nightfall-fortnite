@@ -640,6 +640,12 @@ std::string snapshotState()
     j["smartHealthThreshold"] = gSet.smartHealthThreshold.load();
     j["smartShieldThreshold"] = gSet.smartShieldThreshold.load();
     j["lootAdsHide"] = gSet.lootAdsHide.load();
+    j["showVitalsText"] = gSet.showVitalsText.load(); // 1.81
+    j["lootFov"] = gSet.lootFov.load(); j["lootFovRadius"] = gSet.lootFovRadius.load();
+    j["lootFovCircle"] = gSet.lootFovCircle.load(); j["lootDotMode"] = gSet.lootDotMode.load();
+    j["lootDotSize"] = gSet.lootDotSize.load(); j["targetLine"] = gSet.targetLine.load();
+    j["fovArrowRadius"] = gSet.fovArrowRadius.load(); j["fovArrowSize"] = gSet.fovArrowSize.load();
+    j["fovArrowDistance"] = gSet.fovArrowDistance.load();
     return j.dump();
 }
 
@@ -761,6 +767,12 @@ void applySnapshotState(const std::string& state)
     flag("lootTraps", gSet.lootTraps); flag("smartHeals", gSet.smartHeals);
     num("smartHealthThreshold", gSet.smartHealthThreshold); num("smartShieldThreshold", gSet.smartShieldThreshold);
     flag("lootAdsHide", gSet.lootAdsHide);
+    flag("showVitalsText", gSet.showVitalsText); // 1.81
+    flag("lootFov", gSet.lootFov); flt("lootFovRadius", gSet.lootFovRadius);
+    flag("lootFovCircle", gSet.lootFovCircle); flag("lootDotMode", gSet.lootDotMode);
+    flt("lootDotSize", gSet.lootDotSize); flag("targetLine", gSet.targetLine);
+    flt("fovArrowRadius", gSet.fovArrowRadius); flt("fovArrowSize", gSet.fovArrowSize);
+    flag("fovArrowDistance", gSet.fovArrowDistance);
 }
 
 // Undo stack (pure logic in undostack.hpp so it is unit tested).
@@ -1113,6 +1125,12 @@ void drawHud(const State& state)
                     p.ammo, p.hasAmmo, p.reloading, gSet.showAmmo.load(),
                     p.level, p.hasLevel, gSet.showLevel.load(),
                     p.team, true, gSet.showTeam.load()); // 1.80: team ID
+                const std::string vitals = nf::playerVitalsText(p.hasHealth, p.health,
+                    p.hasShield, p.shield, gSet.showVitalsText.load()); // 1.81: health numbers
+                if (!vitals.empty()) {
+                    if (!targetInfo.empty()) targetInfo += " \u00b7 ";
+                    targetInfo += vitals;
+                }
                 const std::string stateText = nf::playerStateText(p.crouched, p.sliding, p.targeting,
                     p.skydiving, p.parachute, gSet.showState.load(), p.driving, p.inStorm, p.redeploy, p.jetpack,
                     p.talking, p.rebooting); // 1.75 / 1.76 / 1.77 / 1.78
@@ -1395,6 +1413,23 @@ void drawEsp()
         draw->AddCircleFilled(ImVec2(cx, cy), 3.4f, IM_COL32(0, 0, 0, 110));
         draw->AddCircleFilled(ImVec2(cx, cy), 2.f, IM_COL32(255, 200, 60, 200));
     }
+    // 1.81: target line from the crosshair to the locked target head.
+    if (gSet.targetLine.load() && target != 0 && st.camera.valid) {
+        for (const auto& p : st.players) {
+            if (p.self || p.pawn != target || !p.hasHead) continue;
+            float tx = 0.f, ty = 0.f;
+            const bool onScreen = nf::worldToScreen(st.camera, p.head, width, height, tx, ty)
+                && tx > 0.f && ty > 0.f && static_cast<float>(width) > tx && static_cast<float>(height) > ty;
+            const nf::TargetLine line = nf::targetLineTo(cx, cy, tx, ty, true, onScreen);
+            if (line.visible) {
+                draw->AddLine(ImVec2(line.x0, line.y0), ImVec2(line.x1, line.y1), IM_COL32(0, 0, 0, 110), 3.2f);
+                draw->AddLine(ImVec2(line.x0, line.y0), ImVec2(line.x1, line.y1), IM_COL32(255, 200, 60, 180), 1.6f);
+                draw->AddCircleFilled(ImVec2(line.x1, line.y1), 3.f, IM_COL32(0, 0, 0, 140), 12);
+                draw->AddCircleFilled(ImVec2(line.x1, line.y1), 2.f, IM_COL32(255, 200, 60, 220), 12);
+            }
+            break;
+        }
+    }
 
     // 1.28: hit marker — a small X at the crosshair for ~180 ms after each
     // trigger fire. gameplay.cpp stamps GetTickCount64 ms in gHitMarkerAtMs;
@@ -1431,7 +1466,8 @@ void drawEsp()
         // 1.69: same yaw basis as worldToScreen (yaw 0 = +X, +Y = right).
         const float yawDeg = static_cast<float>(st.camera.angles.y);
         const float aimFovNow = currentAimFov(st); // 1.79: match the weapon profile
-        const float ringRadius = aimFovNow > 40.f ? aimFovNow : 140.f;
+        const float ringRadius = nf::fovArrowRadiusFor(gSet.fovArrowRadius.load(), aimFovNow); // 1.81
+        const float arrowSize = std::max(2.f, gSet.fovArrowSize.load());
         for (const auto& p : st.players) {
             if (!visiblePlayer(p, myTeam) || !p.hasHead || !p.hasRoot) continue;
             float hx2 = 0.f, hy2 = 0.f;
@@ -1444,16 +1480,25 @@ void drawEsp()
             const nf::FovArrow arrow = nf::fovArrow(lateral / 100.f, fwd / 100.f, cx, cy, ringRadius);
             if (!arrow.visible) continue;
             const float a = arrow.angle;
-            const float tipX = arrow.x + std::cos(a) * 7.f;
-            const float tipY = arrow.y + std::sin(a) * 7.f;
-            const float bx = arrow.x - std::cos(a) * 3.f;
-            const float by = arrow.y - std::sin(a) * 3.f;
-            const float px = -std::sin(a) * 4.f, py = std::cos(a) * 4.f;
+            const float tipX = arrow.x + std::cos(a) * arrowSize;
+            const float tipY = arrow.y + std::sin(a) * arrowSize;
+            const float bx = arrow.x - std::cos(a) * (arrowSize * 3.f / 7.f);
+            const float by = arrow.y - std::sin(a) * (arrowSize * 3.f / 7.f);
+            const float px = -std::sin(a) * (arrowSize * 4.f / 7.f), py = std::cos(a) * (arrowSize * 4.f / 7.f);
             const ImU32 col = scaleColorAlpha(teamColor(p.team),
                 nf::visibilityAlpha(p.visible, gSet.dimHidden.load()));
             draw->AddTriangleFilled(ImVec2(tipX, tipY), ImVec2(bx + px, by + py), ImVec2(bx - px, by - py),
                 IM_COL32(0, 0, 0, 110));
             draw->AddTriangleFilled(ImVec2(tipX, tipY), ImVec2(bx + px, by + py), ImVec2(bx - px, by - py), col);
+            if (gSet.fovArrowDistance.load()) { // 1.81: distance next to each off-screen arrow
+                const int distM = static_cast<int>(std::lround(std::max(0.0, p.distance)));
+                const std::string dl = std::to_string(distM) + "m";
+                const ImVec2 ds = widgets::textSize(theme::tinyFont, 12.f, dl.c_str());
+                const ImVec2 dp(arrow.x + std::cos(a) * (arrowSize + 5.f) - ds.x * 0.5f,
+                    arrow.y + std::sin(a) * (arrowSize + 5.f) - ds.y * 0.5f);
+                widgets::text(draw, theme::tinyFont, 12.f, ImVec2(dp.x + 1.f, dp.y + 1.f), IM_COL32(0, 0, 0, 190), dl.c_str());
+                widgets::text(draw, theme::tinyFont, 12.f, dp, col, dl.c_str());
+            }
         }
     }
 
@@ -1593,13 +1638,19 @@ void drawEsp()
 
         if (gSet.showPlatform.load() || gSet.showKills.load() || gSet.showWeapon.load()
             || gSet.showAmmo.load() || gSet.showState.load() || gSet.showLevel.load()
-            || gSet.showTeam.load()) { // 1.80: team ID
+            || gSet.showTeam.load() || gSet.showVitalsText.load()) { // 1.80: team ID / 1.81: health numbers
             // 1.73: compact info line above the name: platform, kills, weapon.
             std::string info = nf::playerInfoText(p.platform, p.hasPlatform, p.kills, p.hasKills,
                 p.weapon, p.hasWeapon, gSet.showPlatform.load(), gSet.showKills.load(), gSet.showWeapon.load(),
                 p.ammo, p.hasAmmo, p.reloading, gSet.showAmmo.load(),
                 p.level, p.hasLevel, gSet.showLevel.load(),
                 p.team, true, gSet.showTeam.load()); // 1.80: team ID
+            const std::string vitals = nf::playerVitalsText(p.hasHealth, p.health,
+                p.hasShield, p.shield, gSet.showVitalsText.load()); // 1.81: health numbers
+            if (!vitals.empty()) {
+                if (!info.empty()) info += " \u00b7 ";
+                info += vitals;
+            }
             const std::string state = nf::playerStateText(p.crouched, p.sliding, p.targeting,
                 p.skydiving, p.parachute, gSet.showState.load(), p.driving, p.inStorm, p.redeploy, p.jetpack,
                 p.talking, p.rebooting); // 1.75 / 1.76 / 1.77 / 1.78
@@ -1683,6 +1734,8 @@ void drawContainers(ImDrawList* draw, const State& st, int width, int height)
         if (!nf::passesDistanceFilter(item.distance, gSet.minDistance.load())) continue;
         float sx = 0.f, sy = 0.f;
         if (!nf::worldToScreen(st.camera, item.location, width, height, sx, sy)) continue;
+        if (!nf::lootInFov(sx, sy, display.x * 0.5f, display.y * 0.5f,
+                gSet.lootFovRadius.load(), gSet.lootFov.load())) continue; // 1.81: loot FOV
         if (sx < -40.f || sy < -40.f || sx > display.x + 40.f || sy > display.y + 40.f) continue;
         const ImU32 col = containerColor(item.kind, item.rarity);
         std::string label = item.label.empty() ? "Container" : item.label;
@@ -1715,6 +1768,14 @@ void drawLoot()
     const int height = static_cast<int>(display.y);
     if (width < 2 || height < 2) return;
     ImDrawList* draw = ImGui::GetBackgroundDrawList();
+    const float centerX = display.x * 0.5f;
+    const float centerY = display.y * 0.5f;
+    const bool lootFovOn = gSet.lootFov.load();
+    const float lootFovRadius = gSet.lootFovRadius.load();
+    if (gSet.lootEsp.load() && lootFovOn && gSet.lootFovCircle.load() && lootFovRadius > 0.f) {
+        draw->AddCircle(ImVec2(centerX, centerY), lootFovRadius, IM_COL32(0, 0, 0, 80), 64, 3.0f);
+        draw->AddCircle(ImVec2(centerX, centerY), lootFovRadius, IM_COL32(120, 220, 255, 80), 64, 1.4f);
+    }
     if (gSet.lootEsp.load() && !st.loot.empty()) {
         const bool showLootDist = gSet.lootDistance.load();
         const nf::LootFilter lootFilter = lootFilterFromSettings(&st);
@@ -1724,14 +1785,17 @@ void drawLoot()
             if (!nf::passesDistanceFilter(item.distance, gSet.minDistance.load())) continue;
             float sx = 0.f, sy = 0.f;
             if (!nf::worldToScreen(st.camera, item.location, width, height, sx, sy)) continue;
+            if (!nf::lootInFov(sx, sy, centerX, centerY, lootFovRadius, lootFovOn)) continue; // 1.81: loot FOV
             if (sx < -40.f || sy < -40.f || sx > display.x + 40.f || sy > display.y + 40.f) continue;
             int r = 0, g = 0, b = 0;
             nf::rarityColor(item.rarity, r, g, b);
             const ImU32 col = IM_COL32(r, g, b, 230);
+            const float dotR = std::max(1.5f, gSet.lootDotSize.load()); // 1.81: dot size
+            draw->AddCircleFilled(ImVec2(sx, sy), dotR, col);
+            draw->AddCircle(ImVec2(sx, sy), dotR + 2.f, IM_COL32(0, 0, 0, 130), 12, 1.f);
+            if (gSet.lootDotMode.load()) continue; // 1.81: dot mode hides labels
             const std::string label = nf::lootLabel(item.name, 22, item.distance, showLootDist);
             const ImVec2 ts = widgets::textSize(theme::tinyFont, 12.f, label.c_str());
-            draw->AddCircleFilled(ImVec2(sx, sy), 3.f, col);
-            draw->AddCircle(ImVec2(sx, sy), 5.f, IM_COL32(0, 0, 0, 130), 12, 1.f);
             widgets::text(draw, theme::tinyFont, 12.f, ImVec2(sx + 9.f, sy - ts.y * 0.5f + 1.f), IM_COL32(0, 0, 0, 190), label.c_str());
             widgets::text(draw, theme::tinyFont, 12.f, ImVec2(sx + 8.f, sy - ts.y * 0.5f), col, label.c_str());
         }
@@ -2232,6 +2296,12 @@ void drawEspPreviewPanel(ImDrawList* draw, const ImVec2& pos, float width)
             gSet.showPlatform.load(), gSet.showKills.load(), gSet.showWeapon.load(),
             24, true, false, gSet.showAmmo.load(), 42, true, gSet.showLevel.load(),
             1, true, gSet.showTeam.load()); // 1.80: team ID
+        const std::string vitals = nf::playerVitalsText(true, 75.f, true, 50.f,
+            gSet.showVitalsText.load()); // 1.81: health numbers
+        if (!vitals.empty()) {
+            if (!info.empty()) info += " \u00b7 ";
+            info += vitals;
+        }
         const std::string state = nf::playerStateText(true, false, true, false, false,
             gSet.showState.load(), false, false, false, false, false, false); // 1.75 / 1.77 / 1.78
         if (!state.empty()) {
@@ -2392,7 +2462,9 @@ int themeSwatchRow(int current)
 void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen, bool& quit)
 {
     static float openT = 0.f;
+    static char filterBuf[64]{};
     if (!menuOpen) {
+        filterBuf[0] = '\0'; // 1.81: drop old search text when the menu closes
         widgets::setFilter("");
         theme::compact = false;
         openT = 0.f;
@@ -2412,7 +2484,6 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
     static std::string status;
     static double statusAt = -100.0;
     static int page = 0;
-    static char filterBuf[64]{};
     static float lastDt = 1.f / 60.f;
     {
         const float dt = ImGui::GetIO().DeltaTime;
@@ -2849,6 +2920,8 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
                     toggle("showstate", "State flags", gSet.showState, "Show crouch, slide, ADS, skydive, glide, driving and storm on the info line"); // 1.75 / 1.76
                     toggle("showlevel", "Level", gSet.showLevel, "Show the player's season level on the info line"); // 1.76
                     toggle("showteam", "Team ID", gSet.showTeam, "Show the player's team number on the info line"); // 1.80
+                    toggle("showvitals", "Health numbers", gSet.showVitalsText,
+                        "Show health and shield numbers on the info line"); // 1.81
                 }
                 widgets::sectionLabel("LINES");
                 toggle("snaplines", "Snaplines", gSet.snaplines, "Line to each visible player");
@@ -2908,6 +2981,23 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
                             "Hide loot farther than this"))
                         gSet.lootMaxDistance = lootRange;
                     toggle("lootdist", "Loot distance label", gSet.lootDistance, "Show metres next to each loot item");
+                    widgets::sectionLabel("LOOT DISPLAY"); // 1.81
+                    toggle("lootfov", "Loot FOV", gSet.lootFov,
+                        "Only show loot inside a circle around the crosshair");
+                    if (gSet.lootFov.load()) {
+                        float lootFovR = gSet.lootFovRadius.load();
+                        if (widgets::sliderRow("lootfovr", "Loot FOV radius", &lootFovR, 60.f, 900.f, "%.0f px"))
+                            gSet.lootFovRadius = lootFovR;
+                        toggle("lootfovc", "Loot FOV circle", gSet.lootFovCircle,
+                            "Draw the loot FOV circle on screen");
+                    }
+                    toggle("lootdot", "Loot dot mode", gSet.lootDotMode,
+                        "Show loot as dots only without text");
+                    if (gSet.lootDotMode.load()) {
+                        float dotSize = gSet.lootDotSize.load();
+                        if (widgets::sliderRow("lootdots", "Loot dot size", &dotSize, 2.f, 8.f, "%.0f px"))
+                            gSet.lootDotSize = dotSize;
+                    }
                     widgets::sectionLabel("LOOT CATEGORIES"); // 1.73
                     toggle("lootwep", "Weapons", gSet.lootWeapons, "Show weapon pickups");
                     toggle("lootammo", "Ammo", gSet.lootAmmo, "Show ammo pickups");
@@ -3092,8 +3182,23 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
                 }
                 toggle("fovcircle", "FOV circle", gSet.fovCircle,
                     advOnly() ? "Aim radius + off-screen FOV arrows" : "Aim radius circle around the crosshair");
-                if (advOnly()) toggle("fovarrows", "FOV arrows", gSet.fovArrows,
-                    "Arrows on the FOV circle pointing at off-screen players");
+                if (advOnly()) {
+                    toggle("fovarrows", "FOV arrows", gSet.fovArrows,
+                        "Arrows around the crosshair pointing at off-screen players");
+                    toggle("targetline", "Target line", gSet.targetLine,
+                        "Line from the crosshair to the locked target"); // 1.81
+                    if (gSet.fovArrows.load()) {
+                        float arrowR = gSet.fovArrowRadius.load();
+                        if (widgets::sliderRow("fovarrowr", "Arrow radius", &arrowR, 0.f, 600.f, "%.0f px",
+                                "0 = use aim FOV")) // 1.81
+                            gSet.fovArrowRadius = arrowR;
+                        float arrowS = gSet.fovArrowSize.load();
+                        if (widgets::sliderRow("fovarrowsz", "Arrow size", &arrowS, 4.f, 16.f, "%.0f px"))
+                            gSet.fovArrowSize = arrowS;
+                        toggle("fovarrowd", "Arrow distance", gSet.fovArrowDistance,
+                            "Show metres next to each off-screen arrow");
+                    }
+                }
                 float fov = gSet.aimFov.load();
                 if (widgets::sliderRow("fov", "FOV px", &fov, 10.f, 600.f, "%.0f px")) gSet.aimFov = fov;
                 float smooth = gSet.aimSmooth.load();

@@ -220,6 +220,7 @@ struct Settings {
     std::atomic<bool> showAmmo{ false }; // 1.74: ammo count / reload on the info line
     std::atomic<bool> showState{ true }; // 1.75: crouch / slide / ADS / skydive / glide flags
     std::atomic<bool> showTeam{ false }; // 1.80: team ID on the info line
+    std::atomic<bool> showVitalsText{ false }; // 1.81: health numbers on the info line
     std::atomic<bool> showLevel{ true }; // 1.76: season level on the info line
     std::atomic<bool> aimVisibleOnly{ false };
     std::atomic<bool> triggerVisibleOnly{ false };
@@ -236,6 +237,16 @@ struct Settings {
     std::atomic<int> smartHealthThreshold{ 75 };
     std::atomic<int> smartShieldThreshold{ 75 };
     std::atomic<bool> lootAdsHide{ false };
+    // 1.81: loot FOV, dot mode, target line and off-screen arrow tuning.
+    std::atomic<bool> lootFov{ false };
+    std::atomic<float> lootFovRadius{ 300.f };
+    std::atomic<bool> lootFovCircle{ true };
+    std::atomic<bool> lootDotMode{ false };
+    std::atomic<float> lootDotSize{ 3.f };
+    std::atomic<bool> targetLine{ false };
+    std::atomic<float> fovArrowRadius{ 0.f };
+    std::atomic<float> fovArrowSize{ 7.f };
+    std::atomic<bool> fovArrowDistance{ false };
     // 1.76: weapon type filters for loot ESP and radar loot blips.
     std::atomic<bool> lootRifles{ true };
     std::atomic<bool> lootShotguns{ true };
