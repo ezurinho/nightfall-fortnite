@@ -559,7 +559,7 @@ static void testOffsetsFeed()
 static void testSelfUpdate()
 {
     using namespace app;
-            CHECK(std::string(versionString()) == "1.78");
+            CHECK(std::string(versionString()) == "1.79");
     // 1.10: Simple / Advanced view defaults to Simple and round-trips through config.
     CHECK(app::gSet.advancedView.load() == false);
     // 1.16: null bullet fallback helper + null_aim_fallback persistence.
@@ -825,7 +825,7 @@ static void testSelfUpdate()
         bool parsed = true;
         try { profile = nlohmann::json::parse(profileText); } catch (...) { parsed = false; }
         CHECK(parsed);
-        CHECK(profile.contains("version") && profile["version"] == "1.78");
+        CHECK(profile.contains("version") && profile["version"] == "1.79");
         CHECK(profile.contains("preset"));
         CHECK(profile.contains("settings") && profile["settings"].is_object());
         CHECK(profile["settings"].contains("aim_fov"));
@@ -4147,6 +4147,127 @@ static void testRound21_78()
     }
 }
 
+static void testRound22_79()
+{
+    using namespace nf;
+    using namespace app;
+    // 1.79: aim deadzone and max speed.
+    {
+        CHECK(!aimDeadzoneBlock(0.f, 0.f, 0.f));
+        CHECK(!aimDeadzoneBlock(0.f, 0.f, -5.f));
+        CHECK(aimDeadzoneBlock(3.f, 4.f, 6.f));
+        CHECK(!aimDeadzoneBlock(3.f, 4.f, 5.f));
+        CHECK(!aimDeadzoneBlock(10.f, 0.f, 6.f));
+        float dx = 100.f, dy = -100.f;
+        clampAimStep(dx, dy, 60.f);
+        CHECK(dx == 60.f && dy == -60.f);
+        dx = 10.f; dy = -20.f; clampAimStep(dx, dy, 60.f);
+        CHECK(dx == 10.f && dy == -20.f);
+        dx = 100.f; dy = 100.f; clampAimStep(dx, dy, 0.f);
+        CHECK(dx == 100.f && dy == 100.f);
+    }
+    // 1.79: trigger distance and shotgun-only.
+    {
+        CHECK(effectiveTriggerMaxDistance(0.f, 400.f) == 400.f);
+        CHECK(effectiveTriggerMaxDistance(150.f, 400.f) == 150.f);
+        CHECK(effectiveTriggerMaxDistance(-1.f, 400.f) == 400.f);
+        CHECK(triggerWeaponAllowed(false, "Assault_Rifle"));
+        CHECK(triggerWeaponAllowed(true, "Pump_Shotgun"));
+        CHECK(triggerWeaponAllowed(true, "Tac_Shotgun"));
+        CHECK(!triggerWeaponAllowed(true, "Assault_Rifle"));
+        CHECK(!triggerWeaponAllowed(true, ""));
+    }
+    // 1.79: battle mode and compass bar.
+    {
+        CHECK(!battleModeActive(false, true, 10.0, 60.f));
+        CHECK(battleModeActive(true, true, 100.0, 60.f));
+        CHECK(battleModeActive(true, false, 30.0, 60.f));
+        CHECK(!battleModeActive(true, false, 80.0, 60.f));
+        CHECK(!battleModeActive(true, false, -1.0, 60.f));
+        CHECK(!battleModeActive(true, false, 30.0, 0.f));
+        CHECK_NEAR(compassBarOffset(0.f, 0.f, 100.f, 120.f), 0.f, 1e-6f);
+        CHECK_NEAR(compassBarOffset(30.f, 0.f, 100.f, 120.f), 50.f, 1e-6f);
+        CHECK_NEAR(compassBarOffset(330.f, 0.f, 100.f, 120.f), -50.f, 1e-6f);
+        CHECK(compassBarOffset(90.f, 0.f, 100.f, 120.f) > 1.0e8f);
+        CHECK_NEAR(compassBarOffset(0.f, 350.f, 100.f, 120.f), 100.f * (10.f / 60.f), 1e-5f);
+        CHECK(compassBarOffset(0.f, 0.f, 0.f, 120.f) > 1.0e8f);
+        CHECK(compassHeading(0.f) == 0);
+        CHECK(compassHeading(90.f) == 90);
+        CHECK(compassHeading(-10.f) == 350);
+        CHECK(compassHeading(450.f) == 90);
+        CHECK(compassHeading(359.6f) == 0);
+        CHECK(compassHeading(std::numeric_limits<float>::quiet_NaN()) == 0);
+    }
+    // 1.79: new settings defaults, round-trip and save.
+    {
+        resetSettingsDefaults();
+        CHECK(gSet.aimKey2.load() == 0);
+        CHECK(gSet.aimDeadzone.load() == 0.f && !gSet.deadzoneCircle.load());
+        CHECK(gSet.aimMaxSpeed.load() == 60.f && !gSet.fovFill.load());
+        CHECK(!gSet.triggerShotgunOnly.load() && gSet.triggerMaxDistance.load() == 0.f);
+        CHECK(!gSet.battleMode.load() && gSet.battleModeRange.load() == 60.f);
+        CHECK(!gSet.compassBar.load());
+        gSet.aimKey2 = 0x45;
+        gSet.aimDeadzone = 12.f;
+        gSet.deadzoneCircle = true;
+        gSet.aimMaxSpeed = 90.f;
+        gSet.fovFill = true;
+        gSet.triggerShotgunOnly = true;
+        gSet.triggerMaxDistance = 150.f;
+        gSet.battleMode = true;
+        gSet.battleModeRange = 80.f;
+        gSet.compassBar = true;
+        const std::string bundle = exportProfileJson();
+        const nlohmann::json parsed = nlohmann::json::parse(bundle);
+        CHECK(parsed["settings"]["aim_key_2"] == 0x45);
+        CHECK(parsed["settings"]["aim_deadzone"] == 12.f);
+        CHECK(parsed["settings"]["deadzone_circle"] == true);
+        CHECK(parsed["settings"]["aim_max_speed"] == 90.f);
+        CHECK(parsed["settings"]["fov_fill"] == true);
+        CHECK(parsed["settings"]["trigger_shotgun_only"] == true);
+        CHECK(parsed["settings"]["trigger_max_distance"] == 150.f);
+        CHECK(parsed["settings"]["battle_mode"] == true);
+        CHECK(parsed["settings"]["battle_mode_range"] == 80.f);
+        CHECK(parsed["settings"]["compass_bar"] == true);
+        resetSettingsDefaults();
+        CHECK(gSet.aimKey2.load() == 0 && gSet.aimDeadzone.load() == 0.f);
+        std::string error;
+        CHECK(importProfileJsonText(bundle, error));
+        CHECK(gSet.aimKey2.load() == 0x45 && gSet.aimDeadzone.load() == 12.f);
+        CHECK(gSet.deadzoneCircle.load() && gSet.aimMaxSpeed.load() == 90.f && gSet.fovFill.load());
+        CHECK(gSet.triggerShotgunOnly.load() && gSet.triggerMaxDistance.load() == 150.f);
+        CHECK(gSet.battleMode.load() && gSet.battleModeRange.load() == 80.f && gSet.compassBar.load());
+        std::error_code ec;
+        const std::filesystem::path savePath = std::filesystem::temp_directory_path(ec)
+            / ("nightfall-179-test-" + std::to_string(GetCurrentProcessId()) + ".json");
+        {
+            std::ofstream out(savePath, std::ios::binary | std::ios::trunc);
+            out << "{\"meta\":{\"build\":\"test\"},\"settings\":{}}\n";
+        }
+        resetSettingsDefaults();
+        gSet.aimKey2 = 0x46;
+        gSet.aimDeadzone = 9.f;
+        gSet.battleMode = true;
+        gSet.compassBar = true;
+        CHECK(saveSettings(savePath.string()));
+        nlohmann::json saved;
+        {
+            std::ifstream in(savePath, std::ios::binary);
+            in >> saved;
+        }
+        CHECK(saved["settings"]["aim_key_2"] == 0x46);
+        CHECK(saved["settings"]["aim_deadzone"] == 9.f);
+        CHECK(saved["settings"]["battle_mode"] == true);
+        CHECK(saved["settings"]["compass_bar"] == true);
+        resetSettingsDefaults();
+        loadSettings(saved);
+        CHECK(gSet.aimKey2.load() == 0x46 && gSet.aimDeadzone.load() == 9.f);
+        CHECK(gSet.battleMode.load() && gSet.compassBar.load());
+        std::filesystem::remove(savePath, ec);
+        resetSettingsDefaults();
+    }
+}
+
 static std::string fixtureReadFile(const std::wstring& path)
 {
     std::ifstream in(path, std::ios::binary);
@@ -4724,6 +4845,7 @@ int main(int argc, char** argv)
     testRound19_75();
     testRound20_76();
     testRound21_78();
+    testRound22_79();
     // 1.70: offsets refresh schedule while waiting for the game.
     {
         CHECK(!nf::offsetsRefreshDue(0, false));

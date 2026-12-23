@@ -617,6 +617,8 @@ int main(int argc, char** argv)
         app::gSet.radarThreatOn = true; app::gSet.lootEsp = true; app::gSet.hud = true;
         app::gSet.hudStrip = true; app::gSet.fpsGraph = true; app::gSet.crosshairOn = true;
         app::gSet.aimbot = true; app::gSet.fovCircle = true; app::gSet.fovArrows = true;
+        app::gSet.fovFill = true; app::gSet.deadzoneCircle = true; app::gSet.aimDeadzone = 14.f; // 1.79
+        app::gSet.compassBar = true; // 1.79: top-centre compass strip
         app::gSet.teamCheck = true; app::gSet.showBots = true; app::gSet.showDbno = true;
         app::gSet.advancedView = false; app::gSet.onboardingDone = true;
         app::gSet.zenHud = false;
@@ -827,6 +829,46 @@ int main(int argc, char** argv)
                     }
                     const std::string cpath = prefix + "-containers.bmp";
                     std::printf("[preview] %s %s\n", cpath.c_str(), writeBmp(cpath, px, cw, ch) ? "ok" : "failed");
+                    if (std::getenv("NF_PREVIEW_BATTLE")) {
+                        app::gSet.battleMode = true; app::gSet.battleModeRange = 60.f; // 1.79
+                        for (int frame = 0; frame < 4; ++frame) {
+                            ImGui_ImplDX11_NewFrame();
+                            ImGuiIO& io = ImGui::GetIO();
+                            io.DisplaySize = ImVec2(static_cast<float>(cw), static_cast<float>(ch));
+                            io.DeltaTime = 1.f / 60.f;
+                            io.MousePos = ImVec2(-FLT_MAX, -FLT_MAX);
+                            ImGui::NewFrame();
+                            ImDrawList* bg = ImGui::GetBackgroundDrawList();
+                            bg->AddRectFilledMultiColor(ImVec2(0, 0), ImVec2(cw, ch * 0.55f),
+                                IM_COL32(38, 58, 92, 255), IM_COL32(52, 78, 118, 255), IM_COL32(24, 34, 52, 255), IM_COL32(20, 28, 44, 255));
+                            bg->AddRectFilledMultiColor(ImVec2(0, ch * 0.55f), ImVec2(cw, ch),
+                                IM_COL32(28, 40, 34, 255), IM_COL32(24, 34, 30, 255), IM_COL32(12, 16, 16, 255), IM_COL32(10, 14, 14, 255));
+                            bg->AddLine(ImVec2(0, ch * 0.55f), ImVec2(cw, ch * 0.55f), IM_COL32(120, 150, 170, 60), 2.f);
+                            app::drawHud(app::gSnapshot.state);
+                            app::drawLoot();
+                            app::drawRadar();
+                            app::drawHudStrip(app::gSnapshot.state);
+                            ImGui::Render();
+                            context->OMSetRenderTargets(1, &r2, nullptr);
+                            const float clear[4] = { 0.062f, 0.068f, 0.078f, 1.f };
+                            context->ClearRenderTargetView(r2, clear);
+                            D3D11_VIEWPORT vp{}; vp.Width = static_cast<float>(cw); vp.Height = static_cast<float>(ch); vp.MaxDepth = 1.f;
+                            context->RSSetViewports(1, &vp);
+                            ImGui_ImplDX11_RenderDrawData(ImGui::GetDrawData());
+                        }
+                        context->CopyResource(s2, t2);
+                        D3D11_MAPPED_SUBRESOURCE mapped3{};
+                        if (SUCCEEDED(context->Map(s2, 0, D3D11_MAP_READ, 0, &mapped3))) {
+                            const size_t rowBytes = static_cast<size_t>(cw) * 4u;
+                            for (int y = 0; y < ch; ++y)
+                                std::memcpy(px.data() + static_cast<size_t>(y) * rowBytes,
+                                    static_cast<const uint8_t*>(mapped3.pData) + static_cast<size_t>(y) * mapped3.RowPitch, rowBytes);
+                            context->Unmap(s2, 0);
+                        }
+                        const std::string bpath = prefix + "-battle.bmp";
+                        std::printf("[preview] %s %s\n", bpath.c_str(), writeBmp(bpath, px, cw, ch) ? "ok" : "failed");
+                        app::gSet.battleMode = false;
+                    }
                 }
                 s2->Release();
             }

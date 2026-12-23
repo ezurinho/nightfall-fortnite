@@ -911,3 +911,20 @@ optional keys too; missing keys do no extra reads and the flags stay off.
 44.10 sources but were not checked against a running Fortnite client. The
 fixture tests prove the reader against a fake graph; a live `--verify` is
 still needed to confirm the fields and class names.
+
+---
+
+## 11. 1.79 notes (2026-12-23)
+
+No new memory offsets were added in 1.79. The new aim, trigger, battle mode
+and compass features use the settings and fields already documented in
+sections 9 and 10: `aim.aim_key_2`, `aim_deadzone`, `aim_max_speed`,
+`fov_fill`, `trigger_max_distance`, `trigger_shotgun_only`, `battle_mode`,
+`battle_mode_range` and `compass_bar` are local settings only. The FOV circle
+fix reads the held weapon name through the existing weapon chain.
+
+Sources checked this round: public Fortnite external feature pages (Calamari,
+Felonious Funnery, Modding Central, Vivid, ForgeCheats, fncheat), public
+external source layouts (simply-codes/Fortnite-External-P2C, gmh5225 Fortnite
+external source) and the existing 44.10 SDK data. Live Fortnite verification
+is still not possible in this environment.
