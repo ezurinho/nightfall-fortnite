@@ -120,6 +120,8 @@ int main(int argc, char** argv)
             p.crouched = pp.crouched; p.sliding = pp.sliding; p.targeting = pp.targeting; // 1.75
             p.skydiving = pp.skydiving; p.parachute = pp.parachute;
             p.driving = pp.driving; p.inStorm = pp.inStorm; // 1.76
+            p.talking = std::strcmp(pp.name, "Ttv_SweatyBuilder") == 0; // 1.78
+            p.rebooting = std::strcmp(pp.name, "RampKing99") == 0;
             app::gSnapshot.state.players.push_back(p);
         }
         app::gSnapshot.state.zone.valid = true; // 1.74: sample storm for the Info page
@@ -144,7 +146,11 @@ int main(int argc, char** argv)
             { 0x3001, nf::ContainerKind::Chest, "Chest", { 600.0, 120.0, -80.0 }, 6.2, 4 },
             { 0x3002, nf::ContainerKind::AmmoBox, "Ammo Box", { 760.0, -220.0, -80.0 }, 8.0, 0 },
             { 0x3003, nf::ContainerKind::SupplyDrop, "Supply Drop", { 1200.0, 260.0, -80.0 }, 12.4, 5 },
-            { 0x3004, nf::ContainerKind::Vehicle, "Car", { 900.0, -360.0, -80.0 }, 9.8, 0 },
+            { 0x3004, nf::ContainerKind::Vehicle, "Car", { 900.0, -360.0, -80.0 }, 9.8, 0, true },
+            { 0x3005, nf::ContainerKind::Vending, "Vending", { 1000.0, 100.0, -80.0 }, 10.2, 0 },
+            { 0x3006, nf::ContainerKind::Campfire, "Campfire", { 700.0, 300.0, -80.0 }, 7.4, 0 },
+            { 0x3007, nf::ContainerKind::NitroBarrel, "Nitro Barrel", { 550.0, -300.0, -80.0 }, 6.0, 0 },
+            { 0x3008, nf::ContainerKind::Zipline, "Zipline", { 1400.0, -200.0, -80.0 }, 14.5, 0 },
         };
     }
 
@@ -659,6 +665,8 @@ int main(int argc, char** argv)
                 p.crouched = f.crouched; p.sliding = f.sliding; p.targeting = f.targeting; // 1.75
                 p.skydiving = f.skydiving; p.parachute = f.parachute;
                 p.driving = f.driving; p.inStorm = f.inStorm; // 1.76
+                p.talking = std::strcmp(f.name, "Ttv_SweatyBuilder") == 0; // 1.78
+                p.rebooting = std::strcmp(f.name, "RampKing99") == 0;
                 p.root = { f.depth, f.lateral, -90.0 };
                 p.head = { f.depth, f.lateral, 80.0 };
                 auto bone = [&](int slot, double dz, double dl) {
@@ -701,7 +709,11 @@ int main(int argc, char** argv)
                 { 0x3001, nf::ContainerKind::Chest, "Chest", { 500.0, -260.0, -80.0 }, 5.7, 4 },
                 { 0x3002, nf::ContainerKind::AmmoBox, "Ammo Box", { 700.0, 320.0, -80.0 }, 7.8, 0 },
                 { 0x3003, nf::ContainerKind::SupplyDrop, "Supply Drop", { 1300.0, -420.0, -80.0 }, 13.7, 5 },
-                { 0x3004, nf::ContainerKind::Vehicle, "Car", { 1000.0, 420.0, -80.0 }, 10.9, 0 },
+                { 0x3004, nf::ContainerKind::Vehicle, "Car", { 1000.0, 420.0, -80.0 }, 10.9, 0, true },
+                { 0x3005, nf::ContainerKind::Vending, "Vending", { 900.0, -120.0, -80.0 }, 9.1, 0 },
+                { 0x3006, nf::ContainerKind::Campfire, "Campfire", { 620.0, 180.0, -80.0 }, 6.5, 0 },
+                { 0x3007, nf::ContainerKind::NitroBarrel, "Nitro Barrel", { 460.0, 60.0, -80.0 }, 4.7, 0 },
+                { 0x3008, nf::ContainerKind::Zipline, "Zipline", { 1500.0, 260.0, -80.0 }, 15.3, 0 },
             };
             for (const auto& b : boxes) st.containers.push_back(b);
             st.spectators = {
@@ -776,6 +788,7 @@ int main(int argc, char** argv)
                     app::gSet.distance = false; app::gSet.snaplines = false; app::gSet.headDot = false;
                     app::gSet.lootEsp = false; app::gSet.radarLoot = false; app::gSet.containerEsp = true;
                     app::gSet.radarContainers = true; app::gSet.crosshairOn = false;
+                    app::gSet.radarGrid = true; // 1.78: show the new radar grid in the container scene
                     app::gSet.aimbot = false; app::gSet.fovCircle = false; app::gSet.fovArrows = false;
                     app::gSet.targetHud = false; app::gAimTarget = 0;
                     for (int frame = 0; frame < 4; ++frame) {

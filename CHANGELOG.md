@@ -1,5 +1,37 @@
 # nightfall changelog
 
+## 1.78 - aim profiles, projectile lead, world radar, trigger safety
+
+- Aim profiles: new "Weapon profiles" toggle in Aimbot. Six weapon classes
+  (rifle, shotgun, SMG, pistol, sniper, other) each have their own FOV, smooth
+  and hitbox. Pick a class in the combo box and tune it; the aimbot uses the
+  profile for the held weapon. Settings keys: `aim_weapon_profiles` and
+  `aim_profile_N_fov` / `_smooth` / `_hitbox` for N = 0..5.
+- Projectile lead: new "Projectile lead" toggle in Aimbot. Reads the held
+  weapon `ProjectileSpeed` (0x2608) and `ProjectileGravity` (0x260C), predicts
+  travel time and bullet drop, and adds the lead to the aim point. Falls back
+  to the plain point when the weapon has no projectile data. Setting:
+  `aim_projectile`.
+- Container ESP: new kinds for vending machines, campfires, nitro barrels and
+  ziplines. New toggles in Advanced > Visuals > CONTAINERS (on by default when
+  Container ESP is on). Vehicles show `(occupied)` when a driver or passenger
+  is inside, read from `vehicle.HasDriver` / `HasPassengers` (0x88A, masks
+  0x40 / 0x80). Settings: `container_vending`, `container_campfires`,
+  `container_barrels`, `container_ziplines`.
+- Radar: optional grid lines and four corner positions (bottom-left default,
+  bottom-right, top-left, top-right). Settings: `radar_grid`, `radar_corner`.
+- Triggerbot safety: new "Scoped only", "Head only" and "Never while holding
+  LMB" toggles. "Never while holding LMB" is on by default. Settings:
+  `trigger_scoped_only`, `trigger_head_only`, `trigger_never_lmb`.
+- State flags: new `talking` and `reboot` flags from
+  `player.bIsTalking` (0x11F8) and `player.bActiveBeingRebooted` (0x14D0).
+  Shown on the info line, nearby list, `--verify` and `--info`.
+- `--info` adds `talking`, `rebooting`, `has_projectile`, `projectile_speed`
+  and `projectile_gravity`.
+- Preview tool: the container scene shows the new kinds, an occupied vehicle
+  and the radar grid; the ESP, HUD and Info previews show talking / reboot.
+- Version 1.78 everywhere; 6723 checks.
+
 ## 1.77 - container ESP, spectator names, ammo type filters, redeploy / jetpack flags
 
 - Container ESP: chests, ammo boxes, supply llamas, supply drops and vehicles.

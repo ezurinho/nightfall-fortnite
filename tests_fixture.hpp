@@ -115,6 +115,15 @@ constexpr uintptr_t kChestText = 0x3E800;
 constexpr uintptr_t kAmmoTextData = 0x3E900;
 constexpr uintptr_t kAmmoText = 0x3EA00;
 constexpr uintptr_t kSpectatorItems = 0x3F000;
+// 1.78: vending machine, campfire, nitro barrel and zipline actors.
+constexpr uintptr_t kClassVending = 0x3D900;
+constexpr uintptr_t kClassCampfire = 0x3DA00;
+constexpr uintptr_t kClassNitro = 0x3DB00;
+constexpr uintptr_t kClassZipline = 0x3DC00;
+constexpr uintptr_t kVendingActor = 0x3F100;
+constexpr uintptr_t kCampfireActor = 0x3F200;
+constexpr uintptr_t kNitroActor = 0x3F300;
+constexpr uintptr_t kZiplineActor = 0x3F400;
 
 // Offsets used by the fake graph. They are small and spaced so no two fields
 // of the same object overlap.
@@ -176,6 +185,11 @@ constexpr uintptr_t oIsJetpack = 0x599;
 constexpr uintptr_t oLootSearchedFlags = 0x5A0;
 constexpr uintptr_t oLootSearchText = 0x5B0;
 constexpr uintptr_t oLootHighestRarity = 0x5C0;
+constexpr uintptr_t oVehicleFlags = 0x5D0;
+constexpr uintptr_t oWeaponProjectileSpeed = 0x5D8;
+constexpr uintptr_t oWeaponProjectileGravity = 0x5DC;
+constexpr uintptr_t oIsTalking = 0x5E0;
+constexpr uintptr_t oIsRebooting = 0x5E1;
 constexpr uintptr_t oUObjectClass = 0x20;
 constexpr uintptr_t oUObjectName = 0x18;
 constexpr uintptr_t oSpectatorItemSize = 0x18;
@@ -459,6 +473,8 @@ inline void buildGraph(uint8_t* r)
     putInlineFString(r, b, kWeaponTextData + 0x8, kWeaponText, "Assault_Rifle");
     putI32(r, kWeapon + oWeaponAmmo, 24);
     putU8(r, kWeapon + oWeaponReloading, 0);
+    putF32(r, kWeapon + oWeaponProjectileSpeed, 60000.f); // 1.78: projectile lead
+    putF32(r, kWeapon + oWeaponProjectileGravity, 3.5f);
     putPtr(r, kLocalPawn + oMesh, b + kSelfMesh);
     putPtr(r, kLocalPawn + oRootComponent, b + kSelfRoot);
     putTransform(r, kSelfMesh + oComponentToWorld, 1000.0, 2000.0, 300.0);
@@ -502,6 +518,7 @@ inline void buildGraph(uint8_t* r)
     // 1.77: redeploy and jetpack flags.
     putU8(r, kEnemyPawn + oIsRedeploy, 0x04);
     putU8(r, kEnemyPawn + oIsJetpack, 0x40);
+    putU8(r, kEnemyState + oIsTalking, 1); // 1.78: talking flag
     putPtr(r, kEnemyPawn + oMesh, b + kEnemyMesh);
     putPtr(r, kEnemyPawn + oRootComponent, b + kEnemyRoot);
     putTransform(r, kEnemyMesh + oComponentToWorld, 1500.0, 2000.0, 300.0);
@@ -524,6 +541,7 @@ inline void buildGraph(uint8_t* r)
     // 1.73: invalid kill score and no weapon on the alt player.
     putI32(r, kAltState + oKillScore, -1);
     putI32(r, kAltState + oSeasonLevel, -5); // 1.76: invalid level is ignored
+    putU8(r, kAltState + oIsRebooting, 1); // 1.78: reboot flag
     putPtr(r, kAltPawn + oMesh, b + kAltMesh);
     putPtr(r, kAltPawn + oRootComponent, b + kAltRoot);
     putTransform(r, kAltMesh + oComponentToWorld, 1000.0, 2400.0, 300.0);
@@ -542,6 +560,10 @@ inline void buildGraph(uint8_t* r)
     putFNameEntry(r, b, 0x1E0, "FortPickupEffect");
     putFNameEntry(r, b, 0x200, "FortPlayerPawnAthena");
     putFNameNumberedEntry(r, b, 0x220, 0x140, 2);
+    putFNameEntry(r, b, 0x240, "VendingMachine"); // 1.78
+    putFNameEntry(r, b, 0x260, "CampFire");
+    putFNameEntry(r, b, 0x280, "NitroBarrel");
+    putFNameEntry(r, b, 0x2A0, "AscenderZipline");
     putU32(r, kClassPickup + oUObjectName, fnameEncodeIndex(0x100));
     putU32(r, kClassPickupAthena + oUObjectName, fnameEncodeIndex(0x120));
     putU32(r, kClassChest + oUObjectName, fnameEncodeIndex(0x140));
@@ -551,10 +573,14 @@ inline void buildGraph(uint8_t* r)
     putU32(r, kClassVehicle + oUObjectName, fnameEncodeIndex(0x1C0));
     putU32(r, kClassPickupEffect + oUObjectName, fnameEncodeIndex(0x1E0));
     putU32(r, kClassChestNumbered + oUObjectName, fnameEncodeIndex(0x220));
+    putU32(r, kClassVending + oUObjectName, fnameEncodeIndex(0x240)); // 1.78
+    putU32(r, kClassCampfire + oUObjectName, fnameEncodeIndex(0x260));
+    putU32(r, kClassNitro + oUObjectName, fnameEncodeIndex(0x280));
+    putU32(r, kClassZipline + oUObjectName, fnameEncodeIndex(0x2A0));
 
     // Loot: one real item, one Default__ item and one actor with no location.
     putPtr(r, kLevel + oActors, b + kActorsArray);
-    putI32(r, kLevel + oActors + 8, 10);
+    putI32(r, kLevel + oActors + 8, 14);
     putPtr(r, kActorsArray + 0, b + kLootActor);
     putPtr(r, kActorsArray + 8, b + kLootActorDefault);
     putPtr(r, kActorsArray + 16, b + kLootActorBad);
@@ -565,6 +591,10 @@ inline void buildGraph(uint8_t* r)
     putPtr(r, kActorsArray + 56, b + kVehicleActor);
     putPtr(r, kActorsArray + 64, b + kChestNumberedActor);
     putPtr(r, kActorsArray + 72, b + kPickupEffectActor);
+    putPtr(r, kActorsArray + 80, b + kVendingActor); // 1.78
+    putPtr(r, kActorsArray + 88, b + kCampfireActor);
+    putPtr(r, kActorsArray + 96, b + kNitroActor);
+    putPtr(r, kActorsArray + 104, b + kZiplineActor);
     putVec3(r, kLootActor + oActorLocation, { 1200.0, 2100.0, 320.0 });
     putPtr(r, kLootActor + oUObjectClass, b + kClassPickupAthena);
     putPtr(r, kLootActor + oLootPickupDef, b + kLootDef);
@@ -602,6 +632,15 @@ inline void buildGraph(uint8_t* r)
     putPtr(r, kSupplyActor + oUObjectClass, b + kClassSupply);
     putVec3(r, kVehicleActor + oActorLocation, { 1800.0, 2100.0, 320.0 });
     putPtr(r, kVehicleActor + oUObjectClass, b + kClassVehicle);
+    putU8(r, kVehicleActor + oVehicleFlags, 0x40); // 1.78: driver inside
+    putVec3(r, kVendingActor + oActorLocation, { 2100.0, 2100.0, 320.0 });
+    putPtr(r, kVendingActor + oUObjectClass, b + kClassVending);
+    putVec3(r, kCampfireActor + oActorLocation, { 2200.0, 2100.0, 320.0 });
+    putPtr(r, kCampfireActor + oUObjectClass, b + kClassCampfire);
+    putVec3(r, kNitroActor + oActorLocation, { 2300.0, 2100.0, 320.0 });
+    putPtr(r, kNitroActor + oUObjectClass, b + kClassNitro);
+    putVec3(r, kZiplineActor + oActorLocation, { 2400.0, 2100.0, 320.0 });
+    putPtr(r, kZiplineActor + oUObjectClass, b + kClassZipline);
     putVec3(r, kChestNumberedActor + oActorLocation, { 1900.0, 2100.0, 320.0 });
     putPtr(r, kChestNumberedActor + oUObjectClass, b + kClassChestNumbered);
     putU8(r, kChestNumberedActor + oLootSearchedFlags, 0);

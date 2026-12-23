@@ -67,6 +67,26 @@ inline bool plausibleVec(const Vec3& v)
     return m > 1.0 && m < 5.0e6; // reject 0,0,0 and garbage doubles
 }
 
+// 1.78: projectile lead. Uses the weapon projectile speed (cm/s) and gravity
+// scale (1.0 = 980 cm/s^2) to predict travel time and bullet drop. Falls back
+// to the plain point when the speed is missing or invalid.
+inline Vec3 projectileLead(const Vec3& point, const Vec3& velocity, double distanceM,
+    float speed, float gravityScale)
+{
+    if (!(speed > 0.f) || !std::isfinite(speed) || !std::isfinite(distanceM) || distanceM < 0.0)
+        return point;
+    double t = (distanceM * 100.0) / static_cast<double>(speed);
+    if (!std::isfinite(t) || t < 0.0) return point;
+    if (t > 2.0) t = 2.0;
+    Vec3 out{ point.x + velocity.x * t, point.y + velocity.y * t, point.z + velocity.z * t };
+    if (gravityScale > 0.f && std::isfinite(gravityScale)) {
+        const double g = static_cast<double>(gravityScale) * 980.0;
+        out.z += 0.5 * g * t * t;
+    }
+    if (!finite(out)) return point;
+    return out;
+}
+
 // 1.66: point used for aim velocity tracking. The head when it was read,
 // otherwise the aimed bone: a player without head data has head = {0,0,0},
 // and tracking that zero point produced a bogus velocity/lead.
@@ -348,6 +368,11 @@ struct Offsets {
     uintptr_t spectatorItemSize = 0x18, spectatorItemState = 0x10;
     uintptr_t bInGliderRedeploy = 0, redeployMask = 0x04;
     uintptr_t bIsUsingJetpack = 0, jetpackMask = 0x40;
+    // 1.78: talking and reboot flags, vehicle occupancy and projectile lead.
+    uintptr_t bIsTalking = 0, bActiveBeingRebooted = 0;
+    uintptr_t vehicleHasDriver = 0, vehicleHasDriverMask = 0x40;
+    uintptr_t vehicleHasPassengers = 0, vehicleHasPassengersMask = 0x80;
+    uintptr_t weaponProjectileSpeed = 0, weaponProjectileGravity = 0;
 
     // bones
     int boneHead = 68, boneNeck = 67, boneSpine = 5, bonePelvis = 2;
@@ -464,6 +489,8 @@ struct Offsets {
         redeployMask = jsonMask(p, "bInGliderRedeployMask", redeployMask);
         bIsUsingJetpack = jsonHex(p, "bIsUsingJetpack", bIsUsingJetpack);
         jetpackMask = jsonMask(p, "bIsUsingJetpackMask", jetpackMask);
+        bIsTalking = jsonHex(p, "bIsTalking", bIsTalking);
+        bActiveBeingRebooted = jsonHex(p, "bActiveBeingRebooted", bActiveBeingRebooted);
         health = jsonHex(p, "Health", health);
         maxHealth = jsonHex(p, "MaxHealth", maxHealth);
         shield = jsonHex(p, "Shield", shield);
@@ -485,6 +512,14 @@ struct Offsets {
         weaponReloading = jsonHex(w, "bIsReloadingWeapon", weaponReloading);
         bIsTargeting = jsonHex(w, "bIsTargeting", bIsTargeting);
         targetingMask = jsonMask(w, "bIsTargetingMask", targetingMask);
+        weaponProjectileSpeed = jsonHex(w, "ProjectileSpeed", weaponProjectileSpeed);
+        weaponProjectileGravity = jsonHex(w, "ProjectileGravity", weaponProjectileGravity);
+
+        const auto& v = j.contains("vehicle") ? j["vehicle"] : nlohmann::json::object();
+        vehicleHasDriver = jsonHex(v, "HasDriver", vehicleHasDriver);
+        vehicleHasDriverMask = jsonMask(v, "HasDriverMask", vehicleHasDriverMask);
+        vehicleHasPassengers = jsonHex(v, "HasPassengers", vehicleHasPassengers);
+        vehicleHasPassengersMask = jsonMask(v, "HasPassengersMask", vehicleHasPassengersMask);
 
         const auto& z = j.contains("zone") ? j["zone"] : nlohmann::json::object();
         zoneComponents = jsonHex(z, "Components", zoneComponents);
@@ -628,6 +663,11 @@ struct Player {
     bool inStorm = false; // 1.76: bIsInAnyStorm bit
     bool redeploy = false; // 1.77: bInGliderRedeploy bit
     bool jetpack = false; // 1.77: bIsUsingJetpack bit
+    bool talking = false; // 1.78: bIsTalking
+    bool rebooting = false; // 1.78: bActiveBeingRebooted
+    float projectileSpeed = 0.f; // 1.78: held weapon projectile speed (cm/s)
+    float projectileGravity = 0.f; // 1.78: held weapon gravity scale
+    bool hasProjectile = false;
     // 1.71: optional vitals from the PlayerState (AFortPlayerStateZone).
     float health = 0.f, maxHealth = 0.f;
     float shield = 0.f, maxShield = 0.f;
@@ -670,7 +710,8 @@ inline std::vector<NearbyRow> nearbyPlayerRows(const std::vector<Player>& player
         std::string detail = std::to_string(static_cast<int>(std::lround(p->distance))) + " m";
         if (p->hasLevel && p->level > 0) detail += " \u00b7 Lv " + std::to_string(p->level);
         const std::string state = playerStateText(p->crouched, p->sliding, p->targeting,
-            p->skydiving, p->parachute, true, p->driving, p->inStorm, p->redeploy, p->jetpack);
+            p->skydiving, p->parachute, true, p->driving, p->inStorm, p->redeploy, p->jetpack,
+            p->talking, p->rebooting);
         if (!state.empty()) detail += " \u00b7 " + state;
         const std::string info = playerInfoText(p->platform, p->hasPlatform, p->kills, p->hasKills,
             p->weapon, p->hasWeapon, true, true, true, p->ammo, p->hasAmmo, p->reloading, true,
@@ -703,6 +744,7 @@ struct ContainerItem {
     Vec3 location{};
     double distance = 0.0;
     int rarity = 0;
+    bool occupied = false; // 1.78: vehicle has a driver or passenger
 };
 
 // 1.77: class name helpers for the world actor walk.
@@ -716,7 +758,15 @@ inline bool isPickupClass(const std::string& cls)
 inline bool isContainerClass(const std::string& cls)
 {
     return containsNoCase(cls, "BuildingContainer") || containsNoCase(cls, "Tiered_Chest")
-        || containsNoCase(cls, "Tiered_Ammo") || containsNoCase(cls, "Llama");
+        || containsNoCase(cls, "Tiered_Ammo") || containsNoCase(cls, "Llama")
+        || containsNoCase(cls, "VendingMachine") || containsNoCase(cls, "CampFire")
+        || containsNoCase(cls, "NitroBarrel") || containsNoCase(cls, "AscenderZipline");
+}
+
+// 1.78: only real loot containers have the searched flag and rarity fields.
+inline bool isSearchableContainerKind(ContainerKind kind)
+{
+    return kind == ContainerKind::Chest || kind == ContainerKind::AmmoBox || kind == ContainerKind::Llama;
 }
 
 inline bool isSupplyDropClass(const std::string& cls)
@@ -745,6 +795,22 @@ inline std::string vehicleLabelFromClass(const std::string& cls)
 
 inline ContainerKind containerKindFromClass(const std::string& cls, const std::string& searchText, std::string& label)
 {
+    if (containsNoCase(cls, "VendingMachine")) {
+        label = "Vending";
+        return ContainerKind::Vending;
+    }
+    if (containsNoCase(cls, "CampFire")) {
+        label = "Campfire";
+        return ContainerKind::Campfire;
+    }
+    if (containsNoCase(cls, "NitroBarrel")) {
+        label = "Nitro Barrel";
+        return ContainerKind::NitroBarrel;
+    }
+    if (containsNoCase(cls, "AscenderZipline")) {
+        label = "Zipline";
+        return ContainerKind::Zipline;
+    }
     const std::string text = searchText.empty() ? cls : searchText;
     if (containsNoCase(cls, "Tiered_Chest") || containsNoCase(text, "chest")) {
         label = "Chest";
@@ -930,22 +996,24 @@ public:
                 continue;
             }
             if (container) {
-                if (off_.lootSearchedFlags != 0) {
-                    const uint8_t flags = pm_.readOr<uint8_t>(actor + off_.lootSearchedFlags, 0);
-                    if ((flags & static_cast<uint8_t>(off_.lootSearchedMask)) != 0) continue;
-                }
                 std::string searchText;
                 if (off_.lootSearchText != 0)
                     searchText = readFText(actor + off_.lootSearchText);
                 ContainerItem item;
                 item.actor = actor;
                 item.kind = containerKindFromClass(cls, searchText, item.label);
+                if (isSearchableContainerKind(item.kind)) {
+                    if (off_.lootSearchedFlags != 0) {
+                        const uint8_t flags = pm_.readOr<uint8_t>(actor + off_.lootSearchedFlags, 0);
+                        if ((flags & static_cast<uint8_t>(off_.lootSearchedMask)) != 0) continue;
+                    }
+                    if (off_.lootHighestRarity != 0) {
+                        const int32_t r = pm_.readOr<int32_t>(actor + off_.lootHighestRarity, 0);
+                        if (r >= 0 && r <= 5) item.rarity = r;
+                    }
+                }
                 item.location = loc;
                 item.distance = dist;
-                if (off_.lootHighestRarity != 0) {
-                    const int32_t r = pm_.readOr<int32_t>(actor + off_.lootHighestRarity, 0);
-                    if (r >= 0 && r <= 5) item.rarity = r;
-                }
                 containers.push_back(std::move(item));
                 continue;
             }
@@ -967,6 +1035,14 @@ public:
                 item.label = vehicleLabelFromClass(cls);
                 item.location = loc;
                 item.distance = dist;
+                if (off_.vehicleHasDriver != 0) {
+                    const uint8_t flags = pm_.readOr<uint8_t>(actor + off_.vehicleHasDriver, 0);
+                    if ((flags & static_cast<uint8_t>(off_.vehicleHasDriverMask)) != 0) item.occupied = true;
+                }
+                if (!item.occupied && off_.vehicleHasPassengers != 0) {
+                    const uint8_t flags = pm_.readOr<uint8_t>(actor + off_.vehicleHasPassengers, 0);
+                    if ((flags & static_cast<uint8_t>(off_.vehicleHasPassengersMask)) != 0) item.occupied = true;
+                }
                 containers.push_back(std::move(item));
             }
         }
@@ -1166,6 +1242,10 @@ public:
                 const uint8_t flags = pm_.readOr<uint8_t>(p.pawn + off_.bIsUsingJetpack, 0);
                 p.jetpack = (flags & static_cast<uint8_t>(off_.jetpackMask)) != 0;
             }
+            if (off_.bIsTalking != 0)
+                p.talking = pm_.readOr<uint8_t>(statePtr + off_.bIsTalking, 0) != 0;
+            if (off_.bActiveBeingRebooted != 0)
+                p.rebooting = pm_.readOr<uint8_t>(statePtr + off_.bActiveBeingRebooted, 0) != 0;
 
             uintptr_t weapon = 0;
             if (off_.weaponCurrent != 0 && (readWeapon || off_.bIsTargeting != 0)) {
@@ -1198,6 +1278,18 @@ public:
             if (weapon != 0 && off_.bIsTargeting != 0) {
                 const uint8_t flags = pm_.readOr<uint8_t>(weapon + off_.bIsTargeting, 0);
                 p.targeting = (flags & static_cast<uint8_t>(off_.targetingMask)) != 0;
+            }
+            if (p.self && readWeapon && weapon != 0 && off_.weaponProjectileSpeed != 0) {
+                const float speed = pm_.readOr<float>(weapon + off_.weaponProjectileSpeed, 0.f);
+                if (std::isfinite(speed) && speed > 0.f && speed <= 1.0e7f) {
+                    p.projectileSpeed = speed;
+                    if (off_.weaponProjectileGravity != 0) {
+                        const float gravity = pm_.readOr<float>(weapon + off_.weaponProjectileGravity, 0.f);
+                        if (std::isfinite(gravity) && gravity >= 0.f && gravity <= 100.f)
+                            p.projectileGravity = gravity;
+                    }
+                    p.hasProjectile = true;
+                }
             }
 
             // 1.71: optional vitals on the PlayerState. Offsets default to 0,

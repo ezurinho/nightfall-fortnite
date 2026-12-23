@@ -5,7 +5,7 @@ Read-only external overlay for **Fortnite** (Unreal Engine 5,
 rights, follows a public pointer chain, and draws in its own layered window.
 No DLL injection, no hooks, no writes to the game process.
 
-[![Download nightfall.exe](https://img.shields.io/badge/Download-v1.77-2f855a?style=for-the-badge&logo=github)](https://github.com/ezurinho/nightfall-fortnite/releases/latest)
+[![Download nightfall.exe](https://img.shields.io/badge/Download-v1.78-2f855a?style=for-the-badge&logo=github)](https://github.com/ezurinho/nightfall-fortnite/releases/latest)
 
 ## What it does
 
@@ -16,31 +16,36 @@ No DLL injection, no hooks, no writes to the game process.
   are in `offsets.json` (they ship in the default file). Optional info line
   with season level, platform, kills, held weapon, ammo / reload state and
   player state flags (crouch, slide, ADS, skydive, glide, driving, storm,
-  redeploy, jetpack).
+  redeploy, jetpack, talking, reboot).
 - **Loot ESP**: names, rarity colors and optional distance labels, with a
   minimum rarity filter, its own loot range, category filters (weapons, ammo,
   heals, materials, other), weapon type filters (rifles, shotguns, SMGs,
   pistols, snipers, other guns) and ammo type filters (light, medium, heavy,
   shells, rockets, other).
-- **Container ESP**: chests, ammo boxes, supply llamas, supply drops and
-  vehicles. Reads actor class names from the FName pool, skips searched
-  containers and draws a small marker with a label and optional distance.
-  Kind toggles, a 20-500 m range slider and a distance label toggle are in
-  Advanced > Visuals > CONTAINERS. Off by default; old offsets.json files
-  without `core.GNames` keep the pickup-only loot walk.
+- **Container ESP**: chests, ammo boxes, supply llamas, supply drops,
+  vehicles, vending machines, campfires, nitro barrels and ziplines. Reads
+  actor class names from the FName pool, skips searched containers and draws a
+  small marker with a label and optional distance. Vehicles show `(occupied)`
+  when a driver or passenger is inside. Kind toggles, a 20-500 m range slider
+  and a distance label toggle are in Advanced > Visuals > CONTAINERS. Off by
+  default; old offsets.json files without `core.GNames` keep the pickup-only
+  loot walk.
 - **Radar**: 2D blip map with view cone, compass ring (N / E / S / W), north-up
   mode, smart off-camera markers, FOV arrows, optional loot blips, optional
-  container blips, storm circles (current safe zone and next circle) and a
-  nearest-enemy distance chip. A HUD chip shows the storm phase, timer,
+  container blips, an optional grid, four corner positions, storm circles
+  (current safe zone and next circle) and a nearest-enemy distance chip. A HUD chip shows the storm phase, timer,
   distance and inside / outside status. When you are outside the next circle,
   the chip adds the distance to it and turns yellow, and the radar draws an
   arrow to the next circle center.
 - **Aimbot**: humanized aiming with ease curves, jitter, reaction delay, target
   stickiness, hitbox choice, velocity prediction and its own visible-only
-  filter. Moves the mouse with relative `SendInput`.
+  filter. Optional per-weapon profiles (rifle, shotgun, SMG, pistol, sniper,
+  other) set FOV, smooth and hitbox for each weapon class. Optional projectile
+  lead predicts travel time and bullet drop from the weapon projectile speed
+  and gravity. Moves the mouse with relative `SendInput`.
 - **Triggerbot**: delayed, randomized click inside a pixel radius. Tests the
   chosen hitbox plus head, neck, spine and pelvis, and has its own visible-only
-  filter.
+  filter. Safety toggles: scoped only, head only and never while holding LMB.
 - **Menu**: Simple and Advanced views, five themes (Aurora, Midnight, Neon,
   Glass, Ember) with live window previews, RGB accent option, Reduce motion
   toggle, undo/redo, Legit / Legit+ / Semi-rage / Rage presets, profile share,
@@ -59,14 +64,15 @@ No DLL injection, no hooks, no writes to the game process.
   has a storm row and falls back to the camera position when the local root is
   missing. The HUD adds a "watching: ..." line under the spectator badge.
 - **Current settings**: hit chain window slider (300-2000 ms), three profile
-  quick slots, aim toggle, head dot, trigger-requires-aim, loot rarity, range,
-  category, weapon type and ammo type filters, container ESP with kind toggles
-  and range, radar compass, north-up mode, loot blips and container blips, dim
-  hidden players, health / shield / overshield bars, player info line (level,
-  platform, kills, weapon, ammo / reload, state flags), storm circle and zone
-  chip with next circle warning, separate aim / trigger visible-only filters,
-  beep volume, menu scale, custom binds and two panic keys (`END` hide, `F12`
-  disable aim/trigger/ESP).
+  quick slots, aim toggle, head dot, trigger-requires-aim, per-weapon aim
+  profiles, projectile lead, trigger scoped / head / LMB safety, loot rarity,
+  range, category, weapon type and ammo type filters, container ESP with kind
+  toggles and range, radar compass, north-up mode, grid, corner position, loot
+  blips and container blips, dim hidden players, health / shield / overshield
+  bars, player info line (level, platform, kills, weapon, ammo / reload, state
+  flags), storm circle and zone chip with next circle warning, separate aim /
+  trigger visible-only filters, beep volume, menu scale, custom binds and two
+  panic keys (`END` hide, `F12` disable aim/trigger/ESP).
 - **Auto-update**: at launch and every 10 minutes the app checks GitHub for a
   new release, downloads it, checks the signature, checksum, GitHub digest and
   size, swaps the exe and restarts itself. Missing or bad checks fail closed.
@@ -87,7 +93,7 @@ The release exe is unsigned.
 
 ```bat
 build.bat        :: build nightfall.exe
-tests.bat        :: headless checks (6614 checks, 0 failures at 1.77)
+tests.bat        :: headless checks (6723 checks, 0 failures at 1.78)
 ```
 
 Start Fortnite, get in a match, then run `run.bat` (`--no-console`).
@@ -135,11 +141,12 @@ docs/                offsets notes, render previews, research notes
 
 ## Tested and not tested
 
-- Tested headless: `tests.bat` prints **6614 checks, 0 failures** at 1.77.
+- Tested headless: `tests.bat` prints **6723 checks, 0 failures** at 1.78.
   The checks cover projection, name decrypt, JSON, offsets loading, humanize
   helpers, FName decode, radar basis and compass angles, loot filters,
   categories, weapon types and ammo types, container filters and class names,
-  spectator text, hidden tint, vitals bars, player info labels, level text,
+  aim profiles, projectile lead, radar grid and corners, talking / reboot
+  flags, spectator text, hidden tint, vitals bars, player info labels, level text,
   ammo / reload text, storm zone math, next zone arrow and radar mapping,
   nearby player rows, trigger bone order, visibility gates, beep WAV builder,
   HUD/layout helpers, menu geometry and compact layout, config round-trips,
@@ -149,18 +156,20 @@ docs/                offsets notes, render previews, research notes
   fake UE5 object graph and reads it with the normal reader. It covers attach
   by module name and pid, the world chain, camera, players, bones, names,
   visibility, loot, containers (chests, ammo boxes, supply drops, vehicles,
+  vending machines, campfires, nitro barrels, ziplines, occupied vehicles,
   searched skip, numbered FName entries), spectator names and platforms,
   health/shield/overshield, platform/kills/level/weapon, ammo / reload,
-  driving / storm / redeploy / jetpack flags, safe zone, image scan, write
-  path and handle cleanup.
+  driving / storm / redeploy / jetpack / talking / reboot flags, projectile
+  speed and gravity, safe zone, image scan, write path and handle cleanup.
 - Tested against public data: `--update-offsets` was validated against a public
   44.10 offset dump; offsets are documented in `docs/OFFSETS-CURRENT.md`.
 - **Not verified against a live Fortnite client.** The game was not run in this
   build environment. The pointer chain, bone ids and the optional health /
   shield, platform, kill score, season level, weapon, ammo, driving / storm /
-  redeploy / jetpack flags, safe zone, container and spectator offsets come
-  from public 44.10 dumps, the 44.10 SDK and the public Vespra SDK API and
-  need `--verify` in a match. The FName decoder, container class names, the
+  redeploy / jetpack / talking / reboot flags, projectile speed and gravity,
+  vehicle occupancy, safe zone, container and spectator offsets come from
+  public 44.10 dumps, the 44.10 SDK and the public Vespra SDK API and need
+  `--verify` in a match. The FName decoder, container class names, the
   weapon FText layout, the vehicle pointer and the safe zone component scan
   may differ in live builds; the reader falls back to empty text, hides the
   field or keeps the pickup-only loot walk.

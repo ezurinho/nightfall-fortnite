@@ -84,6 +84,10 @@ nf::ContainerFilter containerFilterFromSettings()
     f.llamas = gSet.containerLlamas.load();
     f.supply = gSet.containerSupply.load();
     f.vehicles = gSet.containerVehicles.load();
+    f.vending = gSet.containerVending.load();
+    f.campfires = gSet.containerCampfires.load();
+    f.barrels = gSet.containerBarrels.load();
+    f.ziplines = gSet.containerZiplines.load();
     f.maxDistance = gSet.containerRange.load();
     return f;
 }
@@ -541,6 +545,18 @@ std::string snapshotState()
     j["containerSupply"] = gSet.containerSupply.load(); j["containerVehicles"] = gSet.containerVehicles.load();
     j["containerRange"] = gSet.containerRange.load(); j["containerDistance"] = gSet.containerDistance.load();
     j["radarContainers"] = gSet.radarContainers.load();
+    j["aimWeaponProfiles"] = gSet.aimWeaponProfiles.load(); j["aimProjectile"] = gSet.aimProjectile.load(); // 1.78
+    for (int i = 0; i < 6; ++i) {
+        const std::string p = "aimProfile" + std::to_string(i);
+        j[p + "Fov"] = gSet.aimProfiles[i].fov.load();
+        j[p + "Smooth"] = gSet.aimProfiles[i].smooth.load();
+        j[p + "Hitbox"] = gSet.aimProfiles[i].hitbox.load();
+    }
+    j["containerVending"] = gSet.containerVending.load(); j["containerCampfires"] = gSet.containerCampfires.load();
+    j["containerBarrels"] = gSet.containerBarrels.load(); j["containerZiplines"] = gSet.containerZiplines.load();
+    j["radarGrid"] = gSet.radarGrid.load(); j["radarCorner"] = gSet.radarCorner.load();
+    j["triggerScopedOnly"] = gSet.triggerScopedOnly.load(); j["triggerHeadOnly"] = gSet.triggerHeadOnly.load();
+    j["triggerNeverWhileLmb"] = gSet.triggerNeverWhileLmb.load();
     return j.dump();
 }
 
@@ -639,6 +655,18 @@ void applySnapshotState(const std::string& state)
     flag("containerSupply", gSet.containerSupply); flag("containerVehicles", gSet.containerVehicles);
     flt("containerRange", gSet.containerRange); flag("containerDistance", gSet.containerDistance);
     flag("radarContainers", gSet.radarContainers);
+    flag("aimWeaponProfiles", gSet.aimWeaponProfiles); flag("aimProjectile", gSet.aimProjectile); // 1.78
+    for (int i = 0; i < 6; ++i) {
+        const std::string p = "aimProfile" + std::to_string(i);
+        flt((p + "Fov").c_str(), gSet.aimProfiles[i].fov);
+        flt((p + "Smooth").c_str(), gSet.aimProfiles[i].smooth);
+        num((p + "Hitbox").c_str(), gSet.aimProfiles[i].hitbox);
+    }
+    flag("containerVending", gSet.containerVending); flag("containerCampfires", gSet.containerCampfires);
+    flag("containerBarrels", gSet.containerBarrels); flag("containerZiplines", gSet.containerZiplines);
+    flag("radarGrid", gSet.radarGrid); num("radarCorner", gSet.radarCorner);
+    flag("triggerScopedOnly", gSet.triggerScopedOnly); flag("triggerHeadOnly", gSet.triggerHeadOnly);
+    flag("triggerNeverWhileLmb", gSet.triggerNeverWhileLmb);
 }
 
 // Undo stack (pure logic in undostack.hpp so it is unit tested).
@@ -942,7 +970,8 @@ void drawHud(const State& state)
                     p.ammo, p.hasAmmo, p.reloading, gSet.showAmmo.load(),
                     p.level, p.hasLevel, gSet.showLevel.load()); // 1.73 / 1.74 / 1.76
                 const std::string stateText = nf::playerStateText(p.crouched, p.sliding, p.targeting,
-                    p.skydiving, p.parachute, gSet.showState.load(), p.driving, p.inStorm, p.redeploy, p.jetpack); // 1.75 / 1.76 / 1.77
+                    p.skydiving, p.parachute, gSet.showState.load(), p.driving, p.inStorm, p.redeploy, p.jetpack,
+                    p.talking, p.rebooting); // 1.75 / 1.76 / 1.77 / 1.78
                 if (!stateText.empty()) {
                     if (!targetInfo.empty()) targetInfo += " \u00b7 ";
                     targetInfo += stateText;
@@ -1419,7 +1448,8 @@ void drawEsp()
                 p.ammo, p.hasAmmo, p.reloading, gSet.showAmmo.load(),
                 p.level, p.hasLevel, gSet.showLevel.load()); // 1.76: level
             const std::string state = nf::playerStateText(p.crouched, p.sliding, p.targeting,
-                p.skydiving, p.parachute, gSet.showState.load(), p.driving, p.inStorm, p.redeploy, p.jetpack); // 1.75 / 1.76 / 1.77
+                p.skydiving, p.parachute, gSet.showState.load(), p.driving, p.inStorm, p.redeploy, p.jetpack,
+                p.talking, p.rebooting); // 1.75 / 1.76 / 1.77 / 1.78
             if (!state.empty()) {
                 if (!info.empty()) info += " \u00b7 ";
                 info += state;
@@ -1480,6 +1510,10 @@ ImU32 containerColor(nf::ContainerKind kind, int rarity)
     case nf::ContainerKind::Llama: return IM_COL32(255, 205, 70, 235);
     case nf::ContainerKind::SupplyDrop: return IM_COL32(255, 120, 90, 235);
     case nf::ContainerKind::Vehicle: return IM_COL32(120, 180, 255, 235);
+    case nf::ContainerKind::Vending: return IM_COL32(255, 190, 90, 235);
+    case nf::ContainerKind::Campfire: return IM_COL32(255, 150, 70, 235);
+    case nf::ContainerKind::NitroBarrel: return IM_COL32(255, 95, 130, 235);
+    case nf::ContainerKind::Zipline: return IM_COL32(120, 235, 220, 235);
     default: return IM_COL32(210, 210, 210, 235);
     }
 }
@@ -1499,6 +1533,7 @@ void drawContainers(ImDrawList* draw, const State& st, int width, int height)
         if (sx < -40.f || sy < -40.f || sx > display.x + 40.f || sy > display.y + 40.f) continue;
         const ImU32 col = containerColor(item.kind, item.rarity);
         std::string label = item.label.empty() ? "Container" : item.label;
+        if (item.occupied) label += " (occupied)";
         if (showDist) label += " " + std::to_string(static_cast<int>(std::lround(item.distance))) + "m";
         const ImVec2 ts = widgets::textSize(theme::tinyFont, 12.f, label.c_str());
         const float d = 4.0f;
@@ -1591,6 +1626,18 @@ void drawRadarAt(ImDrawList* draw, const ImVec2& center, float radius, float ran
     draw->AddCircle(center, radius * 0.75f, IM_COL32(235, 235, 235, 26), 64, 1.f);
     draw->AddCircle(center, radius * 0.5f, IM_COL32(235, 235, 235, 34), 64, 1.f);
     draw->AddCircle(center, radius * 0.25f, IM_COL32(235, 235, 235, 20), 48, 1.f);
+    // 1.78: optional grid lines clipped to the radar disc.
+    if (gSet.radarGrid.load() && radius >= 30.f) {
+        for (int i = -3; i <= 3; ++i) {
+            if (i == 0) continue;
+            const float f = static_cast<float>(i) * 0.25f;
+            const float half = nf::radarGridSpan(f) * radius;
+            const float x = center.x + f * radius;
+            const float y = center.y + f * radius;
+            draw->AddLine(ImVec2(x, center.y - half), ImVec2(x, center.y + half), IM_COL32(235, 235, 235, 20), 1.f);
+            draw->AddLine(ImVec2(center.x - half, y), ImVec2(center.x + half, y), IM_COL32(235, 235, 235, 20), 1.f);
+        }
+    }
     // Crosshair ticks at the four cardinal points.
     for (int i = 0; i < 4; ++i) {
         const float a = static_cast<float>(i) * 1.5707963f;
@@ -1917,7 +1964,8 @@ void drawRadar()
     const float range = gSet.radarRange.load() <= 0.f ? 100.f : gSet.radarRange.load();
     const float radius = size * 0.5f;
     const ImVec2 display = ImGui::GetIO().DisplaySize;
-    const ImVec2 center(24.f + radius, display.y - 24.f - radius);
+    const nf::RadarCenter rc = nf::radarCenter(display.x, display.y, radius, gSet.radarCorner.load());
+    const ImVec2 center(rc.x, rc.y);
     drawRadarAt(ImGui::GetBackgroundDrawList(), center, radius, range, st, false);
 }
 
@@ -2027,7 +2075,7 @@ void drawEspPreviewPanel(ImDrawList* draw, const ImVec2& pos, float width)
             gSet.showPlatform.load(), gSet.showKills.load(), gSet.showWeapon.load(),
             24, true, false, gSet.showAmmo.load(), 42, true, gSet.showLevel.load()); // 1.76: level
         const std::string state = nf::playerStateText(true, false, true, false, false,
-            gSet.showState.load(), false, false, false, false); // 1.75 / 1.77
+            gSet.showState.load(), false, false, false, false, false, false); // 1.75 / 1.77 / 1.78
         if (!state.empty()) {
             if (!info.empty()) info += " \u00b7 ";
             info += state;
@@ -2727,7 +2775,7 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
                     }
                 }
                 toggle("containeresp", "Container ESP", gSet.containerEsp,
-                    "Chests, ammo boxes, llamas, supply drops and vehicles"); // 1.77
+                    "Chests, ammo boxes, llamas, supply drops, vehicles and more"); // 1.77
                 if (gSet.containerEsp.load() && advOnly()) {
                     widgets::sectionLabel("CONTAINERS"); // 1.77
                     toggle("containerchest", "Chests", gSet.containerChests, "Show unsearched chests");
@@ -2735,6 +2783,10 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
                     toggle("containerllama", "Llamas", gSet.containerLlamas, "Show supply llamas");
                     toggle("containersupply", "Supply drops", gSet.containerSupply, "Show supply drops");
                     toggle("containervehicle", "Vehicles", gSet.containerVehicles, "Show cars, boats, planes and other vehicles");
+                    toggle("containervending", "Vending machines", gSet.containerVending, "Show vending machines"); // 1.78
+                    toggle("containercampfire", "Campfires", gSet.containerCampfires, "Show campfires"); // 1.78
+                    toggle("containerbarrel", "Nitro barrels", gSet.containerBarrels, "Show nitro barrels"); // 1.78
+                    toggle("containerzipline", "Ziplines", gSet.containerZiplines, "Show ascender ziplines"); // 1.78
                     float containerRange = gSet.containerRange.load();
                     if (widgets::sliderRow("containerrange", "Container distance", &containerRange, 20.f, 500.f, "%.0f m",
                             "Hide containers farther than this"))
@@ -2874,6 +2926,26 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
                 if (hitbox < 0 || hitbox > 2) hitbox = 0;
                 if (widgets::comboRow("hitbox", "Hitbox", &hitbox, kHitboxes, 3)) gSet.aimHitbox = hitbox;
                 if (advOnly()) {
+                    toggle("weaponprof", "Weapon profiles", gSet.aimWeaponProfiles,
+                        "Use separate FOV, smoothing and hitbox for each weapon type"); // 1.78
+                    if (gSet.aimWeaponProfiles.load()) {
+                        static const char* kWeaponClasses[] = { "Rifle", "Shotgun", "SMG", "Pistol", "Sniper", "Other" };
+                        static int profileSel = 0;
+                        if (profileSel < 0 || profileSel > 5) profileSel = 0;
+                        widgets::comboRow("profclass", "Weapon class", &profileSel, kWeaponClasses, 6,
+                            "Profile to edit");
+                        auto& prof = gSet.aimProfiles[profileSel];
+                        float pfov = prof.fov.load();
+                        if (widgets::sliderRow("proffov", "Profile FOV", &pfov, 10.f, 600.f, "%.0f px"))
+                            prof.fov = pfov;
+                        float psmooth = prof.smooth.load();
+                        if (widgets::sliderRow("profsmooth", "Profile smoothing", &psmooth, 1.f, 30.f, "%.1f"))
+                            prof.smooth = psmooth;
+                        int phit = prof.hitbox.load();
+                        if (phit < 0 || phit > 2) phit = 0;
+                        if (widgets::comboRow("profhit", "Profile hitbox", &phit, kHitboxes, 3))
+                            prof.hitbox = phit;
+                    }
                     int smoothPct = gSet.aimSmoothPercent.load();
                     if (widgets::sliderIntRow("smoothpct", "Smoothing curve", &smoothPct, 0, 100, "%d %%",
                             "Extra eased settle near the target (0 = legacy behaviour)"))
@@ -2910,6 +2982,8 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
                     widgets::sectionLabel("TARGET");
                     toggle("targethud", "Target HUD", gSet.targetHud, "Locked target name and distance chip in the top-left HUD");
                     toggle("prediction", "Prediction", gSet.aimPrediction, "Lead targets that are moving");
+                    toggle("projectile", "Projectile lead", gSet.aimProjectile,
+                        "Use weapon projectile speed and gravity for bullet drop (experimental)"); // 1.78
                     float sticky = gSet.aimSticky.load();
                     if (widgets::sliderRow("sticky", "Sticky px", &sticky, 0.f, 400.f, "%.0f px",
                             "Bonus distance to stay on the current target"))
@@ -2945,6 +3019,12 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
                         "Randomized click delay and hold time");
                     toggle("trigvis", "Visible only (trigger)", gSet.triggerVisibleOnly,
                         "Fire only at players the visibility check marks as visible"); // 1.73
+                    toggle("trigscope", "Scoped only", gSet.triggerScopedOnly,
+                        "Fire only while you are aiming down sights"); // 1.78
+                    toggle("trighead", "Head only", gSet.triggerHeadOnly,
+                        "Only test the head bone, not the full body"); // 1.78
+                    toggle("triglmb", "Never while holding LMB", gSet.triggerNeverWhileLmb,
+                        "Do not fire while you hold the left mouse button yourself"); // 1.78
                     widgets::sectionLabel("TIMING");
                 } else {
                     widgets::sectionLabel("RANGE");
@@ -2992,6 +3072,13 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
                     widgets::sectionLabel("STYLE");
                     toggle("radthreat", "Threat ring", gSet.radarThreatOn, "Radar border reddens as the nearest enemy closes"); // 1.46
                     toggle("radartrails", "Radar trails", gSet.radarTrails, "Fading motion trail behind each radar blip"); // 1.35
+                    toggle("radargrid", "Grid", gSet.radarGrid, "Faint grid lines inside the radar"); // 1.78
+                    static const char* kRadarCorners[] = { "Bottom left", "Bottom right", "Top left", "Top right" };
+                    int corner = gSet.radarCorner.load();
+                    if (corner < 0 || corner > 3) corner = 0;
+                    if (widgets::comboRow("radarcorner", "Position", &corner, kRadarCorners, 4,
+                            "Screen corner for the radar"))
+                        gSet.radarCorner = corner; // 1.78
                 }
                 widgets::sectionLabel("SIZE & RANGE");
                 float size = gSet.radarSize.load();

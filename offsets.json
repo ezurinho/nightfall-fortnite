@@ -79,6 +79,8 @@
     "bInGliderRedeployMask": "0x04",
     "bIsUsingJetpack": "0x243F",
     "bIsUsingJetpackMask": "0x40",
+    "bIsTalking": "0x11F8",
+    "bActiveBeingRebooted": "0x14D0",
     "Platform": "0x408",
     "HabaneroComponent": "0x9A0",
     "MeshLastSubmit": "0x0",
@@ -117,6 +119,12 @@
     "ProjectileSpeed": "0x2608",
     "ProjectileGravity": "0x260C",
     "ComponentVelocity": "0x180"
+  },
+  "vehicle": {
+    "HasDriver": "0x88A",
+    "HasDriverMask": "0x40",
+    "HasPassengers": "0x88A",
+    "HasPassengersMask": "0x80"
   },
   "zone": {
     "Components": "0x258",

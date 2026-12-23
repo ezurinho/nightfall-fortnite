@@ -20,6 +20,13 @@ extern std::atomic<bool> gPanic; // true while the panic key has everything hidd
 extern std::atomic<unsigned long> gGamePid; // 1.4: pid of the attached game, for the foreground gate
 extern std::atomic<int> gMenuPageOverride; // 1.7: dev/preview page override (-1 = normal nav)
 
+// 1.78: per-weapon aim profile (rifle, shotgun, SMG, pistol, sniper, other).
+struct AimProfile {
+    std::atomic<float> fov{ 140.f };
+    std::atomic<float> smooth{ 8.f };
+    std::atomic<int> hitbox{ 0 };
+};
+
 struct Settings {
     std::atomic<int> menuKey{ VK_INSERT };
     std::atomic<int> aimKey{ VK_RBUTTON };
@@ -59,6 +66,13 @@ struct Settings {
     std::atomic<int> aimHitbox{ 0 };             // 0 head, 1 neck, 2 chest
     std::atomic<bool> aimPrediction{ true };     // lead moving targets
     std::atomic<float> aimSticky{ 120.f };       // px bonus to stay on the current target
+    // 1.78: per-weapon aim profiles and projectile lead.
+    std::atomic<bool> aimWeaponProfiles{ false };
+    std::atomic<bool> aimProjectile{ false };
+    AimProfile aimProfiles[6];
+    std::atomic<bool> triggerScopedOnly{ false };
+    std::atomic<bool> triggerHeadOnly{ false };
+    std::atomic<bool> triggerNeverWhileLmb{ true };
     std::atomic<bool> triggerHumanize{ true };   // jitter the click timing
     std::atomic<int> triggerHoldMs{ 45 };        // how long the click is held
     std::atomic<int> panicKey{ VK_END };         // hide overlay + stop aim, press again to restore
@@ -176,6 +190,8 @@ struct Settings {
     // 1.69: radar compass ring, north-up radar, loot filters and hidden tint.
     std::atomic<bool> radarCompass{ true };
     std::atomic<bool> radarNorthUp{ false };
+    std::atomic<bool> radarGrid{ false }; // 1.78: radar grid lines
+    std::atomic<int> radarCorner{ 0 };   // 1.78: 0 bottom-left, 1 bottom-right, 2 top-left, 3 top-right
     std::atomic<int> lootMinRarity{ 0 };
     std::atomic<float> lootMaxDistance{ 250.f };
     std::atomic<bool> lootDistance{ true };
@@ -220,6 +236,10 @@ struct Settings {
     std::atomic<bool> containerLlamas{ true };
     std::atomic<bool> containerSupply{ true };
     std::atomic<bool> containerVehicles{ true };
+    std::atomic<bool> containerVending{ true }; // 1.78: vending machines
+    std::atomic<bool> containerCampfires{ true }; // 1.78: campfires
+    std::atomic<bool> containerBarrels{ true }; // 1.78: nitro barrels
+    std::atomic<bool> containerZiplines{ true }; // 1.78: ascender ziplines
     std::atomic<float> containerRange{ 200.f };
     std::atomic<bool> containerDistance{ true };
     std::atomic<bool> radarContainers{ false };
