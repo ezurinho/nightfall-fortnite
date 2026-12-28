@@ -280,6 +280,10 @@ void loadSettings(const nlohmann::json& j)
     gSet.crosshairThickness = clampFloat(jsonFloat(s, "crosshair_thickness", gSet.crosshairThickness.load()), 1.f, 8.f);
     gSet.crosshairGap = clampFloat(jsonFloat(s, "crosshair_gap", gSet.crosshairGap.load()), 0.f, 30.f);
     gSet.crosshairColor = clampInt(jsonInt(s, "crosshair_color", gSet.crosshairColor.load()), 0, 3);
+    gSet.crosshairDot = jsonBool(s, "crosshair_dot", gSet.crosshairDot.load()); // 1.87
+    gSet.crosshairOutline = jsonBool(s, "crosshair_outline", gSet.crosshairOutline.load()); // 1.87
+    gSet.hitMarkerStyle = clampInt(jsonInt(s, "hit_marker_style", gSet.hitMarkerStyle.load()), 0, nf::hitMarkerStyleCount() - 1); // 1.87
+    gSet.hitMarkerSize = clampFloat(jsonFloat(s, "hit_marker_size", gSet.hitMarkerSize.load()), 4.f, 16.f); // 1.87
     // 1.25: aim smoothing percent, sound alerts, HUD strip.
     gSet.aimSmoothPercent = clampInt(jsonInt(s, "aim_smooth_percent", gSet.aimSmoothPercent.load()), 0, 100);
     gSet.soundAlerts = jsonBool(s, "sound_alerts", gSet.soundAlerts.load());
@@ -483,6 +487,7 @@ void resetSettingsDefaults()
     gSet.snaplineWidth = 2; gSet.crosshairSize = 7.f; gSet.crosshairThickness = 2.f;
     gSet.hitChainMs = 1000;
     gSet.crosshairGap = 3.f; gSet.crosshairColor = 0;
+    gSet.crosshairDot = false; gSet.crosshairOutline = false; gSet.hitMarkerStyle = 0; gSet.hitMarkerSize = 7.f; // 1.87
     gSet.aimSmoothPercent = 0;
     gSet.soundAlerts = false; gSet.soundVolume = 70;
     gSet.hudStrip = true;
@@ -646,6 +651,10 @@ bool saveSettings(const std::string& path)
         { "crosshair_thickness", gSet.crosshairThickness.load() },
         { "crosshair_gap", gSet.crosshairGap.load() },
         { "crosshair_color", gSet.crosshairColor.load() },
+        { "crosshair_dot", gSet.crosshairDot.load() }, // 1.87
+        { "crosshair_outline", gSet.crosshairOutline.load() }, // 1.87
+        { "hit_marker_style", gSet.hitMarkerStyle.load() }, // 1.87
+        { "hit_marker_size", gSet.hitMarkerSize.load() }, // 1.87
         { "aim_smooth_percent", gSet.aimSmoothPercent.load() },
         { "sound_alerts", gSet.soundAlerts.load() },
         { "sound_volume", gSet.soundVolume.load() },
@@ -968,6 +977,10 @@ std::string exportProfileJson()
         { "crosshair_thickness", gSet.crosshairThickness.load() },
         { "crosshair_gap", gSet.crosshairGap.load() },
         { "crosshair_color", gSet.crosshairColor.load() },
+        { "crosshair_dot", gSet.crosshairDot.load() }, // 1.87
+        { "crosshair_outline", gSet.crosshairOutline.load() }, // 1.87
+        { "hit_marker_style", gSet.hitMarkerStyle.load() }, // 1.87
+        { "hit_marker_size", gSet.hitMarkerSize.load() }, // 1.87
         { "aim_smooth_percent", gSet.aimSmoothPercent.load() },
         { "sound_alerts", gSet.soundAlerts.load() },
         { "sound_volume", gSet.soundVolume.load() },

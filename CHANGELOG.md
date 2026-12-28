@@ -1,5 +1,21 @@
 # nightfall changelog
 
+## 1.87 - crosshair dot, outline, hit marker styles
+
+- Crosshair: new `Centre dot` toggle adds a small dot in the middle on top of
+  the Cross, T-shape and Circle styles (the Dot style already has one).
+  Setting: `crosshair_dot`.
+- Crosshair: new `Outline` toggle draws a dark outline behind the crosshair
+  so it stays readable on bright scenes. Setting: `crosshair_outline`.
+- Hit marker: new `Marker style` dropdown chooses X, Cross, Circle or Diamond
+  (four styles). Setting: `hit_marker_style` values 0-3.
+- Hit marker: new `Marker size` slider (4-16 px, default 7) replaces the fixed
+  7 px radius. Setting: `hit_marker_size`.
+- UI: the crosshair card has a new HIT MARKER section and the live preview
+  shows the dot, outline, marker style and size.
+- No new memory offsets: 1.87 uses local settings and existing render paths.
+- Version 1.87 everywhere; 7499 checks.
+
 ## 1.86 - distance units, FOV styles, radar display
 
 - Distance units: new `Distance units` dropdown chooses Metres or Feet.

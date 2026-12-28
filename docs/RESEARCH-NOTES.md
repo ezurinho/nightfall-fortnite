@@ -1738,3 +1738,43 @@ Sources checked: ESHUB cheat wiki, Sint Fortnite, Edner Fortnite, Hack vs Hack
 Fortnite, Lunar Fortnite, Calamari Fortnite External, PrivateDMA Fortnite and
 the existing 44.10 SDK data. Live Fortnite verification is still not possible
 in this environment.
+
+## 1.87 research: crosshair dot, outline, hit marker styles
+
+What was still missing or weak after 1.86:
+
+- The crosshair had four styles, size, thickness, gap and color, but no
+  centre dot on top of the open styles and no outline for bright scenes.
+- The hit marker was a fixed X at a fixed 7 px radius. Public tools list
+  several marker styles and a size slider.
+
+Research findings:
+
+- ESHUB, Sint, Edner, Hack vs Hack and Lunar list a crosshair centre dot and
+  an outline option for bright backgrounds.
+- Edner, Calamari and PrivateDMA list hit marker styles (X, cross, circle,
+  diamond) and a marker size slider.
+- Still skipped: reload / ammo bars (no magazine size offset), view direction
+  (needs player rotation), rank ESP (no simple field), weapon rarity
+  (DisplayTier is not EFortRarity), radar square layout, reboot van ESP
+  (class name not confirmed in the 44.10 dump) and active keybind overlay.
+- No new offsets are needed: the dot and outline only change the crosshair
+  draw path and the hit marker style and size only change the hit marker
+  draw path.
+
+Decisions:
+
+- Add `crosshair_dot` (default off). The dot style already draws a filled
+  dot, so the extra centre dot shows on the Cross, T-shape and Circle styles.
+- Add `crosshair_outline` (default off). The outline is two pixels wider than
+  the line, clamped to 1..10 px, in a dark 170 alpha color.
+- Add `hit_marker_style` 0-3: X, Cross, Circle, Diamond. Circle draws an arc;
+  the other styles use four line segments with the same gap.
+- Add `hit_marker_size` 4-16 px (default 7) and clamp it on load.
+- The crosshair card gets the two toggles and a HIT MARKER section with the
+  style dropdown and size slider; the live preview shows all of them.
+
+Sources checked: ESHUB cheat wiki, Sint Fortnite, Edner Fortnite, Hack vs Hack
+Fortnite, Lunar Fortnite, Calamari Fortnite External, PrivateDMA Fortnite and
+the existing 44.10 SDK data. Live Fortnite verification is still not possible
+in this environment.

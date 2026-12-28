@@ -394,22 +394,39 @@ ImU32 crosshairColor(int id)
 // 1.25: mini preview of the selected crosshair, drawn with the same primitives
 // drawCrosshairOverlay uses so the preview is the overlay.
 void crosshairPreview(ImDrawList* draw, const ImVec2& center, int style, float size,
-    float thickness, float gap, int colorId)
+    float thickness, float gap, int colorId, bool dotOn = false, bool outlineOn = false)
 {
     const ImU32 col = crosshairColor(colorId);
+    const ImU32 outline = IM_COL32(0, 0, 0, 170);
+    const float ow = nf::crosshairOutlineWidth(thickness);
     if (style == 0) {
+        if (outlineOn) draw->AddCircleFilled(center, std::max(1.5f, thickness) + 1.5f, outline, 16);
         draw->AddCircleFilled(center, std::max(1.5f, thickness), col, 16);
         return;
     }
     if (style == 3) {
+        if (outlineOn) draw->AddCircle(center, gap + size, outline, 24, ow);
         draw->AddCircle(center, gap + size, col, 24, thickness);
+        if (nf::crosshairDotVisible(style, dotOn)) {
+            if (outlineOn) draw->AddCircleFilled(center, std::max(1.5f, thickness) + 1.5f, outline, 16);
+            draw->AddCircleFilled(center, std::max(1.5f, thickness), col, 16);
+        }
         return;
     }
     nf::CrossArm arms[4];
     const int n = nf::crosshairArms(style, size, gap, arms);
+    if (outlineOn) {
+        for (int i = 0; i < n; ++i)
+            draw->AddLine(ImVec2(center.x + arms[i].x1, center.y + arms[i].y1),
+                ImVec2(center.x + arms[i].x2, center.y + arms[i].y2), outline, ow);
+    }
     for (int i = 0; i < n; ++i)
         draw->AddLine(ImVec2(center.x + arms[i].x1, center.y + arms[i].y1),
             ImVec2(center.x + arms[i].x2, center.y + arms[i].y2), col, thickness);
+    if (nf::crosshairDotVisible(style, dotOn)) {
+        if (outlineOn) draw->AddCircleFilled(center, std::max(1.5f, thickness) + 1.5f, outline, 16);
+        draw->AddCircleFilled(center, std::max(1.5f, thickness), col, 16);
+    }
 }
 
 // 1.25: the real overlay crosshair, centred on the screen.
@@ -425,7 +442,7 @@ void drawCrosshairOverlayImpl()
         static_cast<long long>(GetTickCount64()), gLastClickMs.load());
     crosshairPreview(ImGui::GetBackgroundDrawList(), center, style,
         gSet.crosshairSize.load(), gSet.crosshairThickness.load(),
-        gap, gSet.crosshairColor.load());
+        gap, gSet.crosshairColor.load(), gSet.crosshairDot.load(), gSet.crosshairOutline.load());
 }
 
 // 1.25: dismissible HUD stats strip at the top-centre. Same text builder as
@@ -592,6 +609,8 @@ std::string snapshotState()
     j["crosshairThickness"] = gSet.crosshairThickness.load();
     j["crosshairGap"] = gSet.crosshairGap.load();
     j["crosshairColor"] = gSet.crosshairColor.load();
+    j["crosshairDot"] = gSet.crosshairDot.load(); j["crosshairOutline"] = gSet.crosshairOutline.load(); // 1.87
+    j["hitMarkerStyle"] = gSet.hitMarkerStyle.load(); j["hitMarkerSize"] = gSet.hitMarkerSize.load(); // 1.87
     j["renderScale"] = gSet.renderScale.load(); // 1.24
     j["radarCompass"] = gSet.radarCompass.load(); j["radarNorthUp"] = gSet.radarNorthUp.load(); // 1.69
     j["lootMinRarity"] = gSet.lootMinRarity.load(); j["lootMaxDistance"] = gSet.lootMaxDistance.load();
@@ -723,6 +742,8 @@ void applySnapshotState(const std::string& state)
     num("panicDisableKey", gSet.panicDisableKey); // 1.24
     num("fpsCap", gSet.fpsCap); // 1.24
     num("crosshairStyle", gSet.crosshairStyle); num("crosshairColor", gSet.crosshairColor); // 1.25
+    flag("crosshairDot", gSet.crosshairDot); flag("crosshairOutline", gSet.crosshairOutline); // 1.87
+    num("hitMarkerStyle", gSet.hitMarkerStyle); flt("hitMarkerSize", gSet.hitMarkerSize); // 1.87
     num("aimSmoothPercent", gSet.aimSmoothPercent); // 1.25
     num("soundVolume", gSet.soundVolume);
     num("renderScale", gSet.renderScale); // 1.24
@@ -1566,18 +1587,23 @@ void drawEsp()
         && nf::hitMarkerVisible(static_cast<unsigned long long>(GetTickCount64()),
             gHitMarkerAtMs.load())) {
         ImDrawList* hdraw = ImGui::GetBackgroundDrawList();
-        const float r = 7.f, gap = 2.5f;
+        const float r = nf::hitMarkerRadius(gSet.hitMarkerSize.load()); // 1.87
+        const float gap = 2.5f;
+        const int hmStyle = gSet.hitMarkerStyle.load(); // 1.87
         // 1.43: the marker tints toward gold as the streak grows.
         const int streak = gHitStreak.load();
         const ImU32 hc = static_cast<ImU32>(nf::hitStreakColor(streak)); // 1.43
-        const ImVec2 segs[4][2] = {
-            { ImVec2(cx - gap - r, cy - gap - r), ImVec2(cx - gap, cy - gap) },
-            { ImVec2(cx + gap, cy + gap), ImVec2(cx + gap + r, cy + gap + r) },
-            { ImVec2(cx + gap, cy - gap), ImVec2(cx + gap + r, cy - gap - r) },
-            { ImVec2(cx - gap - r, cy + gap + r), ImVec2(cx - gap, cy + gap) },
-        };
-        for (const auto& seg : segs) hdraw->AddLine(seg[0], seg[1], IM_COL32(0, 0, 0, 120), 4.2f);
-        for (const auto& seg : segs) hdraw->AddLine(seg[0], seg[1], hc, 2.f);
+        if (hmStyle == 2) {
+            hdraw->AddCircle(ImVec2(cx, cy), gap + r, IM_COL32(0, 0, 0, 120), 24, 4.2f);
+            hdraw->AddCircle(ImVec2(cx, cy), gap + r, hc, 24, 2.f);
+        } else {
+            nf::HitMarkerSeg segs[4];
+            const int segCount = nf::hitMarkerSegments(hmStyle, r, gap, segs);
+            for (int i = 0; i < segCount; ++i)
+                hdraw->AddLine(ImVec2(cx + segs[i].x1, cy + segs[i].y1), ImVec2(cx + segs[i].x2, cy + segs[i].y2), IM_COL32(0, 0, 0, 120), 4.2f);
+            for (int i = 0; i < segCount; ++i)
+                hdraw->AddLine(ImVec2(cx + segs[i].x1, cy + segs[i].y1), ImVec2(cx + segs[i].x2, cy + segs[i].y2), hc, 2.f);
+        }
         if (gSet.hitStreak.load() && streak >= 2) { // 1.43: chain count
             char sbuf[16]{};
             std::snprintf(sbuf, sizeof(sbuf), "x%d", streak);
@@ -3423,6 +3449,8 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
             int xhColor = gSet.crosshairColor.load();
             if (xhColor < 0 || xhColor > 3) xhColor = 0;
             if (widgets::comboRow("xhcolor", "Color", &xhColor, kXhColors, 4)) gSet.crosshairColor = xhColor;
+            toggle("xhdot", "Centre dot", gSet.crosshairDot, "Small dot in the middle on top of the cross, T-shape and circle"); // 1.87
+            toggle("xhoutline", "Outline", gSet.crosshairOutline, "Dark outline behind the crosshair so it stays readable on bright scenes"); // 1.87
             widgets::sectionLabel("SIZE");
             {
                 float sz = gSet.crosshairSize.load();
@@ -3433,6 +3461,15 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
                     float gp = gSet.crosshairGap.load();
                     if (widgets::sliderRow("xhgap", "Gap", &gp, 0.f, 30.f, "%.0f px")) gSet.crosshairGap = gp;
                 }
+            }
+            widgets::sectionLabel("HIT MARKER"); // 1.87
+            {
+                static const char* kHmStyles[] = { "X", "Cross", "Circle", "Diamond" };
+                int hmStyle = gSet.hitMarkerStyle.load();
+                if (hmStyle < 0 || hmStyle > 3) hmStyle = 0;
+                if (widgets::comboRow("hmstyle", "Marker style", &hmStyle, kHmStyles, 4)) gSet.hitMarkerStyle = hmStyle;
+                float hmSize = gSet.hitMarkerSize.load();
+                if (widgets::sliderRow("hmsize", "Marker size", &hmSize, 4.f, 16.f, "%.0f px")) gSet.hitMarkerSize = hmSize;
             }
             {
                 const ImVec2 pvPos = ImGui::GetCursorScreenPos();
@@ -3451,7 +3488,7 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
                     theme::mutedText, "LIVE PREVIEW");
                 crosshairPreview(pdraw, ImVec2(pvPos.x + pvW * 0.5f, pvPos.y + pvH * 0.5f + 4.f),
                     xhStyle, gSet.crosshairSize.load(), gSet.crosshairThickness.load(),
-                    gSet.crosshairGap.load(), xhColor);
+                    gSet.crosshairGap.load(), xhColor, gSet.crosshairDot.load(), gSet.crosshairOutline.load());
                 ImGui::SetCursorScreenPos(ImVec2(pvPos.x, pvPos.y + pvH + 6.f));
                 ImGui::Dummy(ImVec2(std::max(1.f, pvW), 2.f));
             }

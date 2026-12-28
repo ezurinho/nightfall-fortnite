@@ -559,7 +559,7 @@ static void testOffsetsFeed()
 static void testSelfUpdate()
 {
     using namespace app;
-            CHECK(std::string(versionString()) == "1.86");
+            CHECK(std::string(versionString()) == "1.87");
     // 1.10: Simple / Advanced view defaults to Simple and round-trips through config.
     CHECK(app::gSet.advancedView.load() == false);
     // 1.16: null bullet fallback helper + null_aim_fallback persistence.
@@ -825,7 +825,7 @@ static void testSelfUpdate()
         bool parsed = true;
         try { profile = nlohmann::json::parse(profileText); } catch (...) { parsed = false; }
         CHECK(parsed);
-        CHECK(profile.contains("version") && profile["version"] == "1.86");
+        CHECK(profile.contains("version") && profile["version"] == "1.87");
         CHECK(profile.contains("preset"));
         CHECK(profile.contains("settings") && profile["settings"].is_object());
         CHECK(profile["settings"].contains("aim_fov"));
@@ -5141,6 +5141,112 @@ static void testRound29_86()
     }
 }
 
+static void testRound30_87()
+{
+    using namespace nf;
+    using namespace app;
+    // 1.87: crosshair dot and outline, hit marker styles and size.
+    {
+        CHECK(!crosshairDotVisible(0, true));   // dot style already has a centre dot
+        CHECK(!crosshairDotVisible(1, false));
+        CHECK(crosshairDotVisible(1, true));
+        CHECK(crosshairDotVisible(2, true));
+        CHECK(crosshairDotVisible(3, true));
+        CHECK(crosshairDotVisible(99, true));
+        CHECK_NEAR(crosshairOutlineWidth(2.f), 4.f, 1e-4f);
+        CHECK_NEAR(crosshairOutlineWidth(1.f), 3.f, 1e-4f);
+        CHECK_NEAR(crosshairOutlineWidth(8.f), 10.f, 1e-4f);
+        CHECK_NEAR(crosshairOutlineWidth(20.f), 10.f, 1e-4f);
+        CHECK_NEAR(crosshairOutlineWidth(0.f), 2.f, 1e-4f);
+        CHECK_NEAR(crosshairOutlineWidth(std::numeric_limits<float>::quiet_NaN()), 4.f, 1e-4f);
+        CHECK(hitMarkerStyleCount() == 4);
+        CHECK(std::string(hitMarkerStyleName(0)) == "X");
+        CHECK(std::string(hitMarkerStyleName(1)) == "Cross");
+        CHECK(std::string(hitMarkerStyleName(2)) == "Circle");
+        CHECK(std::string(hitMarkerStyleName(3)) == "Diamond");
+        CHECK(std::string(hitMarkerStyleName(99)) == "X");
+        CHECK_NEAR(hitMarkerRadius(7.f), 7.f, 1e-4f);
+        CHECK_NEAR(hitMarkerRadius(1.f), 4.f, 1e-4f);
+        CHECK_NEAR(hitMarkerRadius(40.f), 16.f, 1e-4f);
+        CHECK_NEAR(hitMarkerRadius(std::numeric_limits<float>::quiet_NaN()), 7.f, 1e-4f);
+        HitMarkerSeg segs[4];
+        CHECK(hitMarkerSegments(2, 7.f, 2.5f, segs) == 0); // circle uses an arc
+        CHECK(hitMarkerSegments(0, 7.f, 2.5f, segs) == 4); // X
+        CHECK_NEAR(segs[0].x1, -2.5f, 1e-4f);
+        CHECK_NEAR(segs[0].y1, -2.5f, 1e-4f);
+        CHECK_NEAR(segs[0].x2, -9.5f, 1e-4f);
+        CHECK_NEAR(segs[0].y2, -9.5f, 1e-4f);
+        CHECK(hitMarkerSegments(1, 7.f, 2.5f, segs) == 4); // cross
+        CHECK_NEAR(segs[0].x1, 0.f, 1e-4f);
+        CHECK_NEAR(segs[0].y1, -2.5f, 1e-4f);
+        CHECK_NEAR(segs[0].x2, 0.f, 1e-4f);
+        CHECK_NEAR(segs[0].y2, -9.5f, 1e-4f);
+        CHECK(hitMarkerSegments(3, 7.f, 2.5f, segs) == 4); // diamond
+        CHECK_NEAR(segs[0].x1, 0.f, 1e-4f);
+        CHECK_NEAR(segs[0].y1, -9.5f, 1e-4f);
+        CHECK_NEAR(segs[0].x2, 9.5f, 1e-4f);
+        CHECK_NEAR(segs[0].y2, 0.f, 1e-4f);
+        CHECK(hitMarkerSegments(0, 500.f, -5.f, segs) == 4); // clamps
+        CHECK_NEAR(segs[0].x1, 0.f, 1e-4f);
+        CHECK_NEAR(segs[0].x2, -24.f, 1e-4f);
+        CHECK(hitMarkerSegments(0, std::numeric_limits<float>::quiet_NaN(), 2.f, segs) == 0);
+    }
+    // 1.87: new settings defaults, round-trip, clamp and save.
+    {
+        resetSettingsDefaults();
+        CHECK(gSet.crosshairDot.load() == false);
+        CHECK(gSet.crosshairOutline.load() == false);
+        CHECK(gSet.hitMarkerStyle.load() == 0);
+        CHECK(gSet.hitMarkerSize.load() == 7.f);
+        gSet.crosshairDot = true;
+        gSet.crosshairOutline = true;
+        gSet.hitMarkerStyle = 3;
+        gSet.hitMarkerSize = 12.f;
+        const std::string bundle = exportProfileJson();
+        const nlohmann::json parsed = nlohmann::json::parse(bundle);
+        CHECK(parsed["settings"]["crosshair_dot"] == true);
+        CHECK(parsed["settings"]["crosshair_outline"] == true);
+        CHECK(parsed["settings"]["hit_marker_style"] == 3);
+        CHECK(parsed["settings"]["hit_marker_size"] == 12.f);
+        resetSettingsDefaults();
+        std::string error;
+        CHECK(importProfileJsonText(bundle, error));
+        CHECK(gSet.crosshairDot.load() && gSet.crosshairOutline.load());
+        CHECK(gSet.hitMarkerStyle.load() == 3 && gSet.hitMarkerSize.load() == 12.f);
+        loadSettings(nlohmann::json::parse(R"({"settings":{"hit_marker_style":99,"hit_marker_size":999}})"));
+        CHECK(gSet.hitMarkerStyle.load() == 3 && gSet.hitMarkerSize.load() == 16.f);
+        loadSettings(nlohmann::json::parse(R"({"settings":{"hit_marker_style":-4,"hit_marker_size":-3}})"));
+        CHECK(gSet.hitMarkerStyle.load() == 0 && gSet.hitMarkerSize.load() == 4.f);
+        std::error_code ec;
+        const std::filesystem::path savePath = std::filesystem::temp_directory_path(ec)
+            / ("nightfall-187-test-" + std::to_string(GetCurrentProcessId()) + ".json");
+        {
+            std::ofstream out(savePath, std::ios::binary | std::ios::trunc);
+            const std::string init = "{\"meta\":{\"build\":\"test\"},\"settings\":{}}\n";
+            out.write(init.data(), static_cast<std::streamsize>(init.size()));
+        }
+        resetSettingsDefaults();
+        gSet.crosshairDot = true;
+        gSet.crosshairOutline = true;
+        gSet.hitMarkerStyle = 2;
+        gSet.hitMarkerSize = 10.f;
+        CHECK(saveSettings(savePath.string()));
+        nlohmann::json saved;
+        {
+            std::ifstream in(savePath, std::ios::binary);
+            in >> saved;
+        }
+        CHECK(saved["settings"]["crosshair_dot"] == true && saved["settings"]["crosshair_outline"] == true);
+        CHECK(saved["settings"]["hit_marker_style"] == 2 && saved["settings"]["hit_marker_size"] == 10.f);
+        resetSettingsDefaults();
+        loadSettings(saved);
+        CHECK(gSet.crosshairDot.load() && gSet.crosshairOutline.load());
+        CHECK(gSet.hitMarkerStyle.load() == 2 && gSet.hitMarkerSize.load() == 10.f);
+        std::filesystem::remove(savePath, ec);
+        resetSettingsDefaults();
+    }
+}
+
 static std::string fixtureReadFile(const std::wstring& path)
 {
     std::ifstream in(path, std::ios::binary);
@@ -5726,6 +5832,7 @@ int main(int argc, char** argv)
     testRound27_84();
     testRound28_85();
     testRound29_86();
+    testRound30_87();
     // 1.70: offsets refresh schedule while waiting for the game.
     {
         CHECK(!nf::offsetsRefreshDue(0, false));

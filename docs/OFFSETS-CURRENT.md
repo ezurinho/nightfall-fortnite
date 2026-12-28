@@ -1053,3 +1053,17 @@ Sources checked this round: ESHUB cheat wiki, Sint Fortnite, Edner Fortnite,
 Hack vs Hack Fortnite, Lunar Fortnite, Calamari Fortnite External, PrivateDMA
 Fortnite and the existing 44.10 SDK data. Live Fortnite verification is still
 not possible in this environment.
+
+## 19. 1.87 notes (2026-12-28)
+
+No new memory offsets were added in 1.87. The crosshair dot and outline,
+hit marker style and hit marker size use local settings and existing render
+paths: `crosshair_dot`, `crosshair_outline`, `hit_marker_style` values 0-3
+and `hit_marker_size` 4-16 px. The dot and outline reuse the crosshair
+preview and overlay; the hit marker styles reuse the existing hit marker
+draw path. Old offsets.json files keep working with no extra reads.
+
+Sources checked this round: ESHUB cheat wiki, Sint Fortnite, Edner Fortnite,
+Hack vs Hack Fortnite, Lunar Fortnite, Calamari Fortnite External, PrivateDMA
+Fortnite and the existing 44.10 SDK data. Live Fortnite verification is still
+not possible in this environment.

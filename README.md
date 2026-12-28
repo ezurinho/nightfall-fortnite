@@ -5,7 +5,7 @@ Read-only external overlay for **Fortnite** (Unreal Engine 5,
 rights, follows a public pointer chain, and draws in its own layered window.
 No DLL injection, no hooks, no writes to the game process.
 
-[![Download nightfall.exe](https://img.shields.io/badge/Download-v1.86-2f855a?style=for-the-badge&logo=github)](https://github.com/ezurinho/nightfall-fortnite/releases/latest)
+[![Download nightfall.exe](https://img.shields.io/badge/Download-v1.87-2f855a?style=for-the-badge&logo=github)](https://github.com/ezurinho/nightfall-fortnite/releases/latest)
 
 ## What it does
 
@@ -75,6 +75,12 @@ No DLL injection, no hooks, no writes to the game process.
   a line from the crosshair to the locked target. FOV arrows can use a custom
   radius (0 = aim FOV), size, triangle / chevron / outline style and optional
   distance labels. Moves the mouse with relative `SendInput`.
+- **Crosshair and hit marker**: crosshair styles Dot, Cross, T-shape and
+  Circle with size, thickness, gap and four colors. New Centre dot toggle adds
+  a dot on top of the Cross, T-shape and Circle styles, and a new Outline
+  toggle draws a dark outline behind the crosshair so it stays readable on
+  bright scenes. The hit marker has four styles (X, Cross, Circle, Diamond)
+  and a 4-16 px size slider.
 - **Triggerbot**: delayed, randomized click inside a pixel radius with an
   adjustable cooldown (0-1000 ms, default 60). Tests the
   chosen hitbox plus head, neck, spine and pelvis, and has its own visible-only
@@ -106,7 +112,8 @@ No DLL injection, no hooks, no writes to the game process.
   missing. The HUD adds a "watching: ..." line under the spectator badge.
 - **Current settings**: hit chain window slider (300-2000 ms), three profile
   quick slots, aim toggle, aim hitbox and priority, key 2 hitbox, head marker
-  shape and size, box style shapes, near emphasis and range, skeleton style
+  shape and size, crosshair dot and outline, hit marker style and size,
+  box style shapes, near emphasis and range, skeleton style
   and range, distance units (metres or feet), trigger-requires-aim, per-weapon aim
   profiles, projectile lead, deadzone, max speed, FOV circle style, filled FOV,
   deadzone circle, second aim key, trigger cooldown, trigger scoped / head /
@@ -148,7 +155,7 @@ The release exe is unsigned.
 
 ```bat
 build.bat        :: build nightfall.exe
-tests.bat        :: headless checks (7439 checks, 0 failures at 1.86)
+tests.bat        :: headless checks (7499 checks, 0 failures at 1.87)
 ```
 
 Start Fortnite, get in a match, then run `run.bat` (`--no-console`).
@@ -196,13 +203,14 @@ docs/                offsets notes, render previews, research notes
 
 ## Tested and not tested
 
-- Tested headless: `tests.bat` prints **7439 checks, 0 failures** at 1.86.
+- Tested headless: `tests.bat` prints **7499 checks, 0 failures** at 1.87.
   The checks cover projection, name decrypt, JSON, offsets loading, humanize
   helpers, FName decode, radar basis and compass angles, loot filters,
   categories, throwables / consumables / traps, smart heals thresholds, hide
   loot on ADS, team ID, loot FOV circle, dot mode, target line, health numbers,
   FOV arrow radius, radar distance labels, blip size, background opacity, box
-  thickness, crosshair snapline, head marker shapes and size, segmented and
+  thickness, crosshair snapline, crosshair dot and outline, hit marker styles
+  and size, head marker shapes and size, segmented and
   right-side bars, snapline end and visible-only mode, radar bearing lines and
   blip outlines, snapline style 3 save/load fix, box shape points, near
   emphasis, arrow styles, aim hitboxes and low-health priority, skeleton
@@ -239,11 +247,11 @@ docs/                offsets notes, render previews, research notes
   `--verify` in a match. The FName decoder, container class names, the
   weapon FText layout, the vehicle pointer and the safe zone component scan
   may differ in live builds; the reader falls back to empty text, hides the
-  field or keeps the pickup-only loot walk. 1.86 adds no new memory offsets;
-  distance units, FOV circle styles, radar range rings / view cone length /
-  border only, the key 2 hitbox and the trigger cooldown are local settings
-  and existing render paths. Distance labels convert the existing distance
-  value; the key 2 hitbox reuses the existing bone list.
+  field or keeps the pickup-only loot walk. 1.87 adds no new memory offsets;
+  the crosshair dot and outline, hit marker style and hit marker size are
+  local settings and existing render paths. The dot and outline reuse the
+  crosshair preview and overlay; the hit marker styles reuse the existing
+  hit marker draw path.
 - **The packaged exe was not launched on the user's PC** in this round. The
   build and tests ran headless.
 - A read-only external overlay still has a visible process handle and window to

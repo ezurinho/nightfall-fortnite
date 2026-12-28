@@ -200,6 +200,11 @@ struct Settings {
     std::atomic<float> crosshairThickness{ 2.f };
     std::atomic<float> crosshairGap{ 3.f };
     std::atomic<int> crosshairColor{ 0 }; // 0 red, 1 cyan, 2 green, 3 yellow
+    // 1.87: crosshair dot and outline, hit marker style and size.
+    std::atomic<bool> crosshairDot{ false };
+    std::atomic<bool> crosshairOutline{ false };
+    std::atomic<int> hitMarkerStyle{ 0 };
+    std::atomic<float> hitMarkerSize{ 7.f };
     // 1.25: extra aim smoothing (0-100 %) on top of the smoothing slider.
     std::atomic<int> aimSmoothPercent{ 0 };
     // 1.25: sound alerts (enable + volume percent).

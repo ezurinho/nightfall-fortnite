@@ -717,6 +717,97 @@ inline int crosshairArms(int style, float size, float gap, CrossArm out[4])
     return n;
 }
 
+// 1.87: crosshair dot and outline. The dot style is already a filled dot, so
+// the extra centre dot only shows on the cross, T-shape and circle styles.
+inline bool crosshairDotVisible(int style, bool dotOn)
+{
+    return dotOn && style != 0;
+}
+
+// 1.87: outline width behind the crosshair so it stays readable on bright
+// backgrounds. Always two pixels wider than the line, clamped to 1..10.
+inline float crosshairOutlineWidth(float thickness)
+{
+    if (!std::isfinite(thickness)) return 4.f;
+    float w = thickness + 2.f;
+    if (w < 1.f) w = 1.f;
+    if (w > 10.f) w = 10.f;
+    return w;
+}
+
+// 1.87: hit marker styles: 0 X, 1 cross, 2 circle, 3 diamond.
+inline int hitMarkerStyleCount() { return 4; }
+inline const char* hitMarkerStyleName(int style)
+{
+    switch (style) {
+    case 0: return "X";
+    case 1: return "Cross";
+    case 2: return "Circle";
+    case 3: return "Diamond";
+    default: return "X";
+    }
+}
+
+// 1.87: hit marker size clamp (4..16 px, default 7).
+inline float hitMarkerRadius(float size)
+{
+    if (!std::isfinite(size)) return 7.f;
+    if (size < 4.f) return 4.f;
+    if (size > 16.f) return 16.f;
+    return size;
+}
+
+struct HitMarkerSeg { float x1, y1, x2, y2; };
+
+// 1.87: hit marker line segments around the centre. The circle style draws an
+// arc instead, so it has no segments. The gap keeps the centre clear.
+inline int hitMarkerSegments(int style, float r, float gap, HitMarkerSeg out[4])
+{
+    if (!std::isfinite(r) || !std::isfinite(gap)) return 0;
+    float rr = r;
+    if (rr < 1.f) rr = 1.f;
+    if (rr > 24.f) rr = 24.f;
+    float g = gap;
+    if (g < 0.f) g = 0.f;
+    if (g > 16.f) g = 16.f;
+    if (style == 2) return 0; // circle: drawn as an arc
+    int n = 0;
+    if (style == 1) {
+        const float dirs[4][2] = { { 0.f, -1.f }, { 1.f, 0.f }, { 0.f, 1.f }, { -1.f, 0.f } };
+        for (int i = 0; i < 4; ++i) {
+            out[n].x1 = dirs[i][0] * g;
+            out[n].y1 = dirs[i][1] * g;
+            out[n].x2 = dirs[i][0] * (g + rr);
+            out[n].y2 = dirs[i][1] * (g + rr);
+            ++n;
+        }
+        return n;
+    }
+    if (style == 3) {
+        const float cx[4] = { 0.f, 1.f, 0.f, -1.f };
+        const float cy[4] = { -1.f, 0.f, 1.f, 0.f };
+        for (int i = 0; i < 4; ++i) {
+            const int j = (i + 1) % 4;
+            out[n].x1 = cx[i] * (g + rr);
+            out[n].y1 = cy[i] * (g + rr);
+            out[n].x2 = cx[j] * (g + rr);
+            out[n].y2 = cy[j] * (g + rr);
+            ++n;
+        }
+        return n;
+    }
+    const float sx[4] = { -1.f, 1.f, 1.f, -1.f };
+    const float sy[4] = { -1.f, 1.f, -1.f, 1.f };
+    for (int i = 0; i < 4; ++i) {
+        out[n].x1 = sx[i] * g;
+        out[n].y1 = sy[i] * g;
+        out[n].x2 = sx[i] * (g + rr);
+        out[n].y2 = sy[i] * (g + rr);
+        ++n;
+    }
+    return n;
+}
+
 // 1.40: zen HUD gate — when zen mode is on the HUD keeps only the crosshair
 // and the hit marker; strips, sparkline, radar, chips and spectators drop.
 inline bool hudSectionVisible(bool zenMode, bool section)
