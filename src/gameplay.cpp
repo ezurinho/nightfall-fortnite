@@ -27,6 +27,7 @@ State readState(nf::Game& game, bool fullInfo)
     const bool readWeapon = fullInfo || gSet.showWeapon.load() || gSet.showAmmo.load()
         || gSet.advancedView.load() || gSet.aimWeaponProfiles.load() || gSet.aimProjectile.load()
         || gSet.triggerScopedOnly.load() || gSet.triggerShotgunOnly.load()
+        || gSet.selfHud.load() // 1.90: own weapon and ammo
         || (gSet.triggerbot.load() && gSet.triggerNoReload.load()); // 1.89: reload safety
     st.listOk = game.readPlayers(st.players, st.camera, readWeapon);
     st.listCount = static_cast<int>(st.players.size());
@@ -206,11 +207,15 @@ struct VelTable {
 };
 
 // Leads a moving target by a small human-scale time that grows with distance.
-nf::Vec3 applyLead(const nf::Vec3& point, const nf::Vec3& velocity, double distanceM, bool prediction)
+// 1.90: leadScale multiplies the lead time (0 = off, 1 = default, 2 = double).
+nf::Vec3 applyLead(const nf::Vec3& point, const nf::Vec3& velocity, double distanceM, bool prediction,
+    float leadScale = 1.f)
 {
     if (!prediction) return point;
+    if (!std::isfinite(leadScale) || leadScale < 0.f) leadScale = 0.f;
+    if (leadScale > 2.f) leadScale = 2.f;
     const double t = std::clamp(distanceM / 60.0, 0.0, 1.0);
-    const double lead = 0.09 * (0.5 + 0.5 * t);
+    const double lead = 0.09 * (0.5 + 0.5 * t) * static_cast<double>(leadScale);
     nf::Vec3 out{ point.x + velocity.x * lead, point.y + velocity.y * lead,
                   point.z + velocity.z * lead };
     const nf::Vec3 delta = out - point;
@@ -303,6 +308,7 @@ void aimStep(nf::Game& game, const nf::Camera& cam, uintptr_t mePawn,
     if (key2Down && key2Hitbox > 0 && key2Hitbox <= nf::aimHitboxCount()) hitbox = key2Hitbox - 1;
     const float fovPx = tuning.fov;
     const float sticky = gSet.aimSticky.load();
+    const float leadScale = nf::aimLeadScale(gSet.aimLeadPct.load()); // 1.90: lead strength
     const ULONGLONG now = GetTickCount64();
 
     const nf::Player* best = nullptr;
@@ -348,8 +354,8 @@ void aimStep(nf::Game& game, const nf::Camera& cam, uintptr_t mePawn,
         const nf::Vec3 velocity = state.vel.track(p.pawn, nf::aimTrackPoint(p.hasHead, p.head, point), now);
         const nf::Vec3 aimed = useProjectile
             ? nf::projectileLead(point, tuning.prediction ? velocity : nf::Vec3{},
-                p.distance, self->projectileSpeed, self->projectileGravity)
-            : applyLead(point, velocity, p.distance, tuning.prediction);
+                p.distance, self->projectileSpeed, self->projectileGravity, leadScale)
+            : applyLead(point, velocity, p.distance, tuning.prediction, leadScale);
 
         float sx = 0.f, sy = 0.f;
         if (!nf::worldToScreen(cam, aimed, width, height, sx, sy)) continue;

@@ -71,17 +71,22 @@ inline bool plausibleVec(const Vec3& v)
 // scale (1.0 = 980 cm/s^2) to predict travel time and bullet drop. Falls back
 // to the plain point when the speed is missing or invalid.
 inline Vec3 projectileLead(const Vec3& point, const Vec3& velocity, double distanceM,
-    float speed, float gravityScale)
+    float speed, float gravityScale, float leadScale = 1.f)
 {
     if (!(speed > 0.f) || !std::isfinite(speed) || !std::isfinite(distanceM) || distanceM < 0.0)
         return point;
     double t = (distanceM * 100.0) / static_cast<double>(speed);
     if (!std::isfinite(t) || t < 0.0) return point;
     if (t > 2.0) t = 2.0;
-    Vec3 out{ point.x + velocity.x * t, point.y + velocity.y * t, point.z + velocity.z * t };
+    // 1.90: lead strength multiplier (0 = raw point, 1 = full lead, 2 = double).
+    if (!std::isfinite(leadScale)) leadScale = 1.f;
+    if (leadScale < 0.f) leadScale = 0.f;
+    if (leadScale > 2.f) leadScale = 2.f;
+    const double k = static_cast<double>(leadScale);
+    Vec3 out{ point.x + velocity.x * t * k, point.y + velocity.y * t * k, point.z + velocity.z * t * k };
     if (gravityScale > 0.f && std::isfinite(gravityScale)) {
         const double g = static_cast<double>(gravityScale) * 980.0;
-        out.z += 0.5 * g * t * t;
+        out.z += 0.5 * g * t * t * k;
     }
     if (!finite(out)) return point;
     return out;

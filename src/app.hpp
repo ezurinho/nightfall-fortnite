@@ -75,6 +75,7 @@ struct Settings {
     std::atomic<int> aimSwitchDelayMs{ 0 };      // 1.88: extra pause before aim moves to a different target
     std::atomic<int> aimHitbox{ 0 };             // 0 head, 1 neck, 2 chest, 3 pelvis, 4 closest bone
     std::atomic<bool> aimPrediction{ true };     // lead moving targets
+    std::atomic<int> aimLeadPct{ 100 };          // 1.90: prediction and projectile lead strength percent (0-200)
     std::atomic<float> aimSticky{ 120.f };       // px bonus to stay on the current target
     // 1.79: aim deadzone, max step speed and filled FOV circle.
     std::atomic<float> aimDeadzone{ 0.f };       // px around crosshair where aim does not move
@@ -216,6 +217,7 @@ struct Settings {
     std::atomic<int> soundVolume{ 70 };
     // 1.25: dismissible HUD stats strip.
     std::atomic<bool> hudStrip{ true };
+    std::atomic<bool> selfHud{ false }; // 1.90: local player health, shield and ammo HUD
     // 1.67: reduced motion: snap UI animations, still radar sweep, no drifting
     // background blobs. Persisted as "reduce_motion".
     std::atomic<bool> reduceMotion{ false };

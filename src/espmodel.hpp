@@ -912,6 +912,17 @@ inline void knockedTint(unsigned& r, unsigned& g, unsigned& b, bool knocked,
     b = static_cast<unsigned>(0.4 * b + 0.6 * 70.0);
 }
 
+// 1.90: color version of knockedTint so ESP boxes, radar blips and FOV arrows
+// share the same knocked orange tint. Alpha is preserved.
+inline unsigned applyKnockedTint(unsigned color, bool knocked, bool enabled)
+{
+    unsigned r = color & 0xFFu;
+    unsigned g = (color >> 8) & 0xFFu;
+    unsigned b = (color >> 16) & 0xFFu;
+    knockedTint(r, g, b, knocked, enabled);
+    return (color & 0xFF000000u) | (b << 16) | (g << 8) | r;
+}
+
 // 1.42: crosshair visibility gate — hides while the menu is open when the
 // hide-while-menu option is on (keeps the overlay clean for settings shots).
 inline bool crosshairVisible(bool menuOpen, bool hideWhenMenu, bool crosshairOn, bool panic)
@@ -1596,6 +1607,15 @@ inline int aimReactionTotalMs(int configuredMs, float smoothingPercent)
     return total;
 }
 
+// 1.90: aim lead strength percent (0-200, default 100) -> multiplier 0..2.
+// 0 turns prediction and projectile lead off, 200 doubles it.
+inline float aimLeadScale(int pct)
+{
+    if (pct < 0) return 0.f;
+    if (pct > 200) return 2.f;
+    return static_cast<float>(pct) / 100.f;
+}
+
 // 1.88: target switch delay. Extra pause before aim moves to a different
 // target. Clamped to 0..1000 ms; 0 keeps the old behavior.
 inline int aimSwitchDelayClamp(int ms)
@@ -1795,6 +1815,15 @@ inline const char* radarShapeName(int shape)
     return shape == 1 ? "Square" : "Circle";
 }
 inline bool radarShapeValid(int shape) { return shape >= 0 && shape <= radarShapeCount() - 1; }
+
+// 1.90: radar page note text that follows the selected map shape.
+inline std::string radarShapeNote(int shape, bool smartRadar)
+{
+    std::string out = shape == 1 ? "Blips beyond range sit on the rim (square clamp)."
+                                 : "Blips beyond range sit on the rim (circular clamp).";
+    if (smartRadar) out += " Smart radar dims off-camera blips.";
+    return out;
+}
 
 // 1.89: rim point for the radar shape at an angle in radians, clockwise from
 // up. Returns the offset from the radar center: radius for the circle, the
@@ -2143,6 +2172,80 @@ inline std::string playerVitalsText(bool hasHealth, float health,
         out += std::to_string(stat(shield)) + " SH";
     }
     return out;
+}
+
+// 1.90: local player HUD text. "100 HP \u00b7 50 SH \u00b7 25 OS" with missing
+// parts skipped and values clamped to 0..999, same style as playerVitalsText.
+inline std::string selfVitalsText(bool hasHealth, float health,
+    bool hasShield, float shield, bool hasOvershield, float overshield)
+{
+    const auto stat = [](float value) {
+        if (!std::isfinite(value)) return 0;
+        const long v = std::lround(value);
+        return static_cast<int>(std::max(0L, std::min(999L, v)));
+    };
+    std::string out;
+    if (hasHealth) out = std::to_string(stat(health)) + " HP";
+    if (hasShield) {
+        if (!out.empty()) out += " \u00b7 ";
+        out += std::to_string(stat(shield)) + " SH";
+    }
+    if (hasOvershield) {
+        if (!out.empty()) out += " \u00b7 ";
+        out += std::to_string(stat(overshield)) + " OS";
+    }
+    return out;
+}
+
+// 1.90: local player weapon line: "Ranger AR 24", "Ranger AR (reload)",
+// "24 ammo" or "reloading". Empty when no weapon or ammo is known.
+inline std::string selfWeaponText(const std::string& weapon, bool hasWeapon,
+    int ammo, bool hasAmmo, bool reloading)
+{
+    std::string w = hasWeapon ? weaponShortName(weapon, 18) : std::string();
+    if (hasAmmo && reloading) return w.empty() ? "reloading" : w + " (reload)";
+    if (hasAmmo) {
+        const int a = ammo < 0 ? 0 : (ammo > 99999 ? 99999 : ammo);
+        return w.empty() ? std::to_string(a) + " ammo" : w + " " + std::to_string(a);
+    }
+    return w;
+}
+
+// 1.90: self HUD model: bar fractions and text for the local player card.
+struct SelfHudModel {
+    bool active = false;
+    bool hasHealth = false, hasShield = false, hasOvershield = false;
+    float healthFrac = 0.f, shieldFrac = 0.f, overshieldFrac = 0.f;
+    bool lowHealth = false;
+    bool reloading = false;
+    std::string vitals;
+    std::string weapon;
+};
+
+inline SelfHudModel selfHudModel(bool hasHealth, float health, float maxHealth,
+    bool hasShield, float shield, float maxShield,
+    bool hasOvershield, float overshield, float maxOvershield,
+    const std::string& weapon, bool hasWeapon, int ammo, bool hasAmmo, bool reloading)
+{
+    SelfHudModel m;
+    if (hasHealth) {
+        m.hasHealth = true;
+        m.healthFrac = normalizeBar(health, maxHealth);
+        m.lowHealth = m.healthFrac <= 0.3f;
+    }
+    if (hasShield) {
+        m.hasShield = true;
+        m.shieldFrac = normalizeBar(shield, maxShield);
+    }
+    if (hasOvershield) {
+        m.hasOvershield = true;
+        m.overshieldFrac = normalizeBar(overshield, maxOvershield);
+    }
+    m.vitals = selfVitalsText(hasHealth, health, hasShield, shield, hasOvershield, overshield);
+    m.weapon = selfWeaponText(weapon, hasWeapon, ammo, hasAmmo, reloading);
+    m.reloading = hasAmmo && reloading;
+    m.active = !m.vitals.empty() || !m.weapon.empty();
+    return m;
 }
 
 // 1.75: clip a UTF-8 string to maxLen bytes without splitting a code point.

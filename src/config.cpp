@@ -197,6 +197,7 @@ void loadSettings(const nlohmann::json& j)
     gSet.aimHitbox = clampInt(jsonInt(s, "aim_hitbox", gSet.aimHitbox.load()), 0, nf::aimHitboxCount() - 1); // 1.85: + pelvis, closest bone
     gSet.aimPrediction = jsonBool(s, "aim_prediction", gSet.aimPrediction.load());
     gSet.aimSticky = clampFloat(jsonFloat(s, "aim_sticky", gSet.aimSticky.load()), 0.f, 400.f);
+    gSet.aimLeadPct = clampInt(jsonInt(s, "aim_lead_pct", gSet.aimLeadPct.load()), 0, 200); // 1.90
     gSet.aimDeadzone = clampFloat(jsonFloat(s, "aim_deadzone", gSet.aimDeadzone.load()), 0.f, 30.f); // 1.79
     gSet.deadzoneCircle = jsonBool(s, "deadzone_circle", gSet.deadzoneCircle.load());
     gSet.aimMaxSpeed = clampFloat(jsonFloat(s, "aim_max_speed", gSet.aimMaxSpeed.load()), 5.f, 200.f);
@@ -293,6 +294,7 @@ void loadSettings(const nlohmann::json& j)
     gSet.soundAlerts = jsonBool(s, "sound_alerts", gSet.soundAlerts.load());
     gSet.soundVolume = clampInt(jsonInt(s, "sound_volume", gSet.soundVolume.load()), 0, 100);
     gSet.hudStrip = jsonBool(s, "hud_strip", gSet.hudStrip.load());
+    gSet.selfHud = jsonBool(s, "self_hud", gSet.selfHud.load()); // 1.90
     gSet.aimToggle = jsonBool(s, "aim_toggle", gSet.aimToggle.load());
     gSet.triggerRequireAim = jsonBool(s, "trigger_require_aim", gSet.triggerRequireAim.load());
     gSet.triggerScopedOnly = jsonBool(s, "trigger_scoped_only", gSet.triggerScopedOnly.load()); // 1.78
@@ -452,7 +454,7 @@ void resetSettingsDefaults()
     gSet.radar = true; gSet.radarCone = true; gSet.radarConeLength = 100; gSet.radarRings = true; gSet.radarBorderOnly = false; gSet.smartRadar = true; // 1.86
     gSet.radarSize = 170.f; gSet.radarRange = 150.f; gSet.fovCircle = true; gSet.fovArrows = true;
     gSet.hud = true; gSet.humanize = true; gSet.humanizeJitter = 0.45f; gSet.humanizeCurve = 1;
-    gSet.aimReactionMs = 110; gSet.aimSwitchDelayMs = 0; gSet.aimHitbox = 0; gSet.aimPrediction = true; gSet.aimSticky = 120.f; // 1.88
+    gSet.aimReactionMs = 110; gSet.aimSwitchDelayMs = 0; gSet.aimHitbox = 0; gSet.aimPrediction = true; gSet.aimSticky = 120.f; gSet.aimLeadPct = 100; // 1.88 / 1.90
     gSet.aimDeadzone = 0.f; gSet.deadzoneCircle = false; gSet.aimMaxSpeed = 60.f; gSet.fovFill = false; // 1.79
     gSet.aimWeaponProfiles = false; gSet.aimProjectile = false; // 1.78
     for (int i = 0; i < 6; ++i) {
@@ -495,7 +497,7 @@ void resetSettingsDefaults()
     gSet.crosshairDot = false; gSet.crosshairOutline = false; gSet.hitMarkerStyle = 0; gSet.hitMarkerSize = 7.f; gSet.hitMarkerMs = 180; // 1.87 / 1.89
     gSet.aimSmoothPercent = 0;
     gSet.soundAlerts = false; gSet.soundVolume = 70;
-    gSet.hudStrip = true;
+    gSet.hudStrip = true; gSet.selfHud = false; // 1.90
     gSet.triggerRequireAim = false; gSet.headDot = false; gSet.espToggleKey = VK_INSERT;
     gSet.headShape = 0; gSet.headSize = 3.4f; // 1.83
     gSet.aimBotToggleKey = VK_DELETE;
@@ -606,6 +608,7 @@ bool saveSettings(const std::string& path)
         { "aim_hitbox", gSet.aimHitbox.load() },
         { "aim_prediction", gSet.aimPrediction.load() },
         { "aim_sticky", gSet.aimSticky.load() },
+        { "aim_lead_pct", gSet.aimLeadPct.load() }, // 1.90
         { "aim_deadzone", gSet.aimDeadzone.load() }, // 1.79
         { "deadzone_circle", gSet.deadzoneCircle.load() },
         { "aim_max_speed", gSet.aimMaxSpeed.load() },
@@ -668,6 +671,7 @@ bool saveSettings(const std::string& path)
         { "sound_alerts", gSet.soundAlerts.load() },
         { "sound_volume", gSet.soundVolume.load() },
         { "hud_strip", gSet.hudStrip.load() },
+        { "self_hud", gSet.selfHud.load() }, // 1.90
         { "aim_toggle", gSet.aimToggle.load() },
         { "trigger_require_aim", gSet.triggerRequireAim.load() },
         { "head_dot", gSet.headDot.load() },
@@ -941,7 +945,8 @@ std::string exportProfileJson()
         { "humanize_curve", gSet.humanizeCurve.load() }, { "aim_reaction_ms", gSet.aimReactionMs.load() },
         { "aim_switch_delay_ms", gSet.aimSwitchDelayMs.load() }, // 1.88
         { "aim_hitbox", gSet.aimHitbox.load() }, { "aim_prediction", gSet.aimPrediction.load() },
-        { "aim_sticky", gSet.aimSticky.load() }, { "trigger_humanize", gSet.triggerHumanize.load() },
+        { "aim_sticky", gSet.aimSticky.load() }, { "aim_lead_pct", gSet.aimLeadPct.load() }, // 1.90
+        { "trigger_humanize", gSet.triggerHumanize.load() },
         { "aim_deadzone", gSet.aimDeadzone.load() }, { "deadzone_circle", gSet.deadzoneCircle.load() }, // 1.79
         { "aim_max_speed", gSet.aimMaxSpeed.load() }, { "fov_fill", gSet.fovFill.load() },
         { "trigger_hold_ms", gSet.triggerHoldMs.load() }, { "panic_key", gSet.panicKey.load() },
@@ -999,6 +1004,7 @@ std::string exportProfileJson()
         { "sound_alerts", gSet.soundAlerts.load() },
         { "sound_volume", gSet.soundVolume.load() },
         { "hud_strip", gSet.hudStrip.load() },
+        { "self_hud", gSet.selfHud.load() }, // 1.90
         { "aim_toggle", gSet.aimToggle.load() }, { "trigger_require_aim", gSet.triggerRequireAim.load() },
         { "head_dot", gSet.headDot.load() }, { "head_shape", gSet.headShape.load() }, { "head_size", gSet.headSize.load() },
         { "esp_toggle_key", gSet.espToggleKey.load() },

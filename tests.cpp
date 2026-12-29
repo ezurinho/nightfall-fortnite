@@ -559,7 +559,7 @@ static void testOffsetsFeed()
 static void testSelfUpdate()
 {
     using namespace app;
-            CHECK(std::string(versionString()) == "1.89");
+            CHECK(std::string(versionString()) == "1.90");
     // 1.10: Simple / Advanced view defaults to Simple and round-trips through config.
     CHECK(app::gSet.advancedView.load() == false);
     // 1.16: null bullet fallback helper + null_aim_fallback persistence.
@@ -825,7 +825,7 @@ static void testSelfUpdate()
         bool parsed = true;
         try { profile = nlohmann::json::parse(profileText); } catch (...) { parsed = false; }
         CHECK(parsed);
-        CHECK(profile.contains("version") && profile["version"] == "1.89");
+        CHECK(profile.contains("version") && profile["version"] == "1.90");
         CHECK(profile.contains("preset"));
         CHECK(profile.contains("settings") && profile["settings"].is_object());
         CHECK(profile["settings"].contains("aim_fov"));
@@ -5548,6 +5548,187 @@ static void testRound32_89()
     }
 }
 
+static void testRound33_90()
+{
+    using namespace nf;
+    using namespace app;
+    // 1.90: aim lead strength scale.
+    {
+        CHECK(aimLeadScale(0) == 0.f);
+        CHECK(aimLeadScale(50) == 0.5f);
+        CHECK(aimLeadScale(100) == 1.f);
+        CHECK(aimLeadScale(150) == 1.5f);
+        CHECK(aimLeadScale(200) == 2.f);
+        CHECK(aimLeadScale(-20) == 0.f);
+        CHECK(aimLeadScale(250) == 2.f);
+        CHECK_NEAR(aimLeadScale(125), 1.25f, 1e-6f);
+    }
+    // 1.90: projectile lead scales linearly with lead strength.
+    {
+        const Vec3 p{ 1000.0, 2000.0, -500.0 };
+        const Vec3 v{ 600.0, 0.0, 0.0 };
+        const Vec3 full = projectileLead(p, v, 100.0, 60000.f, 3.5f);
+        const Vec3 half = projectileLead(p, v, 100.0, 60000.f, 3.5f, 0.5f);
+        const Vec3 zero = projectileLead(p, v, 100.0, 60000.f, 3.5f, 0.f);
+        const Vec3 twice = projectileLead(p, v, 100.0, 60000.f, 3.5f, 2.f);
+        CHECK(zero.x == p.x && zero.y == p.y && zero.z == p.z);
+        CHECK_NEAR(half.x, p.x + (full.x - p.x) * 0.5, 1e-4);
+        CHECK_NEAR(half.y, p.y + (full.y - p.y) * 0.5, 1e-4);
+        CHECK_NEAR(half.z, p.z + (full.z - p.z) * 0.5, 1e-4);
+        CHECK_NEAR(twice.x, p.x + (full.x - p.x) * 2.0, 1e-4);
+        CHECK_NEAR(twice.z, p.z + (full.z - p.z) * 2.0, 1e-4);
+        CHECK_NEAR(full.x, p.x + 600.0 * (10000.0 / 60000.0), 1e-4);
+        const Vec3 nanScale = projectileLead(p, v, 100.0, 60000.f, 3.5f, std::numeric_limits<float>::quiet_NaN());
+        CHECK_NEAR(nanScale.x, full.x, 1e-4);
+        CHECK_NEAR(nanScale.z, full.z, 1e-4);
+        const Vec3 negScale = projectileLead(p, v, 100.0, 60000.f, 3.5f, -1.f);
+        CHECK(negScale.x == p.x && negScale.y == p.y && negScale.z == p.z);
+        const Vec3 bigScale = projectileLead(p, v, 100.0, 60000.f, 3.5f, 9.f);
+        CHECK_NEAR(bigScale.x, p.x + (full.x - p.x) * 2.0, 1e-4);
+        CHECK_NEAR(bigScale.z, p.z + (full.z - p.z) * 2.0, 1e-4);
+        const Vec3 noSpeed = projectileLead(p, v, 100.0, 0.f, 3.5f, 2.f);
+        CHECK(noSpeed.x == p.x && noSpeed.y == p.y && noSpeed.z == p.z);
+    }
+    // 1.90: self HUD vitals text.
+    {
+        CHECK(selfVitalsText(false, 0.f, false, 0.f, false, 0.f).empty());
+        CHECK(selfVitalsText(true, 100.f, false, 0.f, false, 0.f) == "100 HP");
+        CHECK(selfVitalsText(true, 100.f, true, 50.f, false, 0.f) == "100 HP \u00b7 50 SH");
+        CHECK(selfVitalsText(true, 100.f, true, 50.f, true, 25.f) == "100 HP \u00b7 50 SH \u00b7 25 OS");
+        CHECK(selfVitalsText(false, 0.f, true, 75.4f, false, 0.f) == "75 SH");
+        CHECK(selfVitalsText(false, 0.f, false, 0.f, true, 12.6f) == "13 OS");
+        CHECK(selfVitalsText(true, -5.f, true, 1234.f, true, 999.6f) == "0 HP \u00b7 999 SH \u00b7 999 OS");
+        CHECK(selfVitalsText(true, std::numeric_limits<float>::quiet_NaN(), false, 0.f, false, 0.f) == "0 HP");
+    }
+    // 1.90: self HUD weapon text.
+    {
+        CHECK(selfWeaponText("Assault_Rifle", true, 24, true, false) == "Assault Rifle 24");
+        CHECK(selfWeaponText("Assault_Rifle", true, 24, true, true) == "Assault Rifle (reload)");
+        CHECK(selfWeaponText("Assault_Rifle", true, 0, false, false) == "Assault Rifle");
+        CHECK(selfWeaponText("Assault_Rifle", true, 0, false, true) == "Assault Rifle");
+        CHECK(selfWeaponText("", false, 24, true, false) == "24 ammo");
+        CHECK(selfWeaponText("", false, 0, true, true) == "reloading");
+        CHECK(selfWeaponText("", false, 0, false, false).empty());
+        CHECK(selfWeaponText("Assault_Rifle", true, -3, true, false) == "Assault Rifle 0");
+        CHECK(selfWeaponText("Assault_Rifle", true, 200000, true, false) == "Assault Rifle 99999");
+        CHECK(selfWeaponText("BP_SMG", true, 18, true, false) == "SMG 18");
+    }
+    // 1.90: self HUD model fractions, low health and active flag.
+    {
+        const SelfHudModel none = selfHudModel(false, 0.f, 0.f, false, 0.f, 0.f, false, 0.f, 0.f,
+            "", false, 0, false, false);
+        CHECK(!none.active);
+        CHECK(!none.hasHealth && !none.hasShield && !none.hasOvershield);
+        CHECK(none.vitals.empty() && none.weapon.empty());
+        const SelfHudModel full = selfHudModel(true, 100.f, 100.f, true, 50.f, 100.f, true, 25.f, 50.f,
+            "Assault_Rifle", true, 24, true, false);
+        CHECK(full.active && full.hasHealth && full.hasShield && full.hasOvershield);
+        CHECK_NEAR(full.healthFrac, 1.f, 1e-5f);
+        CHECK_NEAR(full.shieldFrac, 0.5f, 1e-5f);
+        CHECK_NEAR(full.overshieldFrac, 0.5f, 1e-5f);
+        CHECK(!full.lowHealth && !full.reloading);
+        CHECK(full.vitals == "100 HP \u00b7 50 SH \u00b7 25 OS");
+        CHECK(full.weapon == "Assault Rifle 24");
+        const SelfHudModel low = selfHudModel(true, 25.f, 100.f, false, 0.f, 0.f, false, 0.f, 0.f,
+            "", false, 0, false, false);
+        CHECK(low.active && low.lowHealth);
+        CHECK_NEAR(low.healthFrac, 0.25f, 1e-5f);
+        CHECK(low.weapon.empty());
+        const SelfHudModel edgeLow = selfHudModel(true, 30.f, 100.f, false, 0.f, 0.f, false, 0.f, 0.f,
+            "", false, 0, false, false);
+        CHECK(edgeLow.lowHealth);
+        const SelfHudModel edgeOk = selfHudModel(true, 31.f, 100.f, false, 0.f, 0.f, false, 0.f, 0.f,
+            "", false, 0, false, false);
+        CHECK(!edgeOk.lowHealth);
+        const SelfHudModel reload = selfHudModel(false, 0.f, 0.f, false, 0.f, 0.f, false, 0.f, 0.f,
+            "SMG", true, 18, true, true);
+        CHECK(reload.active && reload.reloading && reload.vitals.empty());
+        CHECK(reload.weapon == "SMG (reload)");
+        const SelfHudModel ammoOnly = selfHudModel(false, 0.f, 0.f, false, 0.f, 0.f, false, 0.f, 0.f,
+            "", false, 5, true, false);
+        CHECK(ammoOnly.active && !ammoOnly.reloading);
+        CHECK(ammoOnly.weapon == "5 ammo");
+        const SelfHudModel weaponOnly = selfHudModel(false, 0.f, 0.f, false, 0.f, 0.f, false, 0.f, 0.f,
+            "Gold_Scar", true, 0, false, false);
+        CHECK(weaponOnly.active && weaponOnly.weapon == "Gold Scar");
+        const SelfHudModel bad = selfHudModel(true, 50.f, 0.f, true, -10.f, 100.f, true,
+            std::numeric_limits<float>::quiet_NaN(), 50.f, "", false, 0, false, false);
+        CHECK(bad.active && bad.hasHealth && bad.hasShield && bad.hasOvershield);
+        CHECK(bad.healthFrac == 0.f && bad.shieldFrac == 0.f && bad.overshieldFrac == 0.f);
+        CHECK(bad.vitals == "50 HP \u00b7 0 SH \u00b7 0 OS");
+    }
+    // 1.90: shared knocked tint color helper.
+    {
+        const unsigned base = 0xAA40C080u; // alpha AA, b 40, g C0, r 80
+        CHECK(applyKnockedTint(base, false, true) == base);
+        CHECK(applyKnockedTint(base, true, false) == base);
+        const unsigned tinted = applyKnockedTint(base, true, true);
+        CHECK((tinted & 0xFF000000u) == (base & 0xFF000000u));
+        unsigned r = 0x80, g = 0xC0, b = 0x40;
+        knockedTint(r, g, b, true, true);
+        CHECK((tinted & 0xFFu) == r);
+        CHECK(((tinted >> 8) & 0xFFu) == g);
+        CHECK(((tinted >> 16) & 0xFFu) == b);
+        unsigned r2 = 0x44, g2 = 0x33, b2 = 0x22;
+        knockedTint(r2, g2, b2, true, true);
+        CHECK(applyKnockedTint(0x11223344u, true, true) == ((0x11u << 24) | (b2 << 16) | (g2 << 8) | r2));
+    }
+    // 1.90: radar shape note text.
+    {
+        CHECK(radarShapeNote(0, false) == "Blips beyond range sit on the rim (circular clamp).");
+        CHECK(radarShapeNote(1, false) == "Blips beyond range sit on the rim (square clamp).");
+        CHECK(radarShapeNote(0, true) == "Blips beyond range sit on the rim (circular clamp). Smart radar dims off-camera blips.");
+        CHECK(radarShapeNote(1, true) == "Blips beyond range sit on the rim (square clamp). Smart radar dims off-camera blips.");
+        CHECK(radarShapeNote(7, false) == "Blips beyond range sit on the rim (circular clamp).");
+    }
+    // 1.90: new setting defaults, clamps, save and profile round-trip.
+    {
+        resetSettingsDefaults();
+        CHECK(gSet.selfHud.load() == false);
+        CHECK(gSet.aimLeadPct.load() == 100);
+        gSet.selfHud = true; gSet.aimLeadPct = 150;
+        const std::string bundle = exportProfileJson();
+        const nlohmann::json parsed = nlohmann::json::parse(bundle);
+        CHECK(parsed["settings"]["self_hud"] == true);
+        CHECK(parsed["settings"]["aim_lead_pct"] == 150);
+        resetSettingsDefaults();
+        std::string error;
+        CHECK(importProfileJsonText(bundle, error));
+        CHECK(gSet.selfHud.load() == true);
+        CHECK(gSet.aimLeadPct.load() == 150);
+        loadSettings(nlohmann::json::parse(R"({"settings":{"self_hud":true,"aim_lead_pct":999}})"));
+        CHECK(gSet.selfHud.load());
+        CHECK(gSet.aimLeadPct.load() == 200);
+        loadSettings(nlohmann::json::parse(R"({"settings":{"self_hud":false,"aim_lead_pct":-10}})"));
+        CHECK(!gSet.selfHud.load());
+        CHECK(gSet.aimLeadPct.load() == 0);
+        std::error_code ec;
+        const std::filesystem::path savePath = std::filesystem::temp_directory_path(ec)
+            / ("nightfall-190-test-" + std::to_string(GetCurrentProcessId()) + ".json");
+        {
+            std::ofstream out(savePath, std::ios::binary | std::ios::trunc);
+            const std::string init = "{\"meta\":{\"build\":\"test\"},\"settings\":{}}\n";
+            out.write(init.data(), static_cast<std::streamsize>(init.size()));
+        }
+        resetSettingsDefaults();
+        gSet.selfHud = true; gSet.aimLeadPct = 80;
+        CHECK(saveSettings(savePath.string()));
+        nlohmann::json saved;
+        {
+            std::ifstream in(savePath, std::ios::binary);
+            in >> saved;
+        }
+        CHECK(saved["settings"]["self_hud"] == true);
+        CHECK(saved["settings"]["aim_lead_pct"] == 80);
+        resetSettingsDefaults();
+        loadSettings(saved);
+        CHECK(gSet.selfHud.load() == true);
+        CHECK(gSet.aimLeadPct.load() == 80);
+        std::filesystem::remove(savePath, ec);
+        resetSettingsDefaults();
+    }
+}
+
 static std::string fixtureReadFile(const std::wstring& path)
 {
     std::ifstream in(path, std::ios::binary);
@@ -6136,6 +6317,7 @@ int main(int argc, char** argv)
     testRound30_87();
     testRound31_88();
     testRound32_89();
+    testRound33_90();
     // 1.70: offsets refresh schedule while waiting for the game.
     {
         CHECK(!nf::offsetsRefreshDue(0, false));

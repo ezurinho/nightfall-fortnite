@@ -1096,3 +1096,18 @@ files keep working with no extra reads.
 
 Web search was rate-limited this round, so no new public dump was checked.
 The 44.10 offset notes above still apply.
+
+## 22. 1.90 notes (2026-12-29)
+
+No new memory offsets were added in 1.90. The self HUD reuses the existing
+vitals offsets (`player.Health`, `player.Shield`, `player.Overshield`) and the
+existing weapon chain (`weapon.ItemName`, `weapon.Ammo`, `weapon.Reloading`)
+from the local player state. The weapon chain is read only while the self HUD
+toggle is on (or another weapon feature needs it). The new settings
+`self_hud` and `aim_lead_pct` 0-200 only touch local state; lead strength
+scales the existing prediction and projectile lead math, and the knocked tint
+change reuses the existing helper on the ESP and radar draw paths. Old
+offsets.json files keep working with no extra reads.
+
+Web search quota is exhausted until 2026-12-30 00:00 UTC, so no new public
+dump was checked this round. The 44.10 offset notes above still apply.

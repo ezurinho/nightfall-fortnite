@@ -102,6 +102,8 @@ int main(int argc, char** argv)
     app::gSet.triggerFireMode = 1; app::gSet.triggerBurst = 3; // 1.89: show the tap burst controls
     app::gSet.hitMarkerMs = 240; // 1.89: show the hit marker duration control
     app::gSet.radarShape = 1; // 1.89: show the square radar layout
+    app::gSet.selfHud = true; // 1.90: show the self HUD in previews
+    app::gSet.aimLeadPct = 125; // 1.90: show the lead strength slider
     app::gSet.radarLoot = true; // 1.73: show loot blips in the radar preview
     app::setOffsetsStatus("offsets up to date (" + offsets.build + ")");
     app::gMenuPageOverride = -1;
@@ -123,6 +125,11 @@ int main(int argc, char** argv)
             previewSelf.self = true; previewSelf.name = "you"; previewSelf.team = 0;
             previewSelf.hasRoot = true; previewSelf.root = { 0.0, 0.0, -90.0 };
             previewSelf.spectators = 1;
+            previewSelf.hasHealth = true; previewSelf.health = 82.f; previewSelf.maxHealth = 100.f; // 1.90: self HUD sample
+            previewSelf.hasShield = true; previewSelf.shield = 50.f; previewSelf.maxShield = 100.f;
+            previewSelf.hasOvershield = true; previewSelf.overshield = 25.f; previewSelf.maxOvershield = 50.f;
+            previewSelf.hasWeapon = true; previewSelf.weapon = "Assault_Rifle";
+            previewSelf.hasAmmo = true; previewSelf.ammo = 24; previewSelf.reloading = false;
             app::gSnapshot.state.players.push_back(previewSelf);
         }
         struct PreviewPlayer { const char* name; int team; double dist; const char* platform; int kills; const char* weapon; int ammo; bool reloading; bool visible; bool bot; bool dbno; bool crouched; bool sliding; bool targeting; bool skydiving; bool parachute; int level; bool driving; bool inStorm; };
@@ -362,11 +369,17 @@ int main(int argc, char** argv)
             std::lock_guard<std::mutex> lock(app::gSnapshot.mtx);
             app::gSnapshot.state.players.resize(7);
             for (auto& p : app::gSnapshot.state.players) { p.name = "player"; p.team = 1; p.distance = 42.0; }
+            app::gSnapshot.state.players[0].self = false; // 1.90: keep the locked target separate from the self HUD
             app::gSnapshot.state.players[0].pawn = app::gAimTarget.load();
             app::gSnapshot.state.players[0].name = "Ttv_SweatyBuilder";
             app::gSnapshot.state.players[0].distance = 27.4;
             app::gSnapshot.state.players[1].self = true;
             app::gSnapshot.state.players[1].spectators = 2;
+            app::gSnapshot.state.players[1].hasHealth = true; app::gSnapshot.state.players[1].health = 64.f; app::gSnapshot.state.players[1].maxHealth = 100.f; // 1.90: self HUD sample
+            app::gSnapshot.state.players[1].hasShield = true; app::gSnapshot.state.players[1].shield = 50.f; app::gSnapshot.state.players[1].maxShield = 100.f;
+            app::gSnapshot.state.players[1].hasOvershield = true; app::gSnapshot.state.players[1].overshield = 25.f; app::gSnapshot.state.players[1].maxOvershield = 50.f;
+            app::gSnapshot.state.players[1].hasWeapon = true; app::gSnapshot.state.players[1].weapon = "Assault_Rifle";
+            app::gSnapshot.state.players[1].hasAmmo = true; app::gSnapshot.state.players[1].ammo = 24;
             app::gSnapshot.state.spectators = {
                 { "Ttv_SweatyBuilder", "Windows", true },
                 { "RampKing99", "Switch", true },
@@ -670,6 +683,11 @@ int main(int argc, char** argv)
             self.self = true; self.pawn = 1; self.team = 0; self.hasRoot = true; self.hasHead = true;
             self.root = { 0.0, 0.0, -90.0 }; self.head = { 0.0, 0.0, 80.0 };
             self.name = "you"; self.spectators = 1;
+            self.hasHealth = true; self.health = 82.f; self.maxHealth = 100.f; // 1.90: self HUD sample
+            self.hasShield = true; self.shield = 50.f; self.maxShield = 100.f;
+            self.hasOvershield = true; self.overshield = 25.f; self.maxOvershield = 50.f;
+            self.hasWeapon = true; self.weapon = "Assault_Rifle";
+            self.hasAmmo = true; self.ammo = 24; self.reloading = false;
             st.players.push_back(self);
             struct Fake { double depth, lateral; const char* name; int team; double dist; bool locked; float hp, sh, os;
                 const char* platform; int kills; const char* weapon; int ammo; bool reloading;
@@ -698,6 +716,7 @@ int main(int argc, char** argv)
                 p.driving = f.driving; p.inStorm = f.inStorm; // 1.76
                 p.talking = std::strcmp(f.name, "Ttv_SweatyBuilder") == 0; // 1.78
                 p.rebooting = std::strcmp(f.name, "RampKing99") == 0;
+                p.dbno = std::strcmp(f.name, "Bot_42") == 0; // 1.90: knocked tint on ESP and radar
                 p.root = { f.depth, f.lateral, -90.0 };
                 p.head = { f.depth, f.lateral, 80.0 };
                 auto bone = [&](int slot, double dz, double dl) {

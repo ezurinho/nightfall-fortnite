@@ -1,5 +1,30 @@
 # nightfall changelog
 
+## 1.90 - self HUD, lead strength, radar tint, text fixes
+
+- Self HUD: new optional card near the bottom centre shows your own health,
+  shield and overshield bars, held weapon, ammo count and reload state. Narrow
+  screens fold it into one compact line. Setting: `self_hud` (off by default).
+  Toggle in Config > Sound & HUD (Simple and Advanced).
+- Aimbot: new `Lead strength` slider (0-200%, default 100) scales prediction
+  and projectile lead. 0% turns lead off and 200% doubles it. Setting:
+  `aim_lead_pct`.
+- Radar: knocked players now lean orange on radar blips, off-camera markers,
+  bearing lines and FOV arrows, matching the ESP box tint. The `Knocked tint`
+  toggle controls all of them.
+- Fix: the radar page note now says square clamp when the square radar is
+  selected instead of always saying circular clamp.
+- Fix: trigger fire mode label now says `Tap (burst)` instead of
+  `Tap (one shot)` so it matches the burst shots slider.
+- UI: the radar description no longer says bottom-left when another corner is
+  chosen, and the hit marker descriptions no longer say only X.
+- Preview renders refreshed at 1.90: the ESP scene, HUD and narrow HUD show
+  the self HUD, the square radar and the orange knocked blip (28 images in
+  `docs/renders`).
+- No new memory offsets: 1.90 reuses the existing vitals, weapon, ammo and
+  reload offsets and the existing aim and render paths.
+- Version 1.90 everywhere; 7753 checks.
+
 ## 1.89 - trigger burst, reload safety, radar shape
 
 - Triggerbot: new `Burst shots` slider (1-5, default 1) in tap mode fires a

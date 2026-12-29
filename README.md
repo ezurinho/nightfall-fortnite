@@ -5,7 +5,7 @@ Read-only external overlay for **Fortnite** (Unreal Engine 5,
 rights, follows a public pointer chain, and draws in its own layered window.
 No DLL injection, no hooks, no writes to the game process.
 
-[![Download nightfall.exe](https://img.shields.io/badge/Download-v1.89-2f855a?style=for-the-badge&logo=github)](https://github.com/ezurinho/nightfall-fortnite/releases/latest)
+[![Download nightfall.exe](https://img.shields.io/badge/Download-v1.90-2f855a?style=for-the-badge&logo=github)](https://github.com/ezurinho/nightfall-fortnite/releases/latest)
 
 ## What it does
 
@@ -58,7 +58,8 @@ No DLL injection, no hooks, no writes to the game process.
   skips the backdrop fill. Optional bearing lines draw from the
   radar center to each player blip, and blip outlines add a bright ring. Blips
   can draw as dots, outward arrows or both, and an optional fade dims far
-  blips. A HUD
+  blips. Knocked players use the same orange tint as the ESP boxes on radar
+  blips, off-camera markers, bearing lines and FOV arrows. A HUD
   chip shows the storm phase, timer,
   distance and inside / outside status. When you are outside the next circle,
   the chip adds the distance to it and turns yellow, and the radar draws an
@@ -70,7 +71,9 @@ No DLL injection, no hooks, no writes to the game process.
   per-weapon profiles (rifle, shotgun, SMG, pistol, sniper,
   other) set FOV, smooth and hitbox for each weapon class. Optional projectile
   lead predicts travel time and bullet drop from the weapon projectile speed
-  and gravity. New deadzone slider leaves the mouse alone inside a small ring,
+  and gravity. A new `Lead strength` slider (0-200%, default 100) scales
+  prediction and projectile lead; 0% turns lead off and 200% doubles it. New
+  deadzone slider leaves the mouse alone inside a small ring,
   new max speed slider caps the aim step, and a second aim key can be bound
   with its own hitbox choice. A new switch delay slider (0-1000 ms) adds a
   pause before aim moves to a different target. Per-weapon profiles now keep
@@ -107,6 +110,10 @@ No DLL injection, no hooks, no writes to the game process.
   uptime, session hits, best chain, peak hits per minute and a `LOW` fps warning.
   Optional top-centre compass bar with N / E / S / W, 15-degree ticks and the
   current heading.
+- **Self HUD**: optional card near the bottom centre shows your own health,
+  shield and overshield bars plus your held weapon, ammo count and reload
+  state. Narrow screens fold it into one compact line. Off by default; the
+  toggle is in Config > Sound & HUD. Setting: `self_hud`.
 - **Battle mode**: when an enemy is close or aim is locked, the overlay hides
   loot and container ESP and radar loot / container blips. A `BATTLE MODE` chip
   shows when it is active. The range is adjustable (10-200 m).
@@ -120,7 +127,7 @@ No DLL injection, no hooks, no writes to the game process.
   quick slots, aim toggle, aim hitbox and priority, key 2 hitbox, head marker
   shape and size, crosshair dot and outline, hit marker style, size and
   duration, trigger burst shots, never while reloading, radar shape,
-  box style shapes, near emphasis and range, skeleton style
+  self HUD, lead strength, box style shapes, near emphasis and range, skeleton style
   and range, distance units (metres or feet), trigger-requires-aim, per-weapon aim
   profiles, projectile lead, deadzone, max speed, switch delay, FOV circle style, filled FOV,
   deadzone circle, second aim key, trigger cooldown, trigger scoped / head /
@@ -162,7 +169,7 @@ The release exe is unsigned.
 
 ```bat
 build.bat        :: build nightfall.exe
-tests.bat        :: headless checks (7663 checks, 0 failures at 1.89)
+tests.bat        :: headless checks (7753 checks, 0 failures at 1.90)
 ```
 
 Start Fortnite, get in a match, then run `run.bat` (`--no-console`).
@@ -210,14 +217,16 @@ docs/                offsets notes, render previews, research notes
 
 ## Tested and not tested
 
-- Tested headless: `tests.bat` prints **7663 checks, 0 failures** at 1.89.
+- Tested headless: `tests.bat` prints **7753 checks, 0 failures** at 1.90.
   The checks cover projection, name decrypt, JSON, offsets loading, humanize
   helpers, FName decode, radar basis and compass angles, loot filters,
   categories, throwables / consumables / traps, smart heals thresholds, hide
   loot on ADS, team ID, loot FOV circle, dot mode, target line, health numbers,
   FOV arrow radius, radar distance labels, blip size, background opacity, box
   thickness, crosshair snapline, crosshair dot and outline, hit marker styles
-  and size, hit marker duration, trigger burst, reload safety, radar shape
+  and size, hit marker duration, self HUD model and text, lead strength scale,
+  projectile lead scale, knocked tint color helper, radar shape note,
+  trigger burst, reload safety, radar shape
   and square blips, rim points, profile hitbox 3-4 fix, tap re-arm fix,
   head marker shapes and size, target switch delay, head marker
   shape 4-6 load fix, segmented and
@@ -257,12 +266,12 @@ docs/                offsets notes, render previews, research notes
   `--verify` in a match. The FName decoder, container class names, the
   weapon FText layout, the vehicle pointer and the safe zone component scan
   may differ in live builds; the reader falls back to empty text, hides the
-  field or keeps the pickup-only loot walk. 1.89 adds no new memory offsets;
-  the trigger burst, reload safety, radar shape and hit marker duration are
-  local settings and existing paths. Reload safety reuses the existing weapon
-  reload flag and reads it only while the triggerbot is on and the toggle is
-  enabled. The radar shape change only touches the radar renderer, and the
-  profile hitbox fix only widens the accepted hitbox values to 0-4.
+  field or keeps the pickup-only loot walk. 1.90 adds no new memory offsets;
+  the self HUD reuses the existing health, shield, overshield, weapon, ammo and
+  reload offsets, and lead strength, knocked tint and the text fixes only touch
+  local settings and existing aim and render paths. The self HUD reads the
+  weapon chain only while its toggle is on (or another weapon feature needs
+  it).
 - **The packaged exe was not launched on the user's PC** in this round. The
   build and tests ran headless.
 - A read-only external overlay still has a visible process handle and window to

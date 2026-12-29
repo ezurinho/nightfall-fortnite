@@ -1887,3 +1887,62 @@ this round relies on the gaps and sources recorded in the 1.87 and 1.88
 notes (ESHUB, Sint, Lunar, Edner, Hack vs Hack, Calamari, PrivateDMA and
 the 44.10 SDK data). Live Fortnite verification is still not possible in
 this environment.
+
+## 1.90 research: self HUD, lead strength, radar knocked tint, text fixes
+
+What was still missing or weak after 1.89:
+
+- The ESP info line and vitals bars show enemy health, shield, overshield,
+  weapon and ammo, but the local player had no HUD of their own. The self
+  player already carries those fields from the existing offsets, so a self
+  HUD needed no new memory reads.
+- Aim prediction and projectile lead had a fixed strength. There was no
+  slider to turn lead off or to push it higher for slow projectiles.
+- Knocked tint was applied to ESP boxes only; radar blips, off-camera
+  markers, bearing lines and FOV arrows still used the plain team color.
+- After 1.89 the trigger fire mode label still said `Tap (one shot)` even
+  with the burst shots slider, and the radar page note still said circular
+  clamp with the square radar selected. The radar toggle description still
+  said bottom-left and the hit marker descriptions still said only X.
+
+Research findings:
+
+- The local player entry in `readPlayers` already gets health, shield,
+  overshield, weapon, ammo and reload from the existing offsets. The self
+  HUD can reuse `playerInfoText`-style formatting and `weaponShortName`
+  without a new offset.
+- `projectileLead` and the human lead helper in `gameplay.cpp` both scale
+  linearly with a time or offset factor, so one 0-200% multiplier covers
+  both paths.
+- `knockedTint` already has the channel math; a color wrapper lets ESP and
+  radar share it and makes the behavior testable.
+- The 1.89 notes listed reload / ammo bars, view direction, rank ESP,
+  weapon rarity, reboot van ESP and active keybind overlay as skipped. Those
+  still need offsets or data that cannot be verified here. The self HUD
+  shows the local ammo count and reload state without a magazine size offset.
+
+Decisions:
+
+- Add `self_hud` (default off). `selfHudModel` builds bar fractions, a
+  low-health flag and the vitals and weapon lines. The HUD draws a compact
+  card at the bottom centre above the hotkey strip on wide screens and a
+  single line above the hotkeys on narrow screens. The toggle is in Config >
+  Sound & HUD in both views.
+- Add `aim_lead_pct` 0-200 (default 100) and `aimLeadScale`. `applyLead` and
+  `projectileLead` multiply their lead offset by the scale; 0 turns lead off,
+  100 keeps the old behavior and 200 doubles it. Add the `Lead strength`
+  slider under Aimbot > Target.
+- Add `applyKnockedTint` and use it for ESP boxes, FOV arrows, radar blips,
+  off-camera markers and radar bearing lines.
+- Add `radarShapeNote` so the radar page note follows the selected shape, and
+  fix the trigger fire mode, radar and hit marker labels.
+- Tests: 7753 checks, 0 failures.
+- Preview tool sets `selfHud` on, gives the fake self player vitals, weapon
+  and ammo, marks one fake enemy knocked, and sets lead strength to 125 so
+  the new controls show in the renders.
+
+Web search quota is exhausted until 2026-12-30 00:00 UTC (rule for this
+round), so no web search was used. This round relies on the repo code, the
+1.87 to 1.89 notes and the sources already recorded there (ESHUB, Sint,
+Lunar, Edner, Hack vs Hack, Calamari, PrivateDMA and the 44.10 SDK data).
+Live Fortnite verification is still not possible in this environment.

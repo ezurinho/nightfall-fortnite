@@ -20,7 +20,7 @@ namespace app {
 
 const char* versionString()
 {
-    return "1.89";
+    return "1.90";
 }
 
 namespace {

@@ -565,7 +565,7 @@ std::string snapshotState()
     j["radarSize"] = gSet.radarSize.load(); j["radarRange"] = gSet.radarRange.load();
     j["humanizeJitter"] = gSet.humanizeJitter.load(); j["triggerDelay"] = gSet.triggerDelay.load();
     j["boxStyle"] = gSet.boxStyle.load(); j["humanizeCurve"] = gSet.humanizeCurve.load();
-    j["aimReactionMs"] = gSet.aimReactionMs.load(); j["aimSwitchDelayMs"] = gSet.aimSwitchDelayMs.load(); j["aimHitbox"] = gSet.aimHitbox.load(); // 1.88
+    j["aimReactionMs"] = gSet.aimReactionMs.load(); j["aimSwitchDelayMs"] = gSet.aimSwitchDelayMs.load(); j["aimHitbox"] = gSet.aimHitbox.load(); j["aimLeadPct"] = gSet.aimLeadPct.load(); // 1.88 / 1.90
     j["triggerHoldMs"] = gSet.triggerHoldMs.load(); j["autoUpdateOffsets"] = gSet.autoUpdateOffsets.load();
     j["autoUpdate"] = gSet.autoUpdate.load();
     j["spectators"] = gSet.spectators.load(); j["lootEsp"] = gSet.lootEsp.load();
@@ -582,7 +582,7 @@ std::string snapshotState()
     j["fpsCap"] = gSet.fpsCap.load(); // 1.24
     j["crosshairStyle"] = gSet.crosshairStyle.load(); j["aimSmoothPercent"] = gSet.aimSmoothPercent.load(); // 1.25
     j["soundAlerts"] = gSet.soundAlerts.load(); j["soundVolume"] = gSet.soundVolume.load();
-    j["hudStrip"] = gSet.hudStrip.load();
+    j["hudStrip"] = gSet.hudStrip.load(); j["selfHud"] = gSet.selfHud.load(); // 1.90
     j["snaplineStyle"] = gSet.snaplineStyle.load(); j["fpsGraph"] = gSet.fpsGraph.load(); // 1.27
     j["hitMarker"] = gSet.hitMarker.load(); j["fovPulse"] = gSet.fovPulse.load(); // 1.28
     j["streamProof"] = gSet.streamProof.load(); j["autoUnbind"] = gSet.autoUnbind.load(); // 1.29
@@ -718,7 +718,7 @@ void applySnapshotState(const std::string& state)
     num("themeId", gSet.themeId);
     flag("reduceMotion", gSet.reduceMotion);
     flag("radarPulse", gSet.radarPulse);
-    flag("soundAlerts", gSet.soundAlerts); flag("hudStrip", gSet.hudStrip); // 1.25
+    flag("soundAlerts", gSet.soundAlerts); flag("hudStrip", gSet.hudStrip); flag("selfHud", gSet.selfHud); // 1.25 / 1.90
     flag("crosshairOn", gSet.crosshairOn); // 1.25
     num("snaplineStyle", gSet.snaplineStyle); flag("fpsGraph", gSet.fpsGraph); // 1.27
     flag("hitMarker", gSet.hitMarker); flag("fovPulse", gSet.fovPulse); // 1.28
@@ -756,7 +756,7 @@ void applySnapshotState(const std::string& state)
     flt("crosshairSize", gSet.crosshairSize); flt("crosshairThickness", gSet.crosshairThickness);
     flt("crosshairGap", gSet.crosshairGap); // 1.25
     num("triggerDelay", gSet.triggerDelay); num("boxStyle", gSet.boxStyle); num("humanizeCurve", gSet.humanizeCurve);
-    num("aimReactionMs", gSet.aimReactionMs); num("aimSwitchDelayMs", gSet.aimSwitchDelayMs); num("aimHitbox", gSet.aimHitbox); num("triggerHoldMs", gSet.triggerHoldMs); // 1.88
+    num("aimReactionMs", gSet.aimReactionMs); num("aimSwitchDelayMs", gSet.aimSwitchDelayMs); num("aimHitbox", gSet.aimHitbox); num("aimLeadPct", gSet.aimLeadPct); num("triggerHoldMs", gSet.triggerHoldMs); // 1.88 / 1.90
     flag("radarCompass", gSet.radarCompass); flag("radarNorthUp", gSet.radarNorthUp); // 1.69
     num("lootMinRarity", gSet.lootMinRarity); flt("lootMaxDistance", gSet.lootMaxDistance);
     flag("lootDistance", gSet.lootDistance); flag("dimHidden", gSet.dimHidden);
@@ -831,6 +831,87 @@ bool undoStep(std::string& current, bool redo)
     if (!gUndo.step(current, redo)) return false;
     applySnapshotState(current);
     return true;
+}
+
+// 1.90: local player HUD: own health, shield and overshield bars plus the held
+// weapon, ammo count and reload state. Finds the self entry in the snapshot and
+// skips when it has no data. Narrow screens fold it into one compact line.
+void drawSelfHudCard(ImDrawList* draw, const ImVec2& display, bool narrow, const State& state)
+{
+    if (!gSet.selfHud.load()) return;
+    const nf::Player* self = nullptr;
+    for (const auto& p : state.players) {
+        if (p.self) { self = &p; break; }
+    }
+    if (!self) return;
+    const nf::SelfHudModel m = nf::selfHudModel(
+        self->hasHealth, self->health, self->maxHealth,
+        self->hasShield, self->shield, self->maxShield,
+        self->hasOvershield, self->overshield, self->maxOvershield,
+        self->weapon, self->hasWeapon, self->ammo, self->hasAmmo, self->reloading);
+    if (!m.active) return;
+
+    if (narrow) {
+        std::string line = m.vitals;
+        if (!m.weapon.empty()) {
+            if (!line.empty()) line += " \u00b7 ";
+            line += m.weapon;
+        }
+        if (line.empty()) return;
+        const float radarH = gSet.radar.load() ? gSet.radarSize.load() : 0.f;
+        const float keyY = display.y - 26.f - (radarH > 0.f ? radarH + 8.f : 0.f);
+        const ImVec2 ts = widgets::textSize(theme::smallFont, 13.f, line.c_str());
+        const float x0 = 10.f, h = 26.f;
+        const float w = std::min(display.x - 16.f, ts.x + 28.f);
+        const float y0 = keyY - h - 6.f;
+        draw->AddRectFilled(ImVec2(x0, y0), ImVec2(x0 + w, y0 + h), IM_COL32(10, 12, 16, 190), h * 0.5f);
+        draw->AddRect(ImVec2(x0, y0), ImVec2(x0 + w, y0 + h), theme::col(theme::strokeColor, 0.9f), h * 0.5f, 0, 1.f);
+        draw->AddCircleFilled(ImVec2(x0 + 12.f, y0 + h * 0.5f), 3.f,
+            theme::col(m.lowHealth ? theme::danger : theme::success), 10);
+        widgets::text(draw, theme::smallFont, 13.f, ImVec2(x0 + 20.f, y0 + (h - ts.y) * 0.5f),
+            theme::textColor, line.c_str());
+        return;
+    }
+
+    const float w = 300.f, h = 58.f, pad = 14.f;
+    const float x0 = (display.x - w) * 0.5f;
+    const float y0 = display.y - h - 54.f; // clear of the bottom hotkey strip
+    draw->AddRectFilled(ImVec2(x0 + 1.f, y0 + 2.f), ImVec2(x0 + w + 1.f, y0 + h + 2.f), IM_COL32(0, 0, 0, 80), 12.f);
+    draw->AddRectFilled(ImVec2(x0, y0), ImVec2(x0 + w, y0 + h), IM_COL32(10, 12, 16, 196), 12.f);
+    draw->AddRect(ImVec2(x0, y0), ImVec2(x0 + w, y0 + h), theme::col(theme::strokeColor, 0.95f), 12.f, 0, 1.f);
+
+    const int bars = nf::vitalsBarCount(m.hasHealth, m.hasShield, m.hasOvershield);
+    const float textY = bars > 0 ? y0 + 9.f : y0 + (h - 18.f) * 0.5f;
+    if (!m.vitals.empty()) {
+        widgets::text(draw, theme::smallFont, 14.f, ImVec2(x0 + pad, textY),
+            m.lowHealth ? theme::danger : theme::textColor, m.vitals.c_str());
+    }
+    if (!m.weapon.empty()) {
+        const ImVec2 ws = widgets::textSize(theme::smallFont, 14.f, m.weapon.c_str());
+        widgets::text(draw, theme::smallFont, 14.f, ImVec2(x0 + w - pad - ws.x, textY),
+            m.reloading ? theme::warning : theme::mutedText, m.weapon.c_str());
+    }
+    if (bars > 0) {
+        const float barH = 5.f, gap = 3.f, barW = w - pad * 2.f;
+        float by = y0 + h - 10.f - (bars * barH + (bars - 1) * gap);
+        const auto bar = [&](float frac, int r, int g, int b) {
+            draw->AddRectFilled(ImVec2(x0 + pad, by), ImVec2(x0 + pad + barW, by + barH),
+                IM_COL32(255, 255, 255, 22), barH * 0.5f);
+            const float fillW = barW * std::max(0.f, std::min(1.f, frac));
+            if (fillW >= 0.5f) {
+                draw->AddRectFilled(ImVec2(x0 + pad, by), ImVec2(x0 + pad + fillW, by + barH),
+                    IM_COL32(r, g, b, 240), barH * 0.5f);
+            }
+            by += barH + gap;
+        };
+        if (m.hasHealth) {
+            int r = 0, g = 0, b = 0;
+            nf::healthBarColor(m.healthFrac, r, g, b);
+            bar(m.healthFrac, r, g, b);
+        }
+        if (m.hasShield) bar(m.shieldFrac, 90, 170, 255);
+        if (m.hasOvershield) bar(m.overshieldFrac, 180, 120, 255);
+    }
 }
 
 } // namespace
@@ -1284,6 +1365,7 @@ void drawHud(const State& state)
             x += 14.f + (i + 1 < pairs.size() ? pairGap : 0.f);
         }
     }
+    drawSelfHudCard(draw, hudDsp, narrow, state); // 1.90: own vitals and ammo
 }
 namespace {
 
@@ -1643,7 +1725,8 @@ void drawEsp()
             const float bx = arrow.x - std::cos(a) * (arrowSize * 3.f / 7.f);
             const float by = arrow.y - std::sin(a) * (arrowSize * 3.f / 7.f);
             const float px = -std::sin(a) * (arrowSize * 4.f / 7.f), py = std::cos(a) * (arrowSize * 4.f / 7.f);
-            const ImU32 col = scaleColorAlpha(teamColor(p.team),
+            const ImU32 col = scaleColorAlpha(
+                nf::applyKnockedTint(teamColor(p.team), p.dbno, gSet.knockedTintOn.load()), // 1.90: knocked arrows lean orange
                 nf::visibilityAlpha(p.visible, gSet.dimHidden.load()));
             const ImVec2 tip(tipX, tipY), wingL(bx + px, by + py), wingR(bx - px, by - py);
             const int arrowStyle = gSet.fovArrowStyle.load(); // 1.84
@@ -1710,11 +1793,7 @@ void drawEsp()
         const float visA = locked ? 1.f : nf::visibilityAlpha(p.visible, gSet.dimHidden.load());
         ImU32 color = locked ? IM_COL32(255, 205, 70, 255) : teamColor(p.team);
         // 1.44: knocked players read orange.
-        if (!locked && p.dbno) {
-            unsigned r = (color & 0xFFu), g = (color >> 8) & 0xFFu, bl = (color >> 16) & 0xFFu;
-            nf::knockedTint(r, g, bl, true, gSet.knockedTintOn.load());
-            color = (color & 0xFF000000u) | (bl << 16) | (g << 8) | r;
-        }
+        if (!locked && p.dbno) color = nf::applyKnockedTint(color, true, gSet.knockedTintOn.load()); // 1.90: shared knocked tint
         color = scaleColorAlpha(color, distFade * visA);
 
         // 1.4: ESP parity pack. Box style (full / corner / filled / 3D) and
@@ -2300,7 +2379,7 @@ void drawRadarAt(ImDrawList* draw, const ImVec2& center, float radius, float ran
             const bool locked = gAimTarget.load() != 0 && p.pawn == gAimTarget.load();
             const ImVec2 at(center.x + blip.x * radius, center.y - blip.y * radius);
             const ImU32 lineCol = locked ? IM_COL32(255, 205, 70, 120)
-                : ((teamColor(p.team) & 0x00FFFFFFu) | 0x55000000u);
+                : ((nf::applyKnockedTint(teamColor(p.team), p.dbno, gSet.knockedTintOn.load()) & 0x00FFFFFFu) | 0x55000000u); // 1.90: knocked tint
             draw->AddLine(center, at, IM_COL32(0, 0, 0, 55), 2.0f);
             draw->AddLine(center, at, lineCol, 1.0f);
         }
@@ -2394,7 +2473,7 @@ void drawRadarAt(ImDrawList* draw, const ImVec2& center, float radius, float ran
             // Off camera: small dim marker so it does not read as close.
             draw->AddCircleFilled(at, (locked ? 3.4f : 2.6f) * blipScale, IM_COL32(0, 0, 0, 120), 10);
             draw->AddCircleFilled(at, (locked ? 2.6f : 1.9f) * blipScale,
-                scaleColorAlpha(teamColor(p.team) & 0x80FFFFFFu, fade), 10);
+                scaleColorAlpha(nf::applyKnockedTint(teamColor(p.team), p.dbno, gSet.knockedTintOn.load()) & 0x80FFFFFFu, fade), 10); // 1.90: knocked tint
             if (gSet.radarBlipOutline.load()) // 1.83
                 draw->AddCircle(at, (locked ? 3.4f : 2.6f) * blipScale + 0.9f,
                     scaleColorAlpha(IM_COL32(255, 255, 255, 125), fade), 12, 1.f);
@@ -2419,7 +2498,8 @@ void drawRadarAt(ImDrawList* draw, const ImVec2& center, float radius, float ran
             drawDistLabel();
             continue;
         }
-        const ImU32 blipCol = scaleColorAlpha(teamColor(p.team), fade);
+        const ImU32 blipCol = scaleColorAlpha(
+            nf::applyKnockedTint(teamColor(p.team), p.dbno, gSet.knockedTintOn.load()), fade); // 1.90: knocked tint
         const auto drawBlipArrow = [&](float r) {
             float dx = at.x - center.x, dy = at.y - center.y;
             const float len = std::sqrt(dx * dx + dy * dy);
@@ -3294,7 +3374,7 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
                                 "%d ms", "Gap between hits that still counts as a chain"))
                             gSet.hitChainMs = chainMs;
                     }
-                    toggle("knocktint", "Knocked tint", gSet.knockedTintOn, "Boxes of knocked players lean orange"); // 1.44
+                    toggle("knocktint", "Knocked tint", gSet.knockedTintOn, "Boxes and radar blips of knocked players lean orange"); // 1.44 / 1.90
                     toggle("xhairmenu", "Hide crosshair in menu", gSet.crosshairHideMenu, "Crosshair vanishes while the settings menu is open"); // 1.42
                     toggle("teamcolors", "Team colors", gSet.teamColors, "Same team cyan, enemies red instead of a per-team palette");
                     int fillPct = gSet.boxFillPct.load();
@@ -3658,11 +3738,11 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
                             "How in-FOV targets are ranked"))
                         gSet.aimPriority = prio; // 1.31
                     widgets::sectionLabel("TRIGGER");
-                    static const char* kFireModes[] = { "Hold", "Tap (one shot)" };
+                    static const char* kFireModes[] = { "Hold", "Tap (burst)" }; // 1.90: matches the burst slider
                     int fireMode = gSet.triggerFireMode.load();
                     if (fireMode < 0 || fireMode > 1) fireMode = 0;
                     if (widgets::comboRow("firemode", "Trigger fire mode", &fireMode, kFireModes, 2,
-                            "Tap fires once per crosshair entry"))
+                            "Tap fires a burst per crosshair entry")) // 1.90
                         gSet.triggerFireMode = fireMode; // 1.39
                     if (fireMode == 1) {
                         int tapMs = gSet.triggerTapMs.load();
@@ -3692,6 +3772,10 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
                     toggle("prediction", "Prediction", gSet.aimPrediction, "Lead targets that are moving");
                     toggle("projectile", "Projectile lead", gSet.aimProjectile,
                         "Use weapon projectile speed and gravity for bullet drop (experimental)"); // 1.78
+                    int leadPct = gSet.aimLeadPct.load();
+                    if (widgets::sliderIntRow("leadpct", "Lead strength", &leadPct, 0, 200, "%d %%",
+                            "Scale prediction and projectile lead (100 = default, 0 = off)")) // 1.90
+                        gSet.aimLeadPct = leadPct;
                     float sticky = gSet.aimSticky.load();
                     if (widgets::sliderRow("sticky", "Sticky px", &sticky, 0.f, 400.f, "%.0f px",
                             "Bonus distance to stay on the current target"))
@@ -3775,7 +3859,7 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
             {
                 widgets::Card card("radar", "Radar", "Top-down blips; camera-up or north-up", 2);
                 widgets::sectionLabel("DISPLAY");
-                toggle("radar", "Radar", gSet.radar, "Show the radar in the bottom-left corner");
+                toggle("radar", "Radar", gSet.radar, "Show the radar map in the chosen corner"); // 1.90
                 toggle("radarcompass", "Compass ring", gSet.radarCompass,
                     "N / E / S / W around the radar; N is world +X"); // 1.69
                 toggle("radarnorth", "North up", gSet.radarNorthUp,
@@ -3850,8 +3934,7 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
                             "Radar background opacity"))
                         gSet.radarOpacity = opacity; // 1.82
                 }
-                noteLine(advOnly() ? "Blips beyond range sit on the rim (circular clamp). Smart radar dims off-camera blips."
-                                   : "Blips beyond range sit on the rim (circular clamp).");
+                noteLine(nf::radarShapeNote(radarShape, advOnly()).c_str()); // 1.90: note follows the shape
             }
             {
                 widgets::Card card("radarpreview", "Preview", "Live radar look with the current settings", 2);
@@ -3975,8 +4058,9 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
                     if (gSet.soundAlerts.load() && widgets::sliderIntRow("sndvol", "Beep volume", &vol, 0, 100, "%d %%"))
                         gSet.soundVolume = vol;
                     toggle("hudstrip", "HUD stats strip", gSet.hudStrip, "Small top-centre strip: profile, players, nearest, fps");
+                    toggle("selfhud", "Self HUD", gSet.selfHud, "Show your own health, shield and ammo near the bottom"); // 1.90
                     toggle("compassbar", "Compass bar", gSet.compassBar, "Top-centre compass strip with N / E / S / W"); // 1.79
-                    toggle("hitmarker", "Hit marker", gSet.hitMarker, "Small X at the crosshair when the trigger fires");
+                    toggle("hitmarker", "Hit marker", gSet.hitMarker, "Marker at the crosshair when the trigger fires"); // 1.90
                     toggle("autosave", "Auto-save settings", gSet.autoSave, "Write the config every 30 s when something changed");
                 }
                 widgets::sectionLabel("ACTIONS");
@@ -4023,9 +4107,10 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
                         gSet.soundVolume = vol; // 1.71: volume slider in Advanced too
                 }
                 toggle("hudstripA", "HUD stats strip", gSet.hudStrip, "Small top-centre strip: profile, players, nearest, fps");
+                toggle("selfhudA", "Self HUD", gSet.selfHud, "Show your own health, shield and ammo near the bottom"); // 1.90
                 toggle("compassbarA", "Compass bar", gSet.compassBar, "Top-centre compass strip with N / E / S / W"); // 1.79
                 toggle("fpsgraphA", "FPS sparkline", gSet.fpsGraph, "Tiny frame-rate graph at the top-left");
-                toggle("hitmarkerA", "Hit marker", gSet.hitMarker, "Small X at the crosshair when the trigger fires");
+                toggle("hitmarkerA", "Hit marker", gSet.hitMarker, "Marker at the crosshair when the trigger fires"); // 1.90
                 toggle("fovpulseA", "FOV pulse", gSet.fovPulse, "The FOV circle breathes while a target is locked");
                 toggle("streamproofA", "Stream-proof overlay", gSet.streamProof, "Hide the overlay from screenshots and captures");
                 toggle("sessionclockA", "Session clock", gSet.sessionClock, "Show how long the overlay has been open in the footer");
