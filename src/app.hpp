@@ -51,6 +51,8 @@ struct Settings {
     std::atomic<float> triggerRadius{ 4.f };
     std::atomic<int> triggerDelay{ 120 };
     std::atomic<int> triggerCooldownMs{ 60 }; // 1.86: min ms between trigger shots
+    std::atomic<int> triggerBurst{ 1 }; // 1.89: shots per crosshair entry in tap mode (1-5)
+    std::atomic<bool> triggerNoReload{ true }; // 1.89: skip firing while the held weapon is reloading
     std::atomic<int> boxStyle{ 0 }; // 1.4: 0 full, 1 corners, 2 filled
     std::atomic<bool> badges{ true }; // 1.4: BOT / KNOCKED badges above the box
     std::atomic<bool> visibleOnly{ false }; // 1.5: only draw/aim at players the visibility heuristic says are on screen
@@ -206,6 +208,7 @@ struct Settings {
     std::atomic<bool> crosshairOutline{ false };
     std::atomic<int> hitMarkerStyle{ 0 };
     std::atomic<float> hitMarkerSize{ 7.f };
+    std::atomic<int> hitMarkerMs{ 180 }; // 1.89: hit marker visibility window (80-500 ms)
     // 1.25: extra aim smoothing (0-100 %) on top of the smoothing slider.
     std::atomic<int> aimSmoothPercent{ 0 };
     // 1.25: sound alerts (enable + volume percent).
@@ -221,6 +224,7 @@ struct Settings {
     std::atomic<bool> radarNorthUp{ false };
     std::atomic<bool> radarGrid{ false }; // 1.78: radar grid lines
     std::atomic<int> radarCorner{ 0 };   // 1.78: 0 bottom-left, 1 bottom-right, 2 top-left, 3 top-right
+    std::atomic<int> radarShape{ 0 };    // 1.89: 0 circle, 1 square
     std::atomic<bool> radarDistance{ false }; // 1.82: distance labels on radar blips
     std::atomic<int> radarBlipPct{ 100 };   // 1.82: radar blip size percent
     std::atomic<int> radarOpacity{ 100 };   // 1.82: radar background opacity percent

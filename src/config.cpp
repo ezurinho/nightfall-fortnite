@@ -174,6 +174,8 @@ void loadSettings(const nlohmann::json& j)
     gSet.triggerRadius = clampFloat(jsonFloat(s, "trigger_radius", gSet.triggerRadius.load()), 1.f, 40.f);
     gSet.triggerDelay = clampInt(jsonInt(s, "trigger_delay_ms", gSet.triggerDelay.load()), 0, 1000);
     gSet.triggerCooldownMs = clampInt(jsonInt(s, "trigger_cooldown_ms", gSet.triggerCooldownMs.load()), 0, 1000); // 1.86
+    gSet.triggerBurst = clampInt(jsonInt(s, "trigger_burst", gSet.triggerBurst.load()), 1, 5); // 1.89
+    gSet.triggerNoReload = jsonBool(s, "trigger_no_reload", gSet.triggerNoReload.load()); // 1.89
     gSet.radar = jsonBool(s, "radar", gSet.radar.load());
     gSet.radarCone = jsonBool(s, "radar_cone", gSet.radarCone.load());
     gSet.radarConeLength = clampInt(jsonInt(s, "radar_cone_length", gSet.radarConeLength.load()), 25, 100); // 1.86
@@ -285,6 +287,7 @@ void loadSettings(const nlohmann::json& j)
     gSet.crosshairOutline = jsonBool(s, "crosshair_outline", gSet.crosshairOutline.load()); // 1.87
     gSet.hitMarkerStyle = clampInt(jsonInt(s, "hit_marker_style", gSet.hitMarkerStyle.load()), 0, nf::hitMarkerStyleCount() - 1); // 1.87
     gSet.hitMarkerSize = clampFloat(jsonFloat(s, "hit_marker_size", gSet.hitMarkerSize.load()), 4.f, 16.f); // 1.87
+    gSet.hitMarkerMs = clampInt(jsonInt(s, "hit_marker_ms", gSet.hitMarkerMs.load()), 80, 500); // 1.89
     // 1.25: aim smoothing percent, sound alerts, HUD strip.
     gSet.aimSmoothPercent = clampInt(jsonInt(s, "aim_smooth_percent", gSet.aimSmoothPercent.load()), 0, 100);
     gSet.soundAlerts = jsonBool(s, "sound_alerts", gSet.soundAlerts.load());
@@ -322,6 +325,7 @@ void loadSettings(const nlohmann::json& j)
     gSet.radarNorthUp = jsonBool(s, "radar_north_up", gSet.radarNorthUp.load());
     gSet.radarGrid = jsonBool(s, "radar_grid", gSet.radarGrid.load()); // 1.78
     gSet.radarCorner = clampInt(jsonInt(s, "radar_corner", gSet.radarCorner.load()), 0, 3); // 1.78
+    gSet.radarShape = clampInt(jsonInt(s, "radar_shape", gSet.radarShape.load()), 0, nf::radarShapeCount() - 1); // 1.89
     gSet.radarDistance = jsonBool(s, "radar_distance", gSet.radarDistance.load()); // 1.82
     gSet.radarBlipPct = clampInt(jsonInt(s, "radar_blip_pct", gSet.radarBlipPct.load()), 50, 200); // 1.82
     gSet.radarOpacity = clampInt(jsonInt(s, "radar_opacity", gSet.radarOpacity.load()), 30, 100); // 1.82
@@ -444,7 +448,7 @@ void resetSettingsDefaults()
     gSet.skeleton = true; gSet.teamCheck = true; gSet.showBots = false; gSet.showDbno = true;
     gSet.aimbot = false; gSet.triggerbot = false;
     gSet.aimFov = 140.f; gSet.aimSmooth = 8.f; gSet.maxDistance = 400.f; gSet.triggerRadius = 4.f;
-    gSet.triggerDelay = 120; gSet.triggerCooldownMs = 60; gSet.boxStyle = 0; gSet.badges = true; gSet.visibleOnly = false; // 1.86
+    gSet.triggerDelay = 120; gSet.triggerCooldownMs = 60; gSet.triggerBurst = 1; gSet.triggerNoReload = true; gSet.boxStyle = 0; gSet.badges = true; gSet.visibleOnly = false; // 1.86 / 1.89
     gSet.radar = true; gSet.radarCone = true; gSet.radarConeLength = 100; gSet.radarRings = true; gSet.radarBorderOnly = false; gSet.smartRadar = true; // 1.86
     gSet.radarSize = 170.f; gSet.radarRange = 150.f; gSet.fovCircle = true; gSet.fovArrows = true;
     gSet.hud = true; gSet.humanize = true; gSet.humanizeJitter = 0.45f; gSet.humanizeCurve = 1;
@@ -488,7 +492,7 @@ void resetSettingsDefaults()
     gSet.snaplineWidth = 2; gSet.crosshairSize = 7.f; gSet.crosshairThickness = 2.f;
     gSet.hitChainMs = 1000;
     gSet.crosshairGap = 3.f; gSet.crosshairColor = 0;
-    gSet.crosshairDot = false; gSet.crosshairOutline = false; gSet.hitMarkerStyle = 0; gSet.hitMarkerSize = 7.f; // 1.87
+    gSet.crosshairDot = false; gSet.crosshairOutline = false; gSet.hitMarkerStyle = 0; gSet.hitMarkerSize = 7.f; gSet.hitMarkerMs = 180; // 1.87 / 1.89
     gSet.aimSmoothPercent = 0;
     gSet.soundAlerts = false; gSet.soundVolume = 70;
     gSet.hudStrip = true;
@@ -502,7 +506,7 @@ void resetSettingsDefaults()
     gSet.reduceMotion = false;
     gSet.onboardingDone = false;
     gSet.radarCompass = true; gSet.radarNorthUp = false;
-    gSet.radarGrid = false; gSet.radarCorner = 0; // 1.78
+    gSet.radarGrid = false; gSet.radarCorner = 0; gSet.radarShape = 0; // 1.78 / 1.89
     gSet.radarDistance = false; gSet.radarBlipPct = 100; gSet.radarOpacity = 100; // 1.82
     gSet.radarBearing = false; gSet.radarBlipOutline = false; // 1.83
     gSet.radarBlipStyle = 0; gSet.radarFade = false; // 1.85
@@ -581,6 +585,8 @@ bool saveSettings(const std::string& path)
         { "trigger_radius", gSet.triggerRadius.load() },
         { "trigger_delay_ms", gSet.triggerDelay.load() },
         { "trigger_cooldown_ms", gSet.triggerCooldownMs.load() }, // 1.86
+        { "trigger_burst", gSet.triggerBurst.load() }, // 1.89
+        { "trigger_no_reload", gSet.triggerNoReload.load() }, // 1.89
         { "radar", gSet.radar.load() },
         { "radar_cone", gSet.radarCone.load() },
         { "radar_cone_length", gSet.radarConeLength.load() }, // 1.86
@@ -657,6 +663,7 @@ bool saveSettings(const std::string& path)
         { "crosshair_outline", gSet.crosshairOutline.load() }, // 1.87
         { "hit_marker_style", gSet.hitMarkerStyle.load() }, // 1.87
         { "hit_marker_size", gSet.hitMarkerSize.load() }, // 1.87
+        { "hit_marker_ms", gSet.hitMarkerMs.load() }, // 1.89
         { "aim_smooth_percent", gSet.aimSmoothPercent.load() },
         { "sound_alerts", gSet.soundAlerts.load() },
         { "sound_volume", gSet.soundVolume.load() },
@@ -762,6 +769,7 @@ bool saveSettings(const std::string& path)
         { "container_ziplines", gSet.containerZiplines.load() },
         { "radar_grid", gSet.radarGrid.load() },
         { "radar_corner", gSet.radarCorner.load() },
+        { "radar_shape", gSet.radarShape.load() }, // 1.89
         { "radar_distance", gSet.radarDistance.load() },
         { "radar_blip_pct", gSet.radarBlipPct.load() },
         { "radar_opacity", gSet.radarOpacity.load() },
@@ -920,6 +928,8 @@ std::string exportProfileJson()
         { "aim_smooth", gSet.aimSmooth.load() }, { "max_distance", gSet.maxDistance.load() },
         { "trigger_radius", gSet.triggerRadius.load() }, { "trigger_delay_ms", gSet.triggerDelay.load() },
         { "trigger_cooldown_ms", gSet.triggerCooldownMs.load() }, // 1.86
+        { "trigger_burst", gSet.triggerBurst.load() }, // 1.89
+        { "trigger_no_reload", gSet.triggerNoReload.load() }, // 1.89
         { "radar", gSet.radar.load() }, { "radar_cone", gSet.radarCone.load() },
         { "radar_cone_length", gSet.radarConeLength.load() }, // 1.86
         { "radar_rings", gSet.radarRings.load() }, // 1.86
@@ -984,6 +994,7 @@ std::string exportProfileJson()
         { "crosshair_outline", gSet.crosshairOutline.load() }, // 1.87
         { "hit_marker_style", gSet.hitMarkerStyle.load() }, // 1.87
         { "hit_marker_size", gSet.hitMarkerSize.load() }, // 1.87
+        { "hit_marker_ms", gSet.hitMarkerMs.load() }, // 1.89
         { "aim_smooth_percent", gSet.aimSmoothPercent.load() },
         { "sound_alerts", gSet.soundAlerts.load() },
         { "sound_volume", gSet.soundVolume.load() },
@@ -1083,6 +1094,7 @@ std::string exportProfileJson()
         { "container_ziplines", gSet.containerZiplines.load() },
         { "radar_grid", gSet.radarGrid.load() },
         { "radar_corner", gSet.radarCorner.load() },
+        { "radar_shape", gSet.radarShape.load() }, // 1.89
         { "radar_distance", gSet.radarDistance.load() },
         { "radar_blip_pct", gSet.radarBlipPct.load() },
         { "radar_opacity", gSet.radarOpacity.load() },

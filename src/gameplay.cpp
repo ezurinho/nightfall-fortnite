@@ -26,7 +26,8 @@ State readState(nf::Game& game, bool fullInfo)
     // so read the weapon chain there too (not only when the ESP toggles are on).
     const bool readWeapon = fullInfo || gSet.showWeapon.load() || gSet.showAmmo.load()
         || gSet.advancedView.load() || gSet.aimWeaponProfiles.load() || gSet.aimProjectile.load()
-        || gSet.triggerScopedOnly.load() || gSet.triggerShotgunOnly.load();
+        || gSet.triggerScopedOnly.load() || gSet.triggerShotgunOnly.load()
+        || (gSet.triggerbot.load() && gSet.triggerNoReload.load()); // 1.89: reload safety
     st.listOk = game.readPlayers(st.players, st.camera, readWeapon);
     st.listCount = static_cast<int>(st.players.size());
     if (gSet.lootEsp.load() || gSet.radarLoot.load() || gSet.containerEsp.load() || gSet.radarContainers.load())
@@ -463,7 +464,9 @@ void triggerStep(const nf::Camera& cam, uintptr_t mePawn,
         ULONGLONG lastShot = 0;
         ULONGLONG lastBeep = 0; // 1.25: sound alert cadence
         // 1.39: tap mode — one shot per crosshair entry, min cadence.
-        bool firedForTarget = false;
+        // 1.89: burst shots per crosshair entry; reset when the crosshair
+        // leaves the target or the trigger key is released.
+        int burstShots = 0;
         ULONGLONG tapReadyAt = 0;
     };
     static TriggerState trig;
@@ -484,10 +487,12 @@ void triggerStep(const nf::Camera& cam, uintptr_t mePawn,
         && gameForeground()
         && keyDown(gSet.triggerKey.load())
         && scopedOk && shotgunOk
+        && !nf::triggerReloadBlocked(gSet.triggerNoReload.load(), self && self->reloading) // 1.89
         && (!gSet.triggerRequireAim.load() || aimIsActive());
     if (!active) {
         trig.pending = false;
         trig.target = 0;
+        trig.burstShots = 0; // 1.89: releasing the trigger re-arms tap and burst
         if (trig.holding) {
             sendLeftButton(false);
             trig.holding = false;
@@ -499,6 +504,7 @@ void triggerStep(const nf::Camera& cam, uintptr_t mePawn,
     if (gSet.triggerNeverWhileLmb.load() && gSet.triggerKey.load() != VK_LBUTTON && keyDown(VK_LBUTTON)) {
         trig.pending = false;
         trig.target = 0;
+        trig.burstShots = 0; // 1.89
         return;
     }
     const int cooldownMs = nf::triggerCooldownClamp(gSet.triggerCooldownMs.load()); // 1.86
@@ -508,7 +514,7 @@ void triggerStep(const nf::Camera& cam, uintptr_t mePawn,
     if (gSet.triggerFireMode.load() == 1) {
         if (now < trig.tapReadyAt) return;
     } else {
-        trig.firedForTarget = false;
+        trig.burstShots = 0; // 1.89: hold mode ignores the burst counter
     }
 
     const int width = gScreenWidth.load();
@@ -561,12 +567,13 @@ void triggerStep(const nf::Camera& cam, uintptr_t mePawn,
     if (!hit) {
         trig.pending = false;
         trig.target = 0;
-        trig.firedForTarget = false; // 1.39: crosshair left -> re-arm tap mode
+        trig.burstShots = 0; // 1.39 / 1.89: crosshair left -> re-arm tap and burst
         return;
     }
 
-    // 1.39: tap mode refuses a second shot on the same crosshair entry.
-    if (gSet.triggerFireMode.load() == 1 && trig.firedForTarget) return;
+    // 1.39 / 1.89: tap mode refuses more shots on the same crosshair entry
+    // once the burst is complete.
+    if (gSet.triggerFireMode.load() == 1 && nf::triggerBurstComplete(trig.burstShots, gSet.triggerBurst.load())) return;
     if (!trig.pending || trig.target != hit->pawn) {
         trig.pending = true;
         trig.target = hit->pawn;
@@ -586,8 +593,8 @@ void triggerStep(const nf::Camera& cam, uintptr_t mePawn,
     trig.pending = false;
     trig.target = 0;
     trig.upAt = now + static_cast<ULONGLONG>(hold);
-    if (gSet.triggerFireMode.load() == 1) { // 1.39
-        trig.firedForTarget = true;
+    if (gSet.triggerFireMode.load() == 1) { // 1.39 / 1.89
+        trig.burstShots += 1;
         trig.tapReadyAt = now + static_cast<ULONGLONG>(gSet.triggerTapMs.load());
     }
     // 1.25: optional beep on fire, capped cadence so bursts do not drone.

@@ -61,6 +61,24 @@ inline RadarBlip radarBlip(float lateralM, float forwardM, float range)
     return out;
 }
 
+// 1.89: square radar blip. Each axis is clamped to -1..1 instead of the
+// circular rim, so the corners of the square fill up.
+inline RadarBlip radarBlipSquare(float lateralM, float forwardM, float range)
+{
+    RadarBlip out;
+    if (!std::isfinite(lateralM) || !std::isfinite(forwardM) || !std::isfinite(range) || range <= 0.f)
+        return out;
+    float x = lateralM / range;
+    float y = forwardM / range;
+    if (x > 1.f) { x = 1.f; out.onEdge = true; }
+    else if (x < -1.f) { x = -1.f; out.onEdge = true; }
+    if (y > 1.f) { y = 1.f; out.onEdge = true; }
+    else if (y < -1.f) { y = -1.f; out.onEdge = true; }
+    out.x = x;
+    out.y = y;
+    return out;
+}
+
 // 1.4: feet-based box for a head and a feet point in screen space. The pelvis
 // is not the feet: legs extend below it, so the box runs from just above the
 // head to a bit below the feet point when feet are provided, or below the
@@ -757,6 +775,14 @@ inline float hitMarkerRadius(float size)
     return size;
 }
 
+// 1.89: hit marker visibility window in ms, clamped to 80..500 (default 180).
+inline int hitMarkerWindowClamp(int ms)
+{
+    if (ms < 80) return 80;
+    if (ms > 500) return 500;
+    return ms;
+}
+
 struct HitMarkerSeg { float x1, y1, x2, y2; };
 
 // 1.87: hit marker line segments around the centre. The circle style draws an
@@ -923,6 +949,28 @@ inline bool triggerShouldFire(int fireMode, bool targetPresent, bool alreadyFire
 {
     if (!targetPresent) return false;
     return fireMode == 1 ? !alreadyFiredForTarget : true;
+}
+
+// 1.89: trigger burst shots per crosshair entry in tap mode (1-5, default 1).
+inline int triggerBurstClamp(int shots)
+{
+    if (shots < 1) return 1;
+    if (shots > 5) return 5;
+    return shots;
+}
+
+// 1.89: true when the burst for this crosshair entry is done. The trigger
+// waits for the crosshair to leave the target or the trigger key to release.
+inline bool triggerBurstComplete(int shotsFired, int burst)
+{
+    return shotsFired >= triggerBurstClamp(burst);
+}
+
+// 1.89: reload safety. True when the trigger must not fire because the held
+// weapon is reloading and the "never while reloading" toggle is on.
+inline bool triggerReloadBlocked(bool noReload, bool reloading)
+{
+    return noReload && reloading;
 }
 
 // 1.38: box corner radius in px, clamped so a tiny box never rounds itself
@@ -1332,7 +1380,7 @@ inline AimTuning resolveAimTuning(bool useProfiles, int profileIndex, float glob
     if (!useProfiles || profileIndex < 0 || profileIndex > 5) return t;
     if (std::isfinite(profileFov) && profileFov >= 10.f && profileFov <= 600.f) t.fov = profileFov;
     if (std::isfinite(profileSmooth) && profileSmooth >= 1.f && profileSmooth <= 30.f) t.smooth = profileSmooth;
-    if (profileHitbox >= 0 && profileHitbox <= 2) t.hitbox = profileHitbox;
+    if (aimHitboxValid(profileHitbox)) t.hitbox = profileHitbox; // 1.89: allow pelvis and closest bone
     return t;
 }
 
@@ -1740,10 +1788,34 @@ inline void groundLocal(float dx, float dy, float yawDeg, float& lateral, float&
     forward = dx * c + dy * s;
 }
 
+// 1.89: radar layout: 0 circle, 1 square.
+inline int radarShapeCount() { return 2; }
+inline const char* radarShapeName(int shape)
+{
+    return shape == 1 ? "Square" : "Circle";
+}
+inline bool radarShapeValid(int shape) { return shape >= 0 && shape <= radarShapeCount() - 1; }
+
+// 1.89: rim point for the radar shape at an angle in radians, clockwise from
+// up. Returns the offset from the radar center: radius for the circle, the
+// square edge for the square layout.
+struct RadarPoint { float x = 0.f; float y = 0.f; };
+inline RadarPoint radarEdgePoint(float angleRad, float radius, bool square)
+{
+    if (!std::isfinite(angleRad) || !std::isfinite(radius) || radius <= 0.f) return {};
+    const float s = std::sin(angleRad), c = std::cos(angleRad);
+    float dist = radius;
+    if (square) {
+        const float m = std::fabs(s) > std::fabs(c) ? std::fabs(s) : std::fabs(c);
+        if (m > 1.0e-6f) dist = radius / m;
+    }
+    return { s * dist, -c * dist };
+}
+
 // Radar blip from a world offset in cm. Camera-up mode puts the camera
 // forward on top. North-up mode puts world +X (north) on top and +Y (east)
-// on the right. Clamps to the radar circle like radarBlip.
-inline RadarBlip radarBlipWorld(float dx, float dy, float yawDeg, float rangeM, bool northUp)
+// on the right. Clamps to the radar circle, or the square with shape 1.
+inline RadarBlip radarBlipWorld(float dx, float dy, float yawDeg, float rangeM, bool northUp, int shape = 0)
 {
     if (!std::isfinite(dx) || !std::isfinite(dy) || !std::isfinite(yawDeg) || !std::isfinite(rangeM) || rangeM <= 0.f)
         return {};
@@ -1754,6 +1826,7 @@ inline RadarBlip radarBlipWorld(float dx, float dy, float yawDeg, float rangeM, 
     } else {
         groundLocal(dx, dy, yawDeg, lateral, forward);
     }
+    if (shape == 1) return radarBlipSquare(lateral * 0.01f, forward * 0.01f, rangeM);
     return radarBlip(lateral * 0.01f, forward * 0.01f, rangeM);
 }
 
@@ -2509,11 +2582,11 @@ struct ZoneNextArrow {
     bool active = false;
 };
 
-inline ZoneNextArrow zoneNextArrow(const ZoneView& zv, float dx, float dy, float yawDeg, float rangeM, bool northUp)
+inline ZoneNextArrow zoneNextArrow(const ZoneView& zv, float dx, float dy, float yawDeg, float rangeM, bool northUp, int shape = 0)
 {
     ZoneNextArrow out;
     if (!zv.valid || !zv.hasNext || zv.nextInside) return out;
-    const RadarBlip b = radarBlipWorld(dx, dy, yawDeg, rangeM, northUp);
+    const RadarBlip b = radarBlipWorld(dx, dy, yawDeg, rangeM, northUp, shape);
     out.x = b.x;
     out.y = b.y;
     out.onEdge = b.onEdge;

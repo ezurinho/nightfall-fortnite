@@ -1828,3 +1828,62 @@ Sources checked: ESHUB cheat wiki, Sint Fortnite, Lunar Fortnite, Fortnite
 Lucent, Morphine Fortnite, Kylo Fortnite guide, fncheats aimbot smoothing
 guide and the existing 44.10 SDK data. Live Fortnite verification is still
 not possible in this environment.
+
+## 1.89 research: trigger burst, reload safety, radar shape, hit marker duration
+
+What was still missing or weak after 1.88:
+
+- Tap mode fired one shot per crosshair entry and had no burst option.
+  Releasing the trigger key did not reset the fired flag, so pressing it
+  again on the same target in tap mode did nothing.
+- The triggerbot had scoped, head, LMB and shotgun safety toggles, but it
+  could still click while the held weapon was reloading.
+- The 1.85 round added Pelvis and Closest bone aim hitboxes, but
+  `resolveAimTuning` still rejected profile hitboxes above 2, so per-weapon
+  profiles fell back to the global hitbox for those two choices.
+- The radar was always a circle. The 1.87 and 1.88 notes listed a radar
+  square layout as skipped.
+- The hit marker had style and size controls, but its 180 ms window was fixed.
+
+Research findings:
+
+- Public Fortnite external tools list trigger fire modes with tap / burst
+  counts, a reload check so the trigger does not waste shots while
+  reloading, and a hit marker duration control.
+- The 1.87 and 1.88 notes already listed the radar square layout as a
+  missing radar option and the weapon reload flag is already in the
+  offsets file, so reload safety needs no new offset.
+- Still skipped: reload / ammo bars (no magazine size offset), view
+  direction (needs player rotation), rank ESP (no simple field), weapon
+  rarity (DisplayTier is not EFortRarity), reboot van ESP (class name not
+  confirmed in the 44.10 dump) and active keybind overlay.
+- No new offsets are needed: the reload flag already exists, and the other
+  changes only touch local settings and the trigger and radar paths.
+
+Decisions:
+
+- Add `trigger_burst` 1-5 (default 1) for tap mode. Track shots fired on
+  the current crosshair entry and reset them when the crosshair leaves the
+  target, the trigger key is released, the LMB safety blocks, or hold mode
+  is active. This also fixes tap re-arm on trigger release.
+- Add `trigger_no_reload` (default on). `triggerReloadBlocked` stops the
+  trigger while the held weapon is reloading; the worker reads the weapon
+  chain only while the triggerbot and this toggle are on.
+- Fix `resolveAimTuning` to accept profile hitboxes 0-4 with
+  `aimHitboxValid`.
+- Add `radar_shape` 0 circle, 1 square. `radarBlipSquare` clamps each axis
+  to -1..1, `radarEdgePoint` puts compass ticks, labels and the sweep line
+  on the square rim, and the renderer draws a rounded square backdrop,
+  border, rings, grid and storm circle clip.
+- Add `hit_marker_ms` 80-500 ms (default 180) and use it in the hit marker
+  window; add the `Marker duration` slider.
+- Add the `Burst shots` slider and `Never while reloading` toggle to the
+  Triggerbot card and the `Radar shape` dropdown to the Radar card. The
+  preview tool sets the new options for screenshots.
+- Tests: 7663 checks, 0 failures.
+
+Sources: web search was rate-limited this round (shared daily limit), so
+this round relies on the gaps and sources recorded in the 1.87 and 1.88
+notes (ESHUB, Sint, Lunar, Edner, Hack vs Hack, Calamari, PrivateDMA and
+the 44.10 SDK data). Live Fortnite verification is still not possible in
+this environment.

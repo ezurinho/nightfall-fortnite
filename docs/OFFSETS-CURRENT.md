@@ -1082,3 +1082,17 @@ Sources checked this round: ESHUB cheat wiki, Sint Fortnite, Lunar Fortnite,
 Fortnite Lucent, Morphine Fortnite, Kylo Fortnite guide, fncheats aimbot
 smoothing guide and the existing 44.10 SDK data. Live Fortnite verification
 is still not possible in this environment.
+
+## 21. 1.89 notes (2026-12-29)
+
+No new memory offsets were added in 1.89. The trigger burst, reload safety,
+radar shape and hit marker duration use local settings and existing read and
+render paths: `trigger_burst` 1-5, `trigger_no_reload`, `radar_shape` 0-1 and
+`hit_marker_ms` 80-500. Reload safety reuses the existing weapon reload flag
+(`weapon.Reloading`), read only while the triggerbot is on and the toggle is
+enabled. The radar shape change only touches the radar renderer; the profile
+hitbox fix only widens the accepted hitbox values to 0-4. Old offsets.json
+files keep working with no extra reads.
+
+Web search was rate-limited this round, so no new public dump was checked.
+The 44.10 offset notes above still apply.

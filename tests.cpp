@@ -559,7 +559,7 @@ static void testOffsetsFeed()
 static void testSelfUpdate()
 {
     using namespace app;
-            CHECK(std::string(versionString()) == "1.88");
+            CHECK(std::string(versionString()) == "1.89");
     // 1.10: Simple / Advanced view defaults to Simple and round-trips through config.
     CHECK(app::gSet.advancedView.load() == false);
     // 1.16: null bullet fallback helper + null_aim_fallback persistence.
@@ -825,7 +825,7 @@ static void testSelfUpdate()
         bool parsed = true;
         try { profile = nlohmann::json::parse(profileText); } catch (...) { parsed = false; }
         CHECK(parsed);
-        CHECK(profile.contains("version") && profile["version"] == "1.88");
+        CHECK(profile.contains("version") && profile["version"] == "1.89");
         CHECK(profile.contains("preset"));
         CHECK(profile.contains("settings") && profile["settings"].is_object());
         CHECK(profile["settings"].contains("aim_fov"));
@@ -5330,6 +5330,224 @@ static void testRound31_88()
     }
 }
 
+static void testRound32_89()
+{
+    using namespace nf;
+    using namespace app;
+    // 1.89: trigger burst helpers.
+    {
+        CHECK(triggerBurstClamp(-3) == 1);
+        CHECK(triggerBurstClamp(0) == 1);
+        CHECK(triggerBurstClamp(1) == 1);
+        CHECK(triggerBurstClamp(3) == 3);
+        CHECK(triggerBurstClamp(5) == 5);
+        CHECK(triggerBurstClamp(99) == 5);
+        CHECK(!triggerBurstComplete(0, 1));
+        CHECK(triggerBurstComplete(1, 1));
+        CHECK(triggerBurstComplete(2, 1));
+        CHECK(!triggerBurstComplete(2, 3));
+        CHECK(triggerBurstComplete(3, 3));
+        CHECK(!triggerBurstComplete(4, 9)); // 9 clamps to 5 -> one shot left
+        CHECK(triggerBurstComplete(5, 9));
+        CHECK(!triggerBurstComplete(-1, 2));
+        CHECK(!triggerBurstComplete(0, 0)); // 0 clamps to 1 -> not fired yet
+        CHECK(triggerBurstComplete(1, 0));
+    }
+    // 1.89: trigger reload safety helper.
+    {
+        CHECK(triggerReloadBlocked(true, true));
+        CHECK(!triggerReloadBlocked(true, false));
+        CHECK(!triggerReloadBlocked(false, true));
+        CHECK(!triggerReloadBlocked(false, false));
+    }
+    // 1.89: hit marker duration clamp and window.
+    {
+        CHECK(hitMarkerWindowClamp(-100) == 80);
+        CHECK(hitMarkerWindowClamp(0) == 80);
+        CHECK(hitMarkerWindowClamp(79) == 80);
+        CHECK(hitMarkerWindowClamp(80) == 80);
+        CHECK(hitMarkerWindowClamp(180) == 180);
+        CHECK(hitMarkerWindowClamp(500) == 500);
+        CHECK(hitMarkerWindowClamp(501) == 500);
+        CHECK(hitMarkerWindowClamp(99999) == 500);
+        CHECK(hitMarkerVisible(1000, 900, static_cast<unsigned>(hitMarkerWindowClamp(240))));
+        CHECK(hitMarkerVisible(1139, 900, static_cast<unsigned>(hitMarkerWindowClamp(240))));
+        CHECK(!hitMarkerVisible(1140, 900, static_cast<unsigned>(hitMarkerWindowClamp(240))));
+        CHECK(hitMarkerVisible(979, 900, static_cast<unsigned>(hitMarkerWindowClamp(80))));
+        CHECK(!hitMarkerVisible(980, 900, static_cast<unsigned>(hitMarkerWindowClamp(80))));
+        CHECK(!hitMarkerVisible(1240, 1000, static_cast<unsigned>(hitMarkerWindowClamp(240))));
+        CHECK(hitMarkerVisible(1239, 1000, static_cast<unsigned>(hitMarkerWindowClamp(240))));
+        CHECK(hitMarkerVisible(1499, 1000, static_cast<unsigned>(hitMarkerWindowClamp(9999))));
+        CHECK(!hitMarkerVisible(1500, 1000, static_cast<unsigned>(hitMarkerWindowClamp(9999))));
+        CHECK(hitMarkerVisible(1079, 1000, static_cast<unsigned>(hitMarkerWindowClamp(10))));
+        CHECK(!hitMarkerVisible(1080, 1000, static_cast<unsigned>(hitMarkerWindowClamp(10))));
+    }
+    // 1.89: per-weapon profile hitbox accepts pelvis (3) and closest bone (4).
+    {
+        CHECK(resolveAimTuning(true, 0, 140.f, 8.f, 0, true, 55.f, 3.f, 3).hitbox == 3);
+        CHECK(resolveAimTuning(true, 0, 140.f, 8.f, 0, true, 55.f, 3.f, 4).hitbox == 4);
+        CHECK(resolveAimTuning(true, 0, 140.f, 8.f, 1, true, 55.f, 3.f, 5).hitbox == 1); // invalid keeps global
+        CHECK(resolveAimTuning(true, 0, 140.f, 8.f, 1, true, 55.f, 3.f, -1).hitbox == 1);
+        CHECK(resolveAimTuning(true, 0, 140.f, 8.f, 2, true, 55.f, 3.f, 0).hitbox == 0);
+        CHECK(resolveAimTuning(false, 0, 140.f, 8.f, 2, true, 55.f, 3.f, 4).hitbox == 2);
+        const AimTuning prof = resolveAimTuning(true, 4, 140.f, 8.f, 0, true, 55.f, 3.f, 4);
+        CHECK(prof.fov == 55.f && prof.smooth == 3.f && prof.hitbox == 4);
+    }
+    // 1.89: radar shape helpers and square blip mapping.
+    {
+        CHECK(radarShapeCount() == 2);
+        CHECK(std::string(radarShapeName(0)) == "Circle");
+        CHECK(std::string(radarShapeName(1)) == "Square");
+        CHECK(std::string(radarShapeName(7)) == "Circle");
+        CHECK(radarShapeValid(0) && radarShapeValid(1));
+        CHECK(!radarShapeValid(-1) && !radarShapeValid(2));
+        const RadarBlip mid = radarBlipSquare(50.f, -25.f, 100.f);
+        CHECK(mid.x == 0.5f && mid.y == -0.25f && !mid.onEdge);
+        const RadarBlip corner = radarBlipSquare(120.f, 80.f, 100.f);
+        CHECK(corner.x == 1.f && corner.y == 0.8f && corner.onEdge);
+        const RadarBlip neg = radarBlipSquare(-300.f, 0.f, 100.f);
+        CHECK(neg.x == -1.f && neg.y == 0.f && neg.onEdge);
+        const RadarBlip badSq = radarBlipSquare(1.f, 1.f, 0.f);
+        CHECK(badSq.x == 0.f && badSq.y == 0.f && !badSq.onEdge);
+        // Diagonal: the circle pulls to the rim, the square keeps the corner.
+        const RadarBlip circleDiag = radarBlipWorld(8000.f, 8000.f, 0.f, 100.f, true);
+        const RadarBlip squareDiag = radarBlipWorld(8000.f, 8000.f, 0.f, 100.f, true, 1);
+        CHECK_NEAR(circleDiag.x, 0.70710678f, 1e-4f);
+        CHECK_NEAR(circleDiag.y, 0.70710678f, 1e-4f);
+        CHECK(circleDiag.onEdge);
+        CHECK_NEAR(squareDiag.x, 0.8f, 1e-6f);
+        CHECK_NEAR(squareDiag.y, 0.8f, 1e-6f);
+        CHECK(!squareDiag.onEdge);
+        const RadarBlip squareFar = radarBlipWorld(20000.f, 0.f, 0.f, 100.f, true, 1);
+        CHECK(squareFar.x == 0.f && squareFar.y == 1.f && squareFar.onEdge);
+        const RadarBlip squareSide = radarBlipWorld(0.f, 20000.f, 0.f, 100.f, true, 1);
+        CHECK(squareSide.x == 1.f && squareSide.y == 0.f && squareSide.onEdge);
+        // Shape 2 falls back to the circle.
+        const RadarBlip fallback = radarBlipWorld(8000.f, 8000.f, 0.f, 100.f, true, 2);
+        CHECK_NEAR(fallback.x, 0.70710678f, 1e-4f);
+        // Camera-up square mapping rotates with yaw.
+        const RadarBlip yawSq = radarBlipWorld(0.f, 12000.f, 90.f, 100.f, false, 1);
+        CHECK_NEAR(yawSq.x, 0.f, 1e-4f);
+        CHECK_NEAR(yawSq.y, 1.f, 1e-4f);
+        CHECK(yawSq.onEdge);
+        const RadarBlip yawLeft = radarBlipWorld(10000.f, 0.f, 90.f, 100.f, false, 1);
+        CHECK_NEAR(yawLeft.x, -1.f, 1e-4f);
+        CHECK_NEAR(yawLeft.y, 0.f, 1e-4f);
+        // Bad input still returns the zero blip.
+        const RadarBlip badWorld = radarBlipWorld(1.f, 2.f, 0.f, 0.f, true, 1);
+        CHECK(badWorld.x == 0.f && badWorld.y == 0.f);
+    }
+    // 1.89: radar rim point for circle and square.
+    {
+        const float pi = 3.14159265f;
+        const RadarPoint cTop = radarEdgePoint(0.f, 100.f, false);
+        CHECK_NEAR(cTop.x, 0.f, 1e-4f); CHECK_NEAR(cTop.y, -100.f, 1e-4f);
+        const RadarPoint cRight = radarEdgePoint(pi * 0.5f, 100.f, false);
+        CHECK_NEAR(cRight.x, 100.f, 1e-4f); CHECK_NEAR(cRight.y, 0.f, 1e-4f);
+        const RadarPoint cDiag = radarEdgePoint(pi * 0.25f, 100.f, false);
+        CHECK_NEAR(cDiag.x, 70.710678f, 1e-3f); CHECK_NEAR(cDiag.y, -70.710678f, 1e-3f);
+        const RadarPoint sTop = radarEdgePoint(0.f, 100.f, true);
+        CHECK_NEAR(sTop.x, 0.f, 1e-4f); CHECK_NEAR(sTop.y, -100.f, 1e-4f);
+        const RadarPoint sRight = radarEdgePoint(pi * 0.5f, 100.f, true);
+        CHECK_NEAR(sRight.x, 100.f, 1e-4f); CHECK_NEAR(sRight.y, 0.f, 1e-4f);
+        const RadarPoint sDiag = radarEdgePoint(pi * 0.25f, 100.f, true);
+        CHECK_NEAR(sDiag.x, 100.f, 1e-3f); CHECK_NEAR(sDiag.y, -100.f, 1e-3f);
+        const RadarPoint sDown = radarEdgePoint(pi, 100.f, true);
+        CHECK_NEAR(sDown.x, 0.f, 1e-4f); CHECK_NEAR(sDown.y, 100.f, 1e-4f);
+        const RadarPoint sLeft = radarEdgePoint(-pi * 0.5f, 100.f, true);
+        CHECK_NEAR(sLeft.x, -100.f, 1e-4f); CHECK_NEAR(sLeft.y, 0.f, 1e-4f);
+        const RadarPoint zero = radarEdgePoint(1.f, 0.f, true);
+        CHECK(zero.x == 0.f && zero.y == 0.f);
+        const RadarPoint nanPt = radarEdgePoint(std::numeric_limits<float>::quiet_NaN(), 100.f, true);
+        CHECK(nanPt.x == 0.f && nanPt.y == 0.f);
+    }
+    // 1.89: zone arrow follows the square rim too.
+    {
+        SafeZone z;
+        z.valid = true;
+        z.radiusCm = 6000.f;
+        z.nextRadiusCm = 3000.f;
+        z.nextNextRadiusCm = 3000.f;
+        z.centerX = 2000.0; z.centerY = 1000.0;
+        z.nextCenterX = 3000.0; z.nextCenterY = 1500.0;
+        z.currentPhase = 2;
+        z.phaseCount = 12;
+        z.hasNext = true;
+        const ZoneView outside = zoneView(z, 0.0, 0.0, true);
+        const ZoneNextArrow sqArrow = zoneNextArrow(outside, 15000.f, 15000.f, 0.f, 100.f, false, 1);
+        CHECK(sqArrow.active && sqArrow.onEdge);
+        CHECK_NEAR(sqArrow.x, 1.f, 1e-4f);
+        CHECK_NEAR(sqArrow.y, 1.f, 1e-4f);
+        const ZoneNextArrow circleArrow = zoneNextArrow(outside, 15000.f, 15000.f, 0.f, 100.f, false);
+        CHECK(circleArrow.active && circleArrow.onEdge);
+        CHECK_NEAR(circleArrow.x, 0.70710678f, 1e-4f);
+        CHECK_NEAR(circleArrow.y, 0.70710678f, 1e-4f);
+        const ZoneNextArrow sqNear = zoneNextArrow(outside, 3000.f, 1500.f, 0.f, 100.f, false, 1);
+        CHECK(sqNear.active && !sqNear.onEdge);
+        CHECK_NEAR(sqNear.x, 0.15f, 1e-4f);
+        CHECK_NEAR(sqNear.y, 0.30f, 1e-4f);
+    }
+    // 1.89: new setting defaults, clamps, save and profile round-trip.
+    {
+        resetSettingsDefaults();
+        CHECK(gSet.triggerBurst.load() == 1);
+        CHECK(gSet.triggerNoReload.load() == true);
+        CHECK(gSet.radarShape.load() == 0);
+        CHECK(gSet.hitMarkerMs.load() == 180);
+        gSet.triggerBurst = 3; gSet.triggerNoReload = false; gSet.radarShape = 1; gSet.hitMarkerMs = 240;
+        const std::string bundle = exportProfileJson();
+        const nlohmann::json parsed = nlohmann::json::parse(bundle);
+        CHECK(parsed["settings"]["trigger_burst"] == 3);
+        CHECK(parsed["settings"]["trigger_no_reload"] == false);
+        CHECK(parsed["settings"]["radar_shape"] == 1);
+        CHECK(parsed["settings"]["hit_marker_ms"] == 240);
+        resetSettingsDefaults();
+        std::string error;
+        CHECK(importProfileJsonText(bundle, error));
+        CHECK(gSet.triggerBurst.load() == 3);
+        CHECK(!gSet.triggerNoReload.load());
+        CHECK(gSet.radarShape.load() == 1);
+        CHECK(gSet.hitMarkerMs.load() == 240);
+        loadSettings(nlohmann::json::parse(R"({"settings":{"trigger_burst":9,"trigger_no_reload":true,"radar_shape":5,"hit_marker_ms":9999}})"));
+        CHECK(gSet.triggerBurst.load() == 5);
+        CHECK(gSet.triggerNoReload.load());
+        CHECK(gSet.radarShape.load() == 1);
+        CHECK(gSet.hitMarkerMs.load() == 500);
+        loadSettings(nlohmann::json::parse(R"({"settings":{"trigger_burst":-2,"radar_shape":-1,"hit_marker_ms":10}})"));
+        CHECK(gSet.triggerBurst.load() == 1);
+        CHECK(gSet.radarShape.load() == 0);
+        CHECK(gSet.hitMarkerMs.load() == 80);
+        std::error_code ec;
+        const std::filesystem::path savePath = std::filesystem::temp_directory_path(ec)
+            / ("nightfall-189-test-" + std::to_string(GetCurrentProcessId()) + ".json");
+        {
+            std::ofstream out(savePath, std::ios::binary | std::ios::trunc);
+            const std::string init = "{\"meta\":{\"build\":\"test\"},\"settings\":{}}\n";
+            out.write(init.data(), static_cast<std::streamsize>(init.size()));
+        }
+        resetSettingsDefaults();
+        gSet.triggerBurst = 4; gSet.triggerNoReload = false; gSet.radarShape = 1; gSet.hitMarkerMs = 320;
+        CHECK(saveSettings(savePath.string()));
+        nlohmann::json saved;
+        {
+            std::ifstream in(savePath, std::ios::binary);
+            in >> saved;
+        }
+        CHECK(saved["settings"]["trigger_burst"] == 4);
+        CHECK(saved["settings"]["trigger_no_reload"] == false);
+        CHECK(saved["settings"]["radar_shape"] == 1);
+        CHECK(saved["settings"]["hit_marker_ms"] == 320);
+        resetSettingsDefaults();
+        loadSettings(saved);
+        CHECK(gSet.triggerBurst.load() == 4);
+        CHECK(!gSet.triggerNoReload.load());
+        CHECK(gSet.radarShape.load() == 1);
+        CHECK(gSet.hitMarkerMs.load() == 320);
+        std::filesystem::remove(savePath, ec);
+        resetSettingsDefaults();
+    }
+}
+
 static std::string fixtureReadFile(const std::wstring& path)
 {
     std::ifstream in(path, std::ios::binary);
@@ -5917,6 +6135,7 @@ int main(int argc, char** argv)
     testRound29_86();
     testRound30_87();
     testRound31_88();
+    testRound32_89();
     // 1.70: offsets refresh schedule while waiting for the game.
     {
         CHECK(!nf::offsetsRefreshDue(0, false));

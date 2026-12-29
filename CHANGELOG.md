@@ -1,5 +1,30 @@
 # nightfall changelog
 
+## 1.89 - trigger burst, reload safety, radar shape
+
+- Triggerbot: new `Burst shots` slider (1-5, default 1) in tap mode fires a
+  short burst on each crosshair entry, then waits for the crosshair to leave
+  the target or the trigger key to be released. Setting: `trigger_burst`.
+- Triggerbot: new `Never while reloading` toggle (on by default) skips shots
+  while your held weapon is reloading. Setting: `trigger_no_reload`.
+- Fix: releasing the trigger key in tap mode did not re-arm the trigger, so
+  pressing it again on the same target did nothing. It now re-arms cleanly.
+- Fix: per-weapon aim profiles ignored Pelvis (3) and Closest bone (4) as the
+  profile hitbox and fell back to the global hitbox.
+- Radar: new `Radar shape` dropdown chooses Circle or Square. The square map
+  uses the full square for blips, rings, grid, compass and storm circles.
+  Setting: `radar_shape` 0 Circle, 1 Square.
+- Crosshair: new `Marker duration` slider (80-500 ms, default 180) sets how
+  long the hit marker stays on screen. Setting: `hit_marker_ms`.
+- UI: the Triggerbot card gets the burst slider and reload toggle, the Radar
+  card gets the shape dropdown, and the hit marker section gets the duration
+  slider. The preview tool shows the new controls.
+- Preview renders refreshed at 1.89: the ESP scene, Radar page and HUD show
+  the square radar and the new version chip (28 images in `docs/renders`).
+- No new memory offsets: 1.89 uses local settings and the existing weapon
+  reload flag and radar draw path.
+- Version 1.89 everywhere; 7663 checks.
+
 ## 1.88 - target switch delay, head marker fix
 
 - Aimbot: new `Switch delay` slider (0-1000 ms, default 0) adds a pause

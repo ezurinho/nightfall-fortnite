@@ -5,7 +5,7 @@ Read-only external overlay for **Fortnite** (Unreal Engine 5,
 rights, follows a public pointer chain, and draws in its own layered window.
 No DLL injection, no hooks, no writes to the game process.
 
-[![Download nightfall.exe](https://img.shields.io/badge/Download-v1.88-2f855a?style=for-the-badge&logo=github)](https://github.com/ezurinho/nightfall-fortnite/releases/latest)
+[![Download nightfall.exe](https://img.shields.io/badge/Download-v1.89-2f855a?style=for-the-badge&logo=github)](https://github.com/ezurinho/nightfall-fortnite/releases/latest)
 
 ## What it does
 
@@ -48,6 +48,9 @@ No DLL injection, no hooks, no writes to the game process.
   mode, smart off-camera markers, FOV arrows, optional loot blips, optional
   container blips, an optional grid, four corner positions, storm circles
   (current safe zone and next circle) and a nearest-enemy distance chip.
+  A new `Radar shape` dropdown switches between a Circle and a Square map;
+  the square map uses the full square for blips, rings, grid, compass and
+  storm circles.
   Optional distance labels show metres or feet next to player blips, a blip
   size slider scales them from 50% to 200%, and a background slider sets radar
   backdrop opacity from 30% to 100%. Range rings can be turned off, the view
@@ -70,7 +73,8 @@ No DLL injection, no hooks, no writes to the game process.
   and gravity. New deadzone slider leaves the mouse alone inside a small ring,
   new max speed slider caps the aim step, and a second aim key can be bound
   with its own hitbox choice. A new switch delay slider (0-1000 ms) adds a
-  pause before aim moves to a different target. The FOV circle and FOV arrows now follow the
+  pause before aim moves to a different target. Per-weapon profiles now keep
+  the Pelvis and Closest bone hitboxes. The FOV circle and FOV arrows now follow the
   weapon profile FOV. FOV circle styles are Solid, Dashed, Gradient and RGB
   rotating. Optional filled FOV circle and deadzone ring help tuning. Optional target line draws
   a line from the crosshair to the locked target. FOV arrows can use a custom
@@ -80,14 +84,15 @@ No DLL injection, no hooks, no writes to the game process.
   Circle with size, thickness, gap and four colors. New Centre dot toggle adds
   a dot on top of the Cross, T-shape and Circle styles, and a new Outline
   toggle draws a dark outline behind the crosshair so it stays readable on
-  bright scenes. The hit marker has four styles (X, Cross, Circle, Diamond)
-  and a 4-16 px size slider.
+  bright scenes. The hit marker has four styles (X, Cross, Circle, Diamond),
+  a 4-16 px size slider and an 80-500 ms duration slider.
 - **Triggerbot**: delayed, randomized click inside a pixel radius with an
   adjustable cooldown (0-1000 ms, default 60). Tests the
   chosen hitbox plus head, neck, spine and pelvis, and has its own visible-only
-  filter. Safety toggles: scoped only, head only, never while holding LMB and
-  shotgun only. A separate trigger max distance slider can override the aim
-  max distance.
+  filter. Safety toggles: scoped only, head only, never while holding LMB,
+  never while reloading and shotgun only. Tap mode has a burst size (1-5
+  shots per crosshair entry) and re-arms when the trigger key is released.
+  A separate trigger max distance slider can override the aim max distance.
 - **Menu**: Simple and Advanced views, five themes (Aurora, Midnight, Neon,
   Glass, Ember) with live window previews, RGB accent option, Reduce motion
   toggle, undo/redo, Legit / Legit+ / Semi-rage / Rage presets, profile share,
@@ -113,7 +118,8 @@ No DLL injection, no hooks, no writes to the game process.
   missing. The HUD adds a "watching: ..." line under the spectator badge.
 - **Current settings**: hit chain window slider (300-2000 ms), three profile
   quick slots, aim toggle, aim hitbox and priority, key 2 hitbox, head marker
-  shape and size, crosshair dot and outline, hit marker style and size,
+  shape and size, crosshair dot and outline, hit marker style, size and
+  duration, trigger burst shots, never while reloading, radar shape,
   box style shapes, near emphasis and range, skeleton style
   and range, distance units (metres or feet), trigger-requires-aim, per-weapon aim
   profiles, projectile lead, deadzone, max speed, switch delay, FOV circle style, filled FOV,
@@ -156,7 +162,7 @@ The release exe is unsigned.
 
 ```bat
 build.bat        :: build nightfall.exe
-tests.bat        :: headless checks (7536 checks, 0 failures at 1.88)
+tests.bat        :: headless checks (7663 checks, 0 failures at 1.89)
 ```
 
 Start Fortnite, get in a match, then run `run.bat` (`--no-console`).
@@ -204,14 +210,16 @@ docs/                offsets notes, render previews, research notes
 
 ## Tested and not tested
 
-- Tested headless: `tests.bat` prints **7536 checks, 0 failures** at 1.88.
+- Tested headless: `tests.bat` prints **7663 checks, 0 failures** at 1.89.
   The checks cover projection, name decrypt, JSON, offsets loading, humanize
   helpers, FName decode, radar basis and compass angles, loot filters,
   categories, throwables / consumables / traps, smart heals thresholds, hide
   loot on ADS, team ID, loot FOV circle, dot mode, target line, health numbers,
   FOV arrow radius, radar distance labels, blip size, background opacity, box
   thickness, crosshair snapline, crosshair dot and outline, hit marker styles
-  and size, head marker shapes and size, target switch delay, head marker
+  and size, hit marker duration, trigger burst, reload safety, radar shape
+  and square blips, rim points, profile hitbox 3-4 fix, tap re-arm fix,
+  head marker shapes and size, target switch delay, head marker
   shape 4-6 load fix, segmented and
   right-side bars, snapline end and visible-only mode, radar bearing lines and
   blip outlines, snapline style 3 save/load fix, box shape points, near
@@ -249,10 +257,12 @@ docs/                offsets notes, render previews, research notes
   `--verify` in a match. The FName decoder, container class names, the
   weapon FText layout, the vehicle pointer and the safe zone component scan
   may differ in live builds; the reader falls back to empty text, hides the
-  field or keeps the pickup-only loot walk. 1.88 adds no new memory offsets;
-  the target switch delay is a local setting and the head marker fix only
-  changes the load clamp. The switch delay reuses the existing aim reaction
-  path; the head marker shapes reuse the existing draw path.
+  field or keeps the pickup-only loot walk. 1.89 adds no new memory offsets;
+  the trigger burst, reload safety, radar shape and hit marker duration are
+  local settings and existing paths. Reload safety reuses the existing weapon
+  reload flag and reads it only while the triggerbot is on and the toggle is
+  enabled. The radar shape change only touches the radar renderer, and the
+  profile hitbox fix only widens the accepted hitbox values to 0-4.
 - **The packaged exe was not launched on the user's PC** in this round. The
   build and tests ran headless.
 - A read-only external overlay still has a visible process handle and window to

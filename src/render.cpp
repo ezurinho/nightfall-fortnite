@@ -677,6 +677,8 @@ std::string snapshotState()
     j["radarBlipStyle"] = gSet.radarBlipStyle.load(); j["radarFade"] = gSet.radarFade.load(); // 1.85
     j["distanceUnit"] = gSet.distanceUnit.load(); j["aimKey2Hitbox"] = gSet.aimKey2Hitbox.load(); j["triggerCooldownMs"] = gSet.triggerCooldownMs.load(); // 1.86
     j["radarConeLength"] = gSet.radarConeLength.load(); j["radarRings"] = gSet.radarRings.load(); j["radarBorderOnly"] = gSet.radarBorderOnly.load(); // 1.86
+    j["triggerBurst"] = gSet.triggerBurst.load(); j["triggerNoReload"] = gSet.triggerNoReload.load(); // 1.89
+    j["radarShape"] = gSet.radarShape.load(); j["hitMarkerMs"] = gSet.hitMarkerMs.load(); // 1.89
     return j.dump();
 }
 
@@ -817,6 +819,8 @@ void applySnapshotState(const std::string& state)
     num("radarBlipStyle", gSet.radarBlipStyle); flag("radarFade", gSet.radarFade); // 1.85
     num("distanceUnit", gSet.distanceUnit); num("aimKey2Hitbox", gSet.aimKey2Hitbox); num("triggerCooldownMs", gSet.triggerCooldownMs); // 1.86
     num("radarConeLength", gSet.radarConeLength); flag("radarRings", gSet.radarRings); flag("radarBorderOnly", gSet.radarBorderOnly); // 1.86
+    num("triggerBurst", gSet.triggerBurst); flag("triggerNoReload", gSet.triggerNoReload); // 1.89
+    num("radarShape", gSet.radarShape); num("hitMarkerMs", gSet.hitMarkerMs); // 1.89
 }
 
 // Undo stack (pure logic in undostack.hpp so it is unit tested).
@@ -1585,7 +1589,7 @@ void drawEsp()
     // the ms-based window needs no clock bridge between the two threads.
     if (gSet.hitMarker.load()
         && nf::hitMarkerVisible(static_cast<unsigned long long>(GetTickCount64()),
-            gHitMarkerAtMs.load())) {
+            gHitMarkerAtMs.load(), static_cast<unsigned>(nf::hitMarkerWindowClamp(gSet.hitMarkerMs.load())))) { // 1.89: duration
         ImDrawList* hdraw = ImGui::GetBackgroundDrawList();
         const float r = nf::hitMarkerRadius(gSet.hitMarkerSize.load()); // 1.87
         const float gap = 2.5f;
@@ -2000,12 +2004,25 @@ void drawRadarAt(ImDrawList* draw, const ImVec2& center, float radius, float ran
     int blipStyle = gSet.radarBlipStyle.load();
     if (!nf::radarBlipStyleValid(blipStyle)) blipStyle = 0;
     const bool borderOnly = gSet.radarBorderOnly.load(); // 1.86
+    const int shape = gSet.radarShape.load() == 1 ? 1 : 0; // 1.89: 0 circle, 1 square
+    const bool square = shape == 1;
+    const ImVec2 rMin(center.x - radius, center.y - radius);
+    const ImVec2 rMax(center.x + radius, center.y + radius);
 
-    // Backdrop: dark disc with a soft inner gradient and a thin outer ring.
+    // Backdrop: dark disc or rounded square with a soft inner gradient.
     if (!borderOnly) {
-        draw->AddCircleFilled(center, radius + 2.f, IM_COL32(0, 0, 0, nf::radarBackdropAlpha(70, backdropOpacity)), 64);
-        draw->AddCircleFilled(center, radius, IM_COL32(8, 10, 14, nf::radarBackdropAlpha(178, backdropOpacity)), 64);
-        draw->AddCircleFilled(center, radius * 0.72f, IM_COL32(20, 24, 32, nf::radarBackdropAlpha(90, backdropOpacity)), 48);
+        if (square) {
+            draw->AddRectFilled(ImVec2(rMin.x - 2.f, rMin.y - 2.f), ImVec2(rMax.x + 2.f, rMax.y + 2.f),
+                IM_COL32(0, 0, 0, nf::radarBackdropAlpha(70, backdropOpacity)), 14.f);
+            draw->AddRectFilled(rMin, rMax, IM_COL32(8, 10, 14, nf::radarBackdropAlpha(178, backdropOpacity)), 12.f);
+            const float inner = radius * 0.72f;
+            draw->AddRectFilled(ImVec2(center.x - inner, center.y - inner), ImVec2(center.x + inner, center.y + inner),
+                IM_COL32(20, 24, 32, nf::radarBackdropAlpha(90, backdropOpacity)), 10.f);
+        } else {
+            draw->AddCircleFilled(center, radius + 2.f, IM_COL32(0, 0, 0, nf::radarBackdropAlpha(70, backdropOpacity)), 64);
+            draw->AddCircleFilled(center, radius, IM_COL32(8, 10, 14, nf::radarBackdropAlpha(178, backdropOpacity)), 64);
+            draw->AddCircleFilled(center, radius * 0.72f, IM_COL32(20, 24, 32, nf::radarBackdropAlpha(90, backdropOpacity)), 48);
+        }
     }
 
     // 1.46: threat ring — nearest visible enemy in range reddens the border.
@@ -2021,18 +2038,29 @@ void drawRadarAt(ImDrawList* draw, const ImVec2& center, float radius, float ran
     const ImU32 ringCol = static_cast<ImU32>(nf::radarThreatColor(
         gSet.radarThreatOn.load(), enemyInRange,
         static_cast<float>(threatDist), range));
-    draw->AddCircle(center, radius, ringCol, 64, 1.6f);
+    if (square) draw->AddRect(rMin, rMax, ringCol, 12.f, 0, 1.6f);
+    else draw->AddCircle(center, radius, ringCol, 64, 1.6f);
     if (gSet.radarRings.load()) { // 1.86: optional inner range rings
-        draw->AddCircle(center, radius * 0.75f, IM_COL32(235, 235, 235, 26), 64, 1.f);
-        draw->AddCircle(center, radius * 0.5f, IM_COL32(235, 235, 235, 34), 64, 1.f);
-        draw->AddCircle(center, radius * 0.25f, IM_COL32(235, 235, 235, 20), 48, 1.f);
+        if (square) { // 1.89
+            for (int i = 0; i < 3; ++i) {
+                const float f = i == 0 ? 0.75f : (i == 1 ? 0.5f : 0.25f);
+                const float s = radius * f;
+                const int alpha = i == 0 ? 26 : (i == 1 ? 34 : 20);
+                draw->AddRect(ImVec2(center.x - s, center.y - s), ImVec2(center.x + s, center.y + s),
+                    IM_COL32(235, 235, 235, alpha), 6.f, 0, 1.f);
+            }
+        } else {
+            draw->AddCircle(center, radius * 0.75f, IM_COL32(235, 235, 235, 26), 64, 1.f);
+            draw->AddCircle(center, radius * 0.5f, IM_COL32(235, 235, 235, 34), 64, 1.f);
+            draw->AddCircle(center, radius * 0.25f, IM_COL32(235, 235, 235, 20), 48, 1.f);
+        }
     }
-    // 1.78: optional grid lines clipped to the radar disc.
+    // 1.78: optional grid lines clipped to the radar shape.
     if (gSet.radarGrid.load() && radius >= 30.f) {
         for (int i = -3; i <= 3; ++i) {
             if (i == 0) continue;
             const float f = static_cast<float>(i) * 0.25f;
-            const float half = nf::radarGridSpan(f) * radius;
+            const float half = square ? radius : nf::radarGridSpan(f) * radius; // 1.89
             const float x = center.x + f * radius;
             const float y = center.y + f * radius;
             draw->AddLine(ImVec2(x, center.y - half), ImVec2(x, center.y + half), IM_COL32(235, 235, 235, 20), 1.f);
@@ -2042,9 +2070,10 @@ void drawRadarAt(ImDrawList* draw, const ImVec2& center, float radius, float ran
     // Crosshair ticks at the four cardinal points.
     for (int i = 0; i < 4; ++i) {
         const float a = static_cast<float>(i) * 1.5707963f;
-        const ImVec2 dir(std::sin(a), -std::cos(a));
-        draw->AddLine(ImVec2(center.x + dir.x * (radius - 5.f), center.y + dir.y * (radius - 5.f)),
-            ImVec2(center.x + dir.x * radius, center.y + dir.y * radius),
+        const nf::RadarPoint p0 = nf::radarEdgePoint(a, radius - 5.f, square); // 1.89
+        const nf::RadarPoint p1 = nf::radarEdgePoint(a, radius, square);
+        draw->AddLine(ImVec2(center.x + p0.x, center.y + p0.y),
+            ImVec2(center.x + p1.x, center.y + p1.y),
             IM_COL32(235, 235, 235, 80), 1.2f);
     }
 
@@ -2055,17 +2084,19 @@ void drawRadarAt(ImDrawList* draw, const ImVec2& center, float radius, float ran
         for (int i = 0; i < 8; ++i) {
             const float a = (static_cast<float>(i) * 45.f + baseDeg) * 3.14159265f / 180.f;
             const float inner = (i % 2 == 0) ? radius - 6.f : radius - 4.f;
-            draw->AddLine(ImVec2(center.x + std::sin(a) * inner, center.y - std::cos(a) * inner),
-                ImVec2(center.x + std::sin(a) * radius, center.y - std::cos(a) * radius),
+            const nf::RadarPoint p0 = nf::radarEdgePoint(a, inner, square); // 1.89
+            const nf::RadarPoint p1 = nf::radarEdgePoint(a, radius, square);
+            draw->AddLine(ImVec2(center.x + p0.x, center.y + p0.y),
+                ImVec2(center.x + p1.x, center.y + p1.y),
                 IM_COL32(235, 235, 235, (i % 2 == 0) ? 95 : 45), 1.f);
         }
         static const char* kCardinals[] = { "N", "E", "S", "W" };
         for (int i = 0; i < 4; ++i) {
             const float a = nf::radarCompassAngle(i, yawDeg, northUp);
             const ImVec2 ts = widgets::textSize(theme::tinyFont, 11.f, kCardinals[i]);
-            const float lr = radius - 15.f;
-            const ImVec2 lp(center.x + std::sin(a) * lr - ts.x * 0.5f,
-                center.y - std::cos(a) * lr - ts.y * 0.5f);
+            const nf::RadarPoint off = nf::radarEdgePoint(a, radius - 15.f, square); // 1.89
+            const ImVec2 lp(center.x + off.x - ts.x * 0.5f,
+                center.y + off.y - ts.y * 0.5f);
             widgets::text(draw, theme::tinyFont, 11.f, ImVec2(lp.x + 1.f, lp.y + 1.f), IM_COL32(0, 0, 0, 180), kCardinals[i]);
             widgets::text(draw, theme::tinyFont, 11.f, lp, i == 0 ? theme::accentBright() : theme::mutedText, kCardinals[i]);
         }
@@ -2074,18 +2105,25 @@ void drawRadarAt(ImDrawList* draw, const ImVec2& center, float radius, float ran
     // Sweep wedge: a 50-degree trail behind the rotating scan line.
     if (!reduceMotion) {
         const float sweep = nf::radarSweepAngle(static_cast<float>(ImGui::GetTime()), false);
-        const int segs = 10;
-        const float span = 0.9f;
-        for (int i = 0; i < segs; ++i) {
-            const float a0 = sweep - span * (static_cast<float>(i + 1) / static_cast<float>(segs));
-            const float a1 = sweep - span * (static_cast<float>(i) / static_cast<float>(segs));
-            const int alpha = 4 + (22 * (segs - i)) / segs;
-            const ImVec2 p0(center.x + std::sin(a0) * radius, center.y - std::cos(a0) * radius);
-            const ImVec2 p1(center.x + std::sin(a1) * radius, center.y - std::cos(a1) * radius);
-            draw->AddTriangleFilled(center, p0, p1, IM_COL32(120, 190, 255, alpha));
+        if (square) { // 1.89: scan line across the square with a faint trail
+            const nf::RadarPoint tip = nf::radarEdgePoint(sweep, radius, true);
+            const nf::RadarPoint trail = nf::radarEdgePoint(sweep - 0.5f, radius, true);
+            draw->AddLine(center, ImVec2(center.x + trail.x, center.y + trail.y), IM_COL32(120, 190, 255, 22), 2.4f);
+            draw->AddLine(center, ImVec2(center.x + tip.x, center.y + tip.y), IM_COL32(140, 205, 255, 95), 1.2f);
+        } else {
+            const int segs = 10;
+            const float span = 0.9f;
+            for (int i = 0; i < segs; ++i) {
+                const float a0 = sweep - span * (static_cast<float>(i + 1) / static_cast<float>(segs));
+                const float a1 = sweep - span * (static_cast<float>(i) / static_cast<float>(segs));
+                const int alpha = 4 + (22 * (segs - i)) / segs;
+                const ImVec2 p0(center.x + std::sin(a0) * radius, center.y - std::cos(a0) * radius);
+                const ImVec2 p1(center.x + std::sin(a1) * radius, center.y - std::cos(a1) * radius);
+                draw->AddTriangleFilled(center, p0, p1, IM_COL32(120, 190, 255, alpha));
+            }
+            const ImVec2 tip(center.x + std::sin(sweep) * radius, center.y - std::cos(sweep) * radius);
+            draw->AddLine(center, tip, IM_COL32(140, 205, 255, 90), 1.2f);
         }
-        const ImVec2 tip(center.x + std::sin(sweep) * radius, center.y - std::cos(sweep) * radius);
-        draw->AddLine(center, tip, IM_COL32(140, 205, 255, 90), 1.2f);
     }
 
     if (gSet.radarCone.load() && st.camera.valid) {
@@ -2162,9 +2200,17 @@ void drawRadarAt(ImDrawList* draw, const ImVec2& center, float radius, float ran
                 const float a1 = static_cast<float>(i + 1) * 6.2831853f / static_cast<float>(segs);
                 const ImVec2 p0(px + std::cos(a0) * pr, py + std::sin(a0) * pr);
                 const ImVec2 p1(px + std::cos(a1) * pr, py + std::sin(a1) * pr);
-                const float d0 = std::sqrt((p0.x - center.x) * (p0.x - center.x) + (p0.y - center.y) * (p0.y - center.y));
-                const float d1 = std::sqrt((p1.x - center.x) * (p1.x - center.x) + (p1.y - center.y) * (p1.y - center.y));
-                if (d0 > clip || d1 > clip) continue;
+                bool out0 = false, out1 = false;
+                if (square) { // 1.89: clip zone circles to the square rim
+                    out0 = std::fabs(p0.x - center.x) > clip || std::fabs(p0.y - center.y) > clip;
+                    out1 = std::fabs(p1.x - center.x) > clip || std::fabs(p1.y - center.y) > clip;
+                } else {
+                    const float d0 = std::sqrt((p0.x - center.x) * (p0.x - center.x) + (p0.y - center.y) * (p0.y - center.y));
+                    const float d1 = std::sqrt((p1.x - center.x) * (p1.x - center.x) + (p1.y - center.y) * (p1.y - center.y));
+                    out0 = d0 > clip;
+                    out1 = d1 > clip;
+                }
+                if (out0 || out1) continue;
                 draw->AddLine(p0, p1, col, thick);
             }
         };
@@ -2173,12 +2219,12 @@ void drawRadarAt(ImDrawList* draw, const ImVec2& center, float radius, float ran
             drawZoneCircle(st.zone.nextCenterX, st.zone.nextCenterY, zv.nextRadiusM, IM_COL32(110, 255, 180, 180), 1.3f, true);
             const nf::RadarBlip nb = nf::radarBlipWorld(
                 static_cast<float>(st.zone.nextCenterX - origin.x), static_cast<float>(st.zone.nextCenterY - origin.y),
-                yawDeg, range, northUp);
+                yawDeg, range, northUp, shape); // 1.89: follow the radar shape
             const ImVec2 np(center.x + nb.x * radius, center.y - nb.y * radius);
             // 1.76: arrow from the player to the next circle when outside it.
             const nf::ZoneNextArrow arrow = nf::zoneNextArrow(zv,
                 static_cast<float>(st.zone.nextCenterX - origin.x), static_cast<float>(st.zone.nextCenterY - origin.y),
-                yawDeg, range, northUp);
+                yawDeg, range, northUp, shape); // 1.89
             if (arrow.active) {
                 const ImVec2 tip(center.x + arrow.x * radius, center.y - arrow.y * radius);
                 const float dx = tip.x - center.x, dy = tip.y - center.y;
@@ -2209,7 +2255,7 @@ void drawRadarAt(ImDrawList* draw, const ImVec2& center, float radius, float ran
             if (!nf::passesDistanceFilter(item.distance, gSet.minDistance.load())) continue;
             const nf::Vec3 delta = item.location - origin;
             const nf::RadarBlip blip = nf::radarBlipWorld(
-                static_cast<float>(delta.x), static_cast<float>(delta.y), yawDeg, range, northUp);
+                static_cast<float>(delta.x), static_cast<float>(delta.y), yawDeg, range, northUp, shape); // 1.89
             if (blip.onEdge) continue;
             const ImVec2 at(center.x + blip.x * radius, center.y - blip.y * radius);
             int r = 0, g = 0, b = 0;
@@ -2233,7 +2279,7 @@ void drawRadarAt(ImDrawList* draw, const ImVec2& center, float radius, float ran
             if (!nf::passesDistanceFilter(item.distance, gSet.minDistance.load())) continue;
             const nf::Vec3 delta = item.location - origin;
             const nf::RadarBlip blip = nf::radarBlipWorld(
-                static_cast<float>(delta.x), static_cast<float>(delta.y), yawDeg, range, northUp);
+                static_cast<float>(delta.x), static_cast<float>(delta.y), yawDeg, range, northUp, shape); // 1.89
             if (blip.onEdge) continue;
             const ImVec2 at(center.x + blip.x * radius, center.y - blip.y * radius);
             const ImU32 col = containerColor(item.kind, item.rarity);
@@ -2250,7 +2296,7 @@ void drawRadarAt(ImDrawList* draw, const ImVec2& center, float radius, float ran
             if (!visiblePlayer(p, myTeam) || !p.hasRoot) continue;
             const nf::Vec3 delta = p.root - origin;
             const nf::RadarBlip blip = nf::radarBlipWorld(
-                static_cast<float>(delta.x), static_cast<float>(delta.y), yawDeg, range, northUp);
+                static_cast<float>(delta.x), static_cast<float>(delta.y), yawDeg, range, northUp, shape); // 1.89
             const bool locked = gAimTarget.load() != 0 && p.pawn == gAimTarget.load();
             const ImVec2 at(center.x + blip.x * radius, center.y - blip.y * radius);
             const ImU32 lineCol = locked ? IM_COL32(255, 205, 70, 120)
@@ -2271,7 +2317,7 @@ void drawRadarAt(ImDrawList* draw, const ImVec2& center, float radius, float ran
         const nf::Vec3 delta = p.root - origin;
         // 1.69: same camera basis as worldToScreen, or fixed north-up.
         const nf::RadarBlip blip = nf::radarBlipWorld(
-            static_cast<float>(delta.x), static_cast<float>(delta.y), yawDeg, range, northUp);
+            static_cast<float>(delta.x), static_cast<float>(delta.y), yawDeg, range, northUp, shape); // 1.89
 
         const bool locked = gAimTarget.load() != 0 && p.pawn == gAimTarget.load();
         const ImVec2 at(center.x + blip.x * radius, center.y - blip.y * radius);
@@ -2286,7 +2332,7 @@ void drawRadarAt(ImDrawList* draw, const ImVec2& center, float radius, float ran
                     const nf::Vec3 tp{ trail.xAt(ti), trail.yAt(ti), trail.zAt(ti) };
                     const nf::Vec3 tDelta = tp - origin;
                     const nf::RadarBlip tb = nf::radarBlipWorld(
-                        static_cast<float>(tDelta.x), static_cast<float>(tDelta.y), yawDeg, range, northUp);
+                        static_cast<float>(tDelta.x), static_cast<float>(tDelta.y), yawDeg, range, northUp, shape); // 1.89
                     const int alpha = nf::radarTrailAlpha(ti, trail.size);
                     draw->AddCircleFilled(ImVec2(center.x + tb.x * radius, center.y - tb.y * radius),
                         1.6f, IM_COL32(235, 235, 235, alpha), 8);
@@ -3470,6 +3516,10 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
                 if (widgets::comboRow("hmstyle", "Marker style", &hmStyle, kHmStyles, 4)) gSet.hitMarkerStyle = hmStyle;
                 float hmSize = gSet.hitMarkerSize.load();
                 if (widgets::sliderRow("hmsize", "Marker size", &hmSize, 4.f, 16.f, "%.0f px")) gSet.hitMarkerSize = hmSize;
+                int hmMs = gSet.hitMarkerMs.load();
+                if (widgets::sliderIntRow("hmms", "Marker duration", &hmMs, 80, 500, "%d ms",
+                        "How long the hit marker stays on screen")) // 1.89
+                    gSet.hitMarkerMs = hmMs;
             }
             {
                 const ImVec2 pvPos = ImGui::GetCursorScreenPos();
@@ -3619,6 +3669,10 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
                         if (widgets::sliderIntRow("tapms", "Tap cadence", &tapMs, 50, 2000, "%d ms",
                                 "Minimum time between shots in tap mode"))
                             gSet.triggerTapMs = tapMs; // 1.39
+                        int burst = gSet.triggerBurst.load();
+                        if (widgets::sliderIntRow("trigburst", "Burst shots", &burst, 1, 5, "%d",
+                                "Shots per crosshair entry in tap mode")) // 1.89
+                            gSet.triggerBurst = burst;
                     }
                     widgets::sectionLabel("VISUAL");
                     static const char* kFovStyles[] = { "Solid", "Dashed", "Gradient", "RGB rotating" };
@@ -3685,6 +3739,8 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
                         "Do not fire while you hold the left mouse button yourself"); // 1.78
                     toggle("trigshotgun", "Shotgun only", gSet.triggerShotgunOnly,
                         "Fire only while holding a shotgun"); // 1.79
+                    toggle("trigreload", "Never while reloading", gSet.triggerNoReload,
+                        "Do not fire while your weapon is reloading"); // 1.89
                     widgets::sectionLabel("TIMING");
                 } else {
                     widgets::sectionLabel("RANGE");
@@ -3778,6 +3834,12 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
                 float range = gSet.radarRange.load();
                 if (widgets::sliderRow("rrange", "Range", &range, nf::kRadarRangeMin, nf::kRadarRangeMax, "%.0f m"))
                     gSet.radarRange = range;
+                static const char* kRadarShapes[] = { "Circle", "Square" };
+                int radarShape = gSet.radarShape.load();
+                if (!nf::radarShapeValid(radarShape)) radarShape = 0;
+                if (widgets::comboRow("radarshape", "Radar shape", &radarShape, kRadarShapes,
+                        nf::radarShapeCount(), "Circle map or square map"))
+                    gSet.radarShape = radarShape; // 1.89
                 if (advOnly()) {
                     int blipPct = gSet.radarBlipPct.load();
                     if (widgets::sliderIntRow("rblip", "Blip size", &blipPct, 50, 200, "%d %%",
