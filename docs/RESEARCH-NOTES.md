@@ -1946,3 +1946,62 @@ round), so no web search was used. This round relies on the repo code, the
 1.87 to 1.89 notes and the sources already recorded there (ESHUB, Sint,
 Lunar, Edner, Hack vs Hack, Calamari, PrivateDMA and the 44.10 SDK data).
 Live Fortnite verification is still not possible in this environment.
+
+## 1.91 research: repo agent, self-learning checks, Info page line
+
+What was missing after 1.90:
+
+- The repo had no autonomous agent. Every release round fixed version lines,
+  README test counts, settings ranges and docs by hand, and nothing remembered
+  which fixes worked or failed.
+- The menu had no line showing the repo health or the agent state.
+
+Research findings:
+
+- The shared spec (agent_spec.md) defines one interface for every ezurinho
+  repo: observe, decide, act, learn, run_cycle and status, with the memory
+  schema (version, stats, blocked, history), the Laplace rate
+  `(wins + 1) / (wins + losses + 2)` and the score formula
+  `base * (0.25 + 0.75 * rate(kind))`.
+- nightfall already has the real signals the agent needs: `versionString()`
+  in `src/selfupdate.cpp`, README test count lines, `CHANGELOG.md` and
+  `SECURITY.md` version lines, `offsets.json` with the required chain keys and
+  the settings block, the vendored deps under `third_party/`, the three
+  workflow files and the headless `tests.bat` suite.
+- `nf::Offsets::load` validates the required core keys and bone ranges, so
+  the offsets check reuses the same rules and dry-run validates the JSON in
+  memory without writing a temp file.
+
+Decisions:
+
+- Add header-only `src/agent.hpp` in `namespace agent` with the shared entry
+  points: `observe`, `decide`, `act`, `learn`, `run_cycle`, `status`, plus
+  `panelLine` and `resetMemory`. Memory lives in `agent-memory.json` at the
+  repo root and is written atomically (temp file then rename).
+- Checks: `version_consistency`, `readme_truth`, `offsets_check`,
+  `settings_check`, `english_check`, `memory_valid`, `tests_result`,
+  `ci_workflows` and `deps_vendored`.
+- Actions: `bump_version_consistency`, `fix_readme_truth`,
+  `fix_offsets_file`, `fix_settings_defaults`, `fix_english_text`,
+  `fix_failing_tests`, `fix_agent_memory` and `memory_health`. Actions never
+  invent offsets, builds or changelog entries; they fail honestly and get
+  blocked after two failures in the same place.
+- `tests.cpp` saves `build/last-test-result.json` at the end of each run so a
+  cycle reads the last test count without running a native build.
+- CLI flags: `--agent-run`, `--agent-dry-run`, `--agent-status`,
+  `--agent-json`, `--agent-reset` and `--agent-root DIR`.
+- Menu: the Info page shows one line (`agent: <last decision> · hit rate
+  NN% (wins/tries) · N blocked`) in Simple and Advanced views. Advanced
+  adds a Repo agent card with Run cycle and Dry run, using the existing kit
+  widgets and theme.
+- Tests: 8089 checks, 0 failures (agent rate math, score sorting, two-failure
+  block, success clears a block, history cap, atomic memory round-trip, reset
+  archive, dry-run no-write, every action on a fixture repo, blocked skip to
+  the next action, JSON shapes and the real repo cycle).
+- Preview renders refreshed at 1.91; the Info page renders show the new line
+  and card.
+
+Web search quota is exhausted until 2026-12-30 00:00 UTC (rule for this
+round), so no web search was used. This round relies on the repo code and the
+notes already recorded in 1.87 to 1.90. Live Fortnite verification is still
+not possible in this environment.

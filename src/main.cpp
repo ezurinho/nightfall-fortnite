@@ -1,3 +1,4 @@
+#include "agent.hpp"
 #include "app.hpp"
 #include "offsetsfeed.hpp"
 #include "overlay.hpp"
@@ -7,6 +8,7 @@
 #include <imgui.h>
 #include <nlohmann/json.hpp>
 
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -30,6 +32,12 @@ struct Flags {
     bool noConsole = false;
     bool info = false;
     bool verifyUpdate = false;
+    bool agentRun = false;
+    bool agentStatus = false;
+    bool agentJson = false;
+    bool agentDryRun = false;
+    bool agentReset = false;
+    std::string agentRoot;
     std::string exportProfile;
     std::string importProfile;
     std::string preset; // --preset NAME: apply, save to offsets.json and exit
@@ -52,6 +60,15 @@ bool parseFlags(int argc, char** argv, Flags& flags)
         else if (std::strcmp(argv[i], "--no-console") == 0) flags.noConsole = true;
         else if (std::strcmp(argv[i], "--info") == 0) flags.info = true;
         else if (std::strcmp(argv[i], "--verify-update") == 0) flags.verifyUpdate = true;
+        else if (std::strcmp(argv[i], "--agent-run") == 0) flags.agentRun = true;
+        else if (std::strcmp(argv[i], "--agent-status") == 0) flags.agentStatus = true;
+        else if (std::strcmp(argv[i], "--agent-json") == 0) flags.agentJson = true;
+        else if (std::strcmp(argv[i], "--agent-dry-run") == 0) flags.agentDryRun = true;
+        else if (std::strcmp(argv[i], "--agent-reset") == 0) flags.agentReset = true;
+        else if (std::strcmp(argv[i], "--agent-root") == 0) {
+            if (i + 1 >= argc) { std::printf("[flags] --agent-root needs a folder path\n"); return false; }
+            flags.agentRoot = argv[++i];
+        }
         else if (std::strcmp(argv[i], "--export-profile") == 0) {
             if (i + 1 >= argc) { std::printf("[flags] --export-profile needs a file path\n"); return false; }
             flags.exportProfile = argv[++i];
@@ -71,6 +88,84 @@ bool parseFlags(int argc, char** argv, Flags& flags)
         }
     }
     return true;
+}
+
+// 1.91: repo agent CLI. Same commands as every ezurinho repo:
+//   --agent-run, --agent-dry-run, --agent-status, --agent-json, --agent-reset.
+int runAgentCli(const Flags& flags)
+{
+    agent::Options opts;
+    opts.root = flags.agentRoot;
+    const std::string root = agent::findRoot(opts.root);
+    if (root.empty()) {
+        if (flags.agentJson) {
+            nlohmann::json j;
+            j["error"] = "no repo found";
+            j["report_line"] = "agent: not in repo \u00b7 hit rate 0% (0/0) \u00b7 0 blocked";
+            std::printf("%s\n", j.dump(2).c_str());
+        } else {
+            std::printf("agent: no repo found (run from the repo root or pass --agent-root DIR)\n");
+        }
+        return 1;
+    }
+    opts.root = root;
+    if (flags.agentReset) {
+        const std::string archived = agent::resetMemory(opts);
+        if (flags.agentJson) {
+            nlohmann::json j;
+            j["archived"] = archived;
+            j["line"] = agent::status(opts).line;
+            std::printf("%s\n", j.dump(2).c_str());
+        } else {
+            std::printf("agent: memory reset%s%s\n", archived.empty() ? "" : ", archive: ", archived.c_str());
+        }
+        if (!flags.agentRun && !flags.agentDryRun && !flags.agentStatus) return 0;
+    }
+    if (flags.agentRun || flags.agentDryRun) {
+        opts.dryRun = flags.agentDryRun;
+        const agent::CycleReport report = agent::run_cycle(opts);
+        if (flags.agentJson) {
+            std::printf("%s\n", agent::reportJson(report).dump(2).c_str());
+        } else {
+            std::printf("%s\n", report.report_line.c_str());
+            for (const auto& check : report.observation.checks)
+                std::printf("  [%s] %s: %s\n", check.ok ? "ok" : "FAIL", check.name.c_str(), check.detail.c_str());
+            if (report.hasChosen) {
+                std::printf("  action %s: %s%s - %s\n", report.chosen.kind.c_str(),
+                    report.result.ok ? "ok" : "failed", report.result.changed ? " (changed)" : "",
+                    report.result.detail.c_str());
+            }
+            if (report.dryRun) std::printf("  dry run: no files or memory changed\n");
+        }
+        if (flags.agentDryRun) return 0;
+        return (!report.hasChosen || report.result.ok) ? 0 : 1;
+    }
+    const agent::MemorySummary summary = agent::status(opts);
+    if (flags.agentJson) {
+        std::printf("%s\n", agent::statusJson(summary).dump(2).c_str());
+        return 0;
+    }
+    std::printf("%s\n", summary.line.c_str());
+    std::printf("  wins %d, tries %d, blocked %d\n", summary.wins, summary.tries, summary.blocked);
+    for (const auto& kv : summary.per_kind) {
+        const double rate = (static_cast<double>(kv.second.wins) + 1.0)
+            / (static_cast<double>(kv.second.wins) + static_cast<double>(kv.second.losses) + 2.0);
+        std::printf("  %-26s wins %d losses %d tries %d rate %d%%\n", kv.first.c_str(),
+            kv.second.wins, kv.second.losses, kv.second.tries,
+            static_cast<int>(std::lround(rate * 100.0)));
+    }
+    for (const auto& b : summary.blocked_list) {
+        std::printf("  blocked: %s (%s) failures %d since %s\n", b.kind.c_str(), b.context.c_str(),
+            b.failures, b.since.c_str());
+    }
+    if (summary.has_last) {
+        std::printf("  last: %s %s (%s) score %.3f - %s\n", summary.last.ts.c_str(),
+            summary.last.kind.c_str(), summary.last.ok ? "ok" : "failed", summary.last.score,
+            summary.last.detail.c_str());
+    } else {
+        std::printf("  last: none\n");
+    }
+    return 0;
 }
 
 bool loadConfig(const std::string& path, nlohmann::json& out)
@@ -282,6 +377,8 @@ int main(int argc, char** argv)
     const std::string configPath = app::exeDir() + "offsets.json";
 
     if (flags.version) { std::printf("nightfall %s\n", app::versionString()); return 0; }
+    if (flags.agentRun || flags.agentStatus || flags.agentJson || flags.agentDryRun || flags.agentReset)
+        return runAgentCli(flags);
     if (flags.updateOffsets) return app::updateOffsets(configPath) ? 0 : 1;
     if (flags.checkOffsets) return app::checkOffsets(configPath);
     if (flags.updateCheck) return app::runUpdateCheck() ? 0 : 1;

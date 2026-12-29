@@ -5,7 +5,7 @@ Read-only external overlay for **Fortnite** (Unreal Engine 5,
 rights, follows a public pointer chain, and draws in its own layered window.
 No DLL injection, no hooks, no writes to the game process.
 
-[![Download nightfall.exe](https://img.shields.io/badge/Download-v1.90-2f855a?style=for-the-badge&logo=github)](https://github.com/ezurinho/nightfall-fortnite/releases/latest)
+[![Download nightfall.exe](https://img.shields.io/badge/Download-v1.91-2f855a?style=for-the-badge&logo=github)](https://github.com/ezurinho/nightfall-fortnite/releases/latest)
 
 ## What it does
 
@@ -154,6 +154,14 @@ No DLL injection, no hooks, no writes to the game process.
   size, swaps the exe and restarts itself. Missing or bad checks fail closed.
   Rollback protection keeps the highest verified version. `--update-check`,
   `--update` and the Info page buttons are still there as manual fallback.
+- **Repo agent**: a small self-learning agent that checks the repo on its own
+  (no LLM, no chat service). Each cycle observes the version, the last test
+  result, offsets.json, the settings, the README, the English check and the
+  agent memory; ranks safe fixes with rules and the learned success rate of
+  each action; applies the best action that is not blocked; and saves every
+  outcome in `agent-memory.json`. An action that fails twice in the same place
+  is left alone until a later success clears it. The Info page shows one line:
+  `agent: <last decision> \u00b7 hit rate NN% (wins/tries) \u00b7 N blocked`.
 - **Offsets**: `offsets.json` is hot-reloaded; `--update-offsets` merges a public
   dump and keeps a `.bak`. With auto-refresh on, the app pulls new offsets when
   bootstrap fails after a game patch and again when the game relaunches in full
@@ -169,7 +177,7 @@ The release exe is unsigned.
 
 ```bat
 build.bat        :: build nightfall.exe
-tests.bat        :: headless checks (7753 checks, 0 failures at 1.90)
+tests.bat        :: headless checks (8089 checks, 0 failures at 1.91)
 ```
 
 Start Fortnite, get in a match, then run `run.bat` (`--no-console`).
@@ -194,10 +202,49 @@ build\nightfall.exe --verify
 | `--update-offsets` / `--check-offsets` | merge or check public offsets |
 | `--update-check` / `--update` / `--verify-update` | check, download and SHA-256 verify releases |
 | `--info` | print the live state as JSON |
+| `--agent-run` / `--agent-dry-run` | run one repo agent cycle, or observe and decide only |
+| `--agent-status` / `--agent-json` | agent memory summary and hit rate, or JSON output |
+| `--agent-reset` / `--agent-root DIR` | archive the agent memory, or point the agent at another checkout |
 | `--auto` | wait for Fortnite, attach and show the overlay |
 | `--no-console`, `--menu`, `--capturable`, `--solid` | window and diagnostics options |
 
 See `CHANGELOG.md` for the full change list.
+
+## Repo agent
+
+nightfall has a small self-learning agent that checks the repo on its own.
+It has no LLM and never talks to a chat service. Each cycle runs four steps:
+
+1. OBSERVE: reads the version, the last test result, offsets.json, the settings, the docs, the English check and the agent memory.
+2. DECIDE: ranks safe fixes with rules and the learned success rate of each action.
+3. ACT: applies the best action that is not blocked (dry-run only reports).
+4. LEARN: saves every outcome in `agent-memory.json` and raises or lowers that action's rate. An action that fails twice in the same place is left alone.
+
+Commands:
+
+```bat
+build\nightfall.exe --agent-run              :: run one cycle
+build\nightfall.exe --agent-dry-run          :: observe and decide, change nothing
+build\nightfall.exe --agent-status           :: memory summary and hit rate
+build\nightfall.exe --agent-run --agent-json :: machine-readable report
+```
+
+Memory file: `agent-memory.json` at the repo root.
+
+One-line report example:
+
+```text
+agent: Fix README claims \u00b7 hit rate 67% (4/6) \u00b7 1 blocked
+```
+
+The Info page shows the same line in Simple and Advanced views. Advanced adds
+a Repo agent card with Run cycle and Dry run. The agent checks version
+consistency, README truth, offsets.json, settings ranges, English text, agent
+memory, the saved test result, CI workflows and vendored deps. Its safe actions
+are `bump_version_consistency`, `fix_readme_truth`, `fix_offsets_file`,
+`fix_settings_defaults`, `fix_english_text`, `fix_failing_tests`,
+`fix_agent_memory` and `memory_health`. `tests.bat` saves the last result to
+`build/last-test-result.json` so a cycle never runs a native build.
 
 ## Layout
 
@@ -209,15 +256,17 @@ src/gameplay.cpp     aimbot, triggerbot, worker thread
 src/render.cpp       overlay, menu, ESP, radar, HUD
 src/config.cpp       settings, presets, save/load
 src/selfupdate.cpp   GitHub feed, SHA-256 verify, exe swap and recovery
+src/agent.hpp        repo agent: observe, decide, act, learn, memory
 src/hudlayout.hpp    pure HUD strip helpers
 offsets.json         version-dependent numbers
+agent-memory.json    repo agent memory (stats, blocked actions, history)
 third_party/         ImGui 1.90 WIP and nlohmann/json 3.11.3 (vendored)
 docs/                offsets notes, render previews, research notes
 ```
 
 ## Tested and not tested
 
-- Tested headless: `tests.bat` prints **7753 checks, 0 failures** at 1.90.
+- Tested headless: `tests.bat` prints **8089 checks, 0 failures** at 1.91.
   The checks cover projection, name decrypt, JSON, offsets loading, humanize
   helpers, FName decode, radar basis and compass angles, loot filters,
   categories, throwables / consumables / traps, smart heals thresholds, hide
@@ -226,6 +275,8 @@ docs/                offsets notes, render previews, research notes
   thickness, crosshair snapline, crosshair dot and outline, hit marker styles
   and size, hit marker duration, self HUD model and text, lead strength scale,
   projectile lead scale, knocked tint color helper, radar shape note,
+  repo agent observe, decide, act, learn, blocked rule, dry run, memory
+  round-trip, reset archive, JSON output and the real repo cycle,
   trigger burst, reload safety, radar shape
   and square blips, rim points, profile hitbox 3-4 fix, tap re-arm fix,
   head marker shapes and size, target switch delay, head marker
@@ -266,12 +317,10 @@ docs/                offsets notes, render previews, research notes
   `--verify` in a match. The FName decoder, container class names, the
   weapon FText layout, the vehicle pointer and the safe zone component scan
   may differ in live builds; the reader falls back to empty text, hides the
-  field or keeps the pickup-only loot walk. 1.90 adds no new memory offsets;
-  the self HUD reuses the existing health, shield, overshield, weapon, ammo and
-  reload offsets, and lead strength, knocked tint and the text fixes only touch
-  local settings and existing aim and render paths. The self HUD reads the
-  weapon chain only while its toggle is on (or another weapon feature needs
-  it).
+  field or keeps the pickup-only loot walk. 1.91 adds no new memory offsets;
+  the repo agent only reads local repo files, runs no native build and writes
+  `agent-memory.json`. The Info page agent line and Repo agent card reuse the
+  existing widgets and theme.
 - **The packaged exe was not launched on the user's PC** in this round. The
   build and tests ran headless.
 - A read-only external overlay still has a visible process handle and window to

@@ -12,6 +12,7 @@
 #include "hudlayout.hpp" // 1.50: narrow HUD layout
 #include "menulayout.hpp" // 1.51: sidebar preset block layout
 #include "tests_fixture.hpp" // 1.70: process fixture integration test
+#include "agent.hpp" // 1.91: repo agent
 
 #include <cmath>
 #include <cstdio>
@@ -28,9 +29,11 @@ using namespace nf;
 
 static int gFailures = 0;
 static int gChecks = 0;
+static std::vector<std::string> gFailureLines; // 1.91: first failure lines saved for the repo agent
 
 #define CHECK(cond) do { ++gChecks; if (!(cond)) { ++gFailures; \
-    std::printf("FAIL %s:%d  %s\n", __FILE__, __LINE__, #cond); } } while (0)
+    std::printf("FAIL %s:%d  %s\n", __FILE__, __LINE__, #cond); \
+    if (gFailureLines.size() < 10) gFailureLines.push_back(std::string(__FILE__) + ":" + std::to_string(__LINE__) + " " + #cond); } } while (0)
 
 #define CHECK_NEAR(a, b, eps) do { ++gChecks; if (std::fabs((a) - (b)) > (eps)) { ++gFailures; \
     std::printf("FAIL %s:%d  %s=%.4f  %s=%.4f\n", __FILE__, __LINE__, #a, double(a), #b, double(b)); } } while (0)
@@ -559,7 +562,7 @@ static void testOffsetsFeed()
 static void testSelfUpdate()
 {
     using namespace app;
-            CHECK(std::string(versionString()) == "1.90");
+            CHECK(std::string(versionString()) == "1.91");
     // 1.10: Simple / Advanced view defaults to Simple and round-trips through config.
     CHECK(app::gSet.advancedView.load() == false);
     // 1.16: null bullet fallback helper + null_aim_fallback persistence.
@@ -825,7 +828,7 @@ static void testSelfUpdate()
         bool parsed = true;
         try { profile = nlohmann::json::parse(profileText); } catch (...) { parsed = false; }
         CHECK(parsed);
-        CHECK(profile.contains("version") && profile["version"] == "1.90");
+        CHECK(profile.contains("version") && profile["version"] == "1.91");
         CHECK(profile.contains("preset"));
         CHECK(profile.contains("settings") && profile["settings"].is_object());
         CHECK(profile["settings"].contains("aim_fov"));
@@ -6269,6 +6272,822 @@ static void testProcessFixture()
     std::filesystem::remove_all(tempDir, ec);
 }
 
+// ---- 1.91: repo agent --------------------------------------------------------
+
+static std::string agentReadAll(const std::filesystem::path& p)
+{
+    std::ifstream in(p, std::ios::binary);
+    std::ostringstream ss;
+    ss << in.rdbuf();
+    return ss.str();
+}
+
+static void agentWriteAll(const std::filesystem::path& p, const std::string& text)
+{
+    std::error_code ec;
+    if (p.has_parent_path()) std::filesystem::create_directories(p.parent_path(), ec);
+    std::ofstream out(p, std::ios::binary | std::ios::trunc);
+    out << text;
+}
+
+static std::string agentOffsetsText()
+{
+    std::string text = agentReadAll("offsets.json");
+    if (text.empty()) text = agentReadAll(std::filesystem::path(app::exeDir()) / "offsets.json");
+    if (text.empty()) text = agentReadAll(std::filesystem::path(app::exeDir()) / ".." / "offsets.json");
+    return text;
+}
+
+static std::string agentFixtureReadme()
+{
+    return R"NF(# nightfall
+
+[![Download nightfall.exe](https://img.shields.io/badge/Download-v9.9-2f855a?style=for-the-badge&logo=github)](https://github.com/ezurinho/nightfall-fortnite/releases/latest)
+
+## Quick start
+
+```bat
+build.bat        :: build nightfall.exe
+tests.bat        :: headless checks (120 checks, 0 failures at 9.9)
+```
+
+## Repo agent
+
+nightfall has a small self-learning agent. Memory: `agent-memory.json`. Run: `--agent-run`.
+
+## Tested and not tested
+
+- Tested headless: `tests.bat` prints **120 checks, 0 failures** at 9.9.
+)NF";
+}
+
+static std::string agentFixtureResult(int total, int failed)
+{
+    nlohmann::json j;
+    j["version"] = "9.9";
+    j["command"] = "tests.bat";
+    j["total"] = total;
+    j["passed"] = total - failed;
+    j["failed"] = failed;
+    j["skipped"] = 0;
+    j["failures"] = nlohmann::json::array();
+    if (failed > 0) j["failures"].push_back("fixture failure line");
+    return j.dump(2) + "\n";
+}
+
+struct AgentFixture {
+    std::filesystem::path root;
+
+    void make()
+    {
+        std::error_code ec;
+        root = std::filesystem::temp_directory_path(ec) / "nightfall-agent-test";
+        std::filesystem::remove_all(root, ec);
+        std::filesystem::create_directories(root / "src", ec);
+        std::filesystem::create_directories(root / "docs", ec);
+        std::filesystem::create_directories(root / "tools", ec);
+        std::filesystem::create_directories(root / "build", ec);
+        std::filesystem::create_directories(root / ".github" / "workflows", ec);
+        std::filesystem::create_directories(root / "third_party" / "imgui", ec);
+        std::filesystem::create_directories(root / "third_party" / "json" / "nlohmann", ec);
+        agentWriteAll(root / "src" / "selfupdate.cpp", "namespace app {\nconst char* versionString()\n{\n    return \"9.9\";\n}\n}\n");
+        agentWriteAll(root / "README.md", agentFixtureReadme());
+        agentWriteAll(root / "CHANGELOG.md", "# nightfall changelog\n\n## 9.9 - fixture\n\n- fixture entry.\n\n## 9.8 - old\n\n- old entry.\n");
+        agentWriteAll(root / "SECURITY.md", "# Security\n\nOnly the latest release, `v9.9` and newer, gets fixes.\n");
+        agentWriteAll(root / "offsets.json", agentOffsetsText());
+        agentWriteAll(root / "build" / "last-test-result.json", agentFixtureResult(120, 0));
+        agentWriteAll(root / ".github" / "workflows" / "release.yml", "name: release\n");
+        agentWriteAll(root / ".github" / "workflows" / "windows.yml", "name: windows\n");
+        agentWriteAll(root / ".github" / "workflows" / "offsets-check.yml", "name: offsets-check\n");
+        agentWriteAll(root / "third_party" / "imgui" / "imgui.cpp", "// vendored imgui\n");
+        agentWriteAll(root / "third_party" / "json" / "nlohmann" / "json.hpp", "// vendored json\n");
+    }
+
+    void cleanup() const
+    {
+        std::error_code ec;
+        std::filesystem::remove_all(root, ec);
+    }
+};
+
+static const agent::Check* agentCheck(const agent::Observation& obs, const std::string& name)
+{
+    return agent::findCheck(obs, name);
+}
+
+static agent::Candidate agentCandidate(const agent::Observation& obs, const std::string& kind)
+{
+    const agent::Memory empty;
+    const std::vector<agent::Candidate> list = agent::decide(obs, &empty);
+    for (const auto& c : list) {
+        if (c.kind == kind) return c;
+    }
+    return agent::Candidate{};
+}
+
+static void agentReplaceOnce(std::string& text, const std::string& from, const std::string& to)
+{
+    const size_t p = text.find(from);
+    if (p != std::string::npos) text.replace(p, from.size(), to);
+}
+
+static void testRound34_91()
+{
+    using namespace agent;
+
+    // 1.91: initial rate is 0.5, scores use it, empty status line.
+    {
+        Memory fresh;
+        CHECK(rateFor(fresh, "fix_readme_truth") == 0.5);
+        CHECK(rateFor(fresh, "any_kind") == 0.5);
+        CHECK_NEAR(scoreFor(0.8, fresh, "fix_readme_truth"), 0.8 * 0.625, 1e-9);
+        Candidate c;
+        c.kind = "fix_readme_truth";
+        c.context = "readme_truth";
+        c.base = 0.95;
+        c.score = scoreFor(c.base, fresh, c.kind);
+        CHECK_NEAR(c.score, 0.95 * 0.625, 1e-9);
+        const MemorySummary empty = summarize(fresh);
+        CHECK(empty.hit_rate == 0.0);
+        CHECK(empty.wins == 0 && empty.tries == 0 && empty.blocked == 0);
+        CHECK(!empty.has_last);
+        CHECK(agentLine(fresh) == "agent: idle \u00b7 hit rate 0% (0/0) \u00b7 0 blocked");
+        CHECK(agentLine(fresh).find("\u00b7") != std::string::npos);
+        CHECK(kindTitle("fix_readme_truth") == "Fix README claims");
+        CHECK(kindTitle("bump_version_consistency") == "Version sync");
+        CHECK(kindTitle("") == "idle");
+        // 4 wins in 6 tries rounds to 67% like the shared spec example.
+        Memory mixed;
+        mixed.stats["fix_readme_truth"] = KindStats{ 4, 2, 6, "ts" };
+        const MemorySummary s = summarize(mixed);
+        CHECK(s.wins == 4 && s.tries == 6);
+        CHECK_NEAR(s.hit_rate, 4.0 / 6.0, 1e-9);
+        CHECK(reportLineFor("Fix README claims", s) == "agent: Fix README claims \u00b7 hit rate 67% (4/6) \u00b7 0 blocked");
+        mixed.blocked.push_back(BlockedEntry{ "fix_english_text", "english_check", 2, "since" });
+        CHECK(reportLineFor("Fix README claims", summarize(mixed)) == "agent: Fix README claims \u00b7 hit rate 67% (4/6) \u00b7 1 blocked");
+        CHECK(reportLineFor("", summarize(Memory{})) == "agent: nothing to do \u00b7 hit rate 0% (0/0) \u00b7 0 blocked");
+    }
+
+    // Memory save, load, atomic write and schema validation.
+    const std::filesystem::path tmpDir = std::filesystem::temp_directory_path() / "nightfall-agent-memory-test";
+    {
+        std::error_code ec;
+        std::filesystem::remove_all(tmpDir, ec);
+        std::filesystem::create_directories(tmpDir, ec);
+    }
+    const std::string memPath = (tmpDir / "agent-memory.json").string();
+    {
+        bool ok = false;
+        std::string why;
+        loadMemory(memPath, &ok, &why);
+        CHECK(!ok);
+        CHECK(why.find("missing") != std::string::npos);
+        Memory m;
+        m.stats["fix_readme_truth"] = KindStats{ 3, 1, 4, "2026-12-29T20:00:00Z" };
+        m.blocked.push_back(BlockedEntry{ "fix_english_text", "english_check", 2, "2026-12-29T19:00:00Z" });
+        m.history.push_back(HistoryEntry{ "2026-12-29T20:00:00Z", "fix_readme_truth", "readme_truth", 0.59, true, "fixed" });
+        CHECK(saveMemory(memPath, m));
+        CHECK(fileExists(memPath));
+        CHECK(!fileExists(memPath + ".tmp"));
+        const Memory loaded = loadMemory(memPath, &ok, &why);
+        CHECK(ok);
+        CHECK(why.empty());
+        CHECK(loaded.version == 1);
+        CHECK(loaded.stats.at("fix_readme_truth").wins == 3);
+        CHECK(loaded.stats.at("fix_readme_truth").losses == 1);
+        CHECK(loaded.stats.at("fix_readme_truth").tries == 4);
+        CHECK(loaded.stats.at("fix_readme_truth").last == "2026-12-29T20:00:00Z");
+        CHECK(loaded.blocked.size() == 1 && loaded.blocked[0].kind == "fix_english_text");
+        CHECK(loaded.blocked[0].failures == 2 && loaded.blocked[0].context == "english_check");
+        CHECK(loaded.history.size() == 1 && loaded.history[0].ok && loaded.history[0].detail == "fixed");
+        CHECK(isBlocked(loaded, "fix_english_text", "english_check"));
+        CHECK(!isBlocked(loaded, "fix_english_text", "other_context"));
+        const nlohmann::json j = nlohmann::json::parse(agentReadAll(memPath));
+        CHECK(j["version"] == 1);
+        CHECK(j["stats"]["fix_readme_truth"]["wins"] == 3);
+        CHECK(j["stats"]["fix_readme_truth"]["losses"] == 1);
+        CHECK(j["stats"]["fix_readme_truth"]["tries"] == 4);
+        CHECK(j["blocked"][0]["failures"] == 2);
+        CHECK(j["history"][0]["ok"] == true);
+        // Corrupt memory is reported honestly.
+        agentWriteAll(memPath, "not json");
+        loadMemory(memPath, &ok, &why);
+        CHECK(!ok);
+        CHECK(why.find("not valid JSON") != std::string::npos);
+        // Wrong schema version is reported.
+        agentWriteAll(memPath, "{\"version\":2,\"stats\":{},\"blocked\":[],\"history\":[]}");
+        loadMemory(memPath, &ok, &why);
+        CHECK(!ok);
+        CHECK(why.find("version") != std::string::npos);
+        // A blocked entry below 2 failures is not valid.
+        agentWriteAll(memPath, "{\"version\":1,\"stats\":{},\"blocked\":[{\"kind\":\"k\",\"context\":\"c\",\"failures\":1,\"since\":\"t\"}],\"history\":[]}");
+        loadMemory(memPath, &ok, &why);
+        CHECK(!ok);
+        CHECK(why.find("failures") != std::string::npos);
+        // History over 200 entries is trimmed on load and flagged.
+        {
+            Memory big;
+            for (int i = 0; i < 205; ++i)
+                big.history.push_back(HistoryEntry{ "ts" + std::to_string(i), "k", "c", 0.5, true, "d" });
+            saveMemory(memPath, big);
+            const Memory trimmed = loadMemory(memPath, &ok, &why);
+            CHECK(!ok);
+            CHECK(why.find("200") != std::string::npos);
+            CHECK(trimmed.history.size() == 200);
+            CHECK(trimmed.history.back().ts == "ts204");
+            CHECK(trimmed.history.front().ts == "ts5");
+        }
+        std::error_code ec;
+        std::filesystem::remove(memPath, ec);
+    }
+
+    AgentFixture fx;
+    fx.make();
+    Options fo;
+    fo.root = fx.root.string();
+
+    // Observe the fixture: every check passes except memory_valid (no memory yet).
+    {
+        const Observation obs = observe(fo);
+        CHECK(obs.root == fx.root.string());
+        CHECK(obs.version == "9.9");
+        CHECK(obs.tests.known);
+        CHECK(obs.tests.total == 120 && obs.tests.passed == 120 && obs.tests.failed == 0 && obs.tests.skipped == 0);
+        CHECK(obs.tests.command == "tests.bat");
+        CHECK(obs.timestamp.size() == 20 && obs.timestamp.back() == 'Z');
+        CHECK(obs.timestamp[4] == '-' && obs.timestamp[7] == '-' && obs.timestamp[10] == 'T' && obs.timestamp[13] == ':' && obs.timestamp[16] == ':');
+        CHECK(obs.checks.size() == 9);
+        CHECK(agentCheck(obs, "version_consistency") && agentCheck(obs, "version_consistency")->ok);
+        CHECK(agentCheck(obs, "readme_truth") && agentCheck(obs, "readme_truth")->ok);
+        CHECK(agentCheck(obs, "offsets_check") && agentCheck(obs, "offsets_check")->ok);
+        CHECK(agentCheck(obs, "settings_check") && agentCheck(obs, "settings_check")->ok);
+        CHECK(agentCheck(obs, "english_check") && agentCheck(obs, "english_check")->ok);
+        CHECK(agentCheck(obs, "memory_valid") && !agentCheck(obs, "memory_valid")->ok);
+        CHECK(agentCheck(obs, "tests_result") && agentCheck(obs, "tests_result")->ok);
+        CHECK(agentCheck(obs, "ci_workflows") && agentCheck(obs, "ci_workflows")->ok);
+        CHECK(agentCheck(obs, "deps_vendored") && agentCheck(obs, "deps_vendored")->ok);
+        CHECK(obs.ci.find("3 of 3 workflows") != std::string::npos);
+        CHECK(obs.ci.find("last run unknown") != std::string::npos);
+        CHECK(obs.deps.pinned == 2 && obs.deps.missing == 0 && obs.deps.outdated == 0);
+        CHECK(obs.deps.detail.find("2 of 2 vendored") != std::string::npos);
+        CHECK(obs.errors.size() == 1);
+        CHECK(obs.errors[0].find("memory_valid") != std::string::npos);
+        CHECK(agentCheck(obs, "version_consistency")->detail.find("9.9") != std::string::npos);
+        CHECK(agentCheck(obs, "offsets_check")->detail.find("Fortnite+Release-44.10") != std::string::npos);
+        CHECK(agentCheck(obs, "tests_result")->detail == "120/120 passed, 0 failed (tests.bat)");
+    }
+
+    // Decide: only fix_agent_memory is emitted when memory is missing.
+    {
+        const Observation obs = observe(fo);
+        const Memory empty;
+        const std::vector<Candidate> list = decide(obs, &empty);
+        CHECK(!list.empty());
+        CHECK(list.size() == 1);
+        const Candidate& top = list.front();
+        CHECK(top.id == "fix_agent_memory@memory_valid");
+        CHECK(top.kind == "fix_agent_memory");
+        CHECK(top.context == "memory_valid");
+        CHECK(top.title == "Repair agent memory");
+        CHECK(top.reason.find("missing") != std::string::npos);
+        CHECK_NEAR(top.base, 0.80, 1e-9);
+        CHECK_NEAR(top.score, 0.80 * 0.625, 1e-9);
+        CHECK(!top.expected.empty());
+    }
+
+    // Learn: successes raise the rate and the score, failures lower it.
+    {
+        Options lo = fo;
+        lo.memoryPath = memPath;
+        lo.timestamp = "2026-12-29T20:00:00Z";
+        Candidate good;
+        good.id = "fix_readme_truth@readme_truth";
+        good.kind = "fix_readme_truth";
+        good.context = "readme_truth";
+        good.base = 0.95;
+        good.score = scoreFor(good.base, Memory{}, good.kind);
+        CHECK_NEAR(good.score, 0.59375, 1e-9);
+        const Memory m1 = learn(good, result(true, true, "fixed"), lo);
+        CHECK(m1.stats.at("fix_readme_truth").wins == 1);
+        CHECK(m1.stats.at("fix_readme_truth").losses == 0);
+        CHECK(m1.stats.at("fix_readme_truth").tries == 1);
+        CHECK(m1.stats.at("fix_readme_truth").last == "2026-12-29T20:00:00Z");
+        CHECK_NEAR(rateFor(m1, "fix_readme_truth"), 2.0 / 3.0, 1e-9);
+        CHECK(scoreFor(0.95, m1, "fix_readme_truth") > good.score);
+        CHECK_NEAR(scoreFor(0.95, m1, "fix_readme_truth"), 0.95 * 0.75, 1e-9);
+        CHECK(m1.history.size() == 1);
+        CHECK(m1.history[0].ok && m1.history[0].kind == "fix_readme_truth" && m1.history[0].detail == "fixed");
+        CHECK(m1.blocked.empty());
+        // Persists across loads.
+        bool ok = false;
+        const Memory reloaded = loadMemory(memPath, &ok);
+        CHECK(ok);
+        CHECK(reloaded.stats.at("fix_readme_truth").wins == 1);
+        CHECK(reloaded.history.size() == 1);
+
+        // Two failures of the same kind + context block the action.
+        Candidate bad;
+        bad.id = "fix_english_text@english_check";
+        bad.kind = "fix_english_text";
+        bad.context = "english_check";
+        bad.base = 0.85;
+        bad.score = scoreFor(bad.base, m1, bad.kind);
+        Options lo2 = lo;
+        lo2.timestamp = "2026-12-29T20:01:00Z";
+        const Memory m2 = learn(bad, result(false, false, "still Spanish"), lo2);
+        CHECK(m2.blocked.empty());
+        CHECK(m2.stats.at("fix_english_text").losses == 1);
+        CHECK_NEAR(rateFor(m2, "fix_english_text"), 1.0 / 3.0, 1e-9);
+        CHECK(scoreFor(0.85, m2, "fix_english_text") < bad.score);
+        Options lo3 = lo;
+        lo3.timestamp = "2026-12-29T20:02:00Z";
+        const Memory m3 = learn(bad, result(false, false, "still Spanish"), lo3);
+        CHECK(m3.blocked.size() == 1);
+        CHECK(m3.blocked[0].kind == "fix_english_text");
+        CHECK(m3.blocked[0].context == "english_check");
+        CHECK(m3.blocked[0].failures == 2);
+        CHECK(m3.blocked[0].since == "2026-12-29T20:01:00Z");
+        CHECK(isBlocked(m3, "fix_english_text", "english_check"));
+        CHECK(m3.stats.at("fix_english_text").losses == 2);
+        CHECK(m3.stats.at("fix_english_text").tries == 2);
+        CHECK(m3.history.size() == 3);
+        // A failure in another context does not block this one.
+        Candidate other = bad;
+        other.context = "docs";
+        Options lo4 = lo;
+        lo4.timestamp = "2026-12-29T20:03:00Z";
+        const Memory m4 = learn(other, result(false, false, "manual"), lo4);
+        CHECK(m4.blocked.size() == 1);
+        CHECK(!isBlocked(m4, "fix_english_text", "docs"));
+        // A success clears the block and raises the rate again.
+        Options lo5 = lo;
+        lo5.timestamp = "2026-12-29T20:04:00Z";
+        const Memory m5 = learn(bad, result(true, true, "fixed now"), lo5);
+        CHECK(m5.blocked.empty());
+        CHECK(!isBlocked(m5, "fix_english_text", "english_check"));
+        CHECK(m5.stats.at("fix_english_text").wins == 1);
+        CHECK(m5.stats.at("fix_english_text").losses == 3);
+        CHECK(m5.stats.at("fix_english_text").tries == 4);
+        CHECK_NEAR(rateFor(m5, "fix_english_text"), 2.0 / 6.0, 1e-9);
+        CHECK(m5.history.size() == 5);
+        CHECK(m5.history.back().ok);
+        // History is capped at 200 newest entries.
+        Options lo6 = lo;
+        Candidate health;
+        health.kind = "memory_health";
+        health.context = "memory_health";
+        health.base = 0.2;
+        health.score = 0.1;
+        Memory m6;
+        for (int i = 0; i < 205; ++i) {
+            lo6.timestamp = "2026-12-29T21:" + std::string(i < 10 ? "0" : "") + std::to_string(i) + ":00Z";
+            m6 = learn(health, result(true, false, "healthy"), lo6);
+        }
+        CHECK(m6.history.size() == 200);
+        CHECK(m6.history.back().ts == "2026-12-29T21:204:00Z");
+        CHECK(m6.history.front().ts == "2026-12-29T21:05:00Z");
+        CHECK(m6.stats.at("memory_health").tries == 205);
+        CHECK(m6.stats.at("memory_health").wins == 205);
+        // Reset archives the old memory and starts fresh.
+        Options ro = lo;
+        ro.timestamp = "2026-12-29T22:00:00Z";
+        const std::string archive = resetMemory(ro);
+        CHECK(archive.find("agent-memory.archive-20261229T220000Z.json") != std::string::npos);
+        CHECK(fileExists(archive));
+        const Memory afterReset = loadMemory(memPath, &ok);
+        CHECK(ok);
+        CHECK(afterReset.history.empty());
+        CHECK(afterReset.stats.empty());
+        CHECK(afterReset.blocked.empty());
+        const nlohmann::json archived = nlohmann::json::parse(agentReadAll(archive));
+        CHECK(archived["history"].size() == 200);
+        std::error_code ec;
+        std::filesystem::remove(memPath, ec);
+        std::filesystem::remove(archive, ec);
+    }
+
+    // Dry run changes nothing, real cycle fixes memory and records the outcome.
+    {
+        const Observation obs = observe(fo);
+        const Memory emptyMemory;
+        const std::vector<Candidate> list = decide(obs, &emptyMemory);
+        CHECK(list.size() == 1 && list[0].kind == "fix_agent_memory");
+        Options dry = fo;
+        dry.dryRun = true;
+        const CycleReport dryReport = run_cycle(dry);
+        CHECK(dryReport.dryRun);
+        CHECK(dryReport.hasChosen);
+        CHECK(dryReport.chosen.kind == "fix_agent_memory");
+        CHECK(!dryReport.result.ok && !dryReport.result.changed);
+        CHECK(dryReport.report_line == "agent: Repair agent memory \u00b7 hit rate 0% (0/0) \u00b7 0 blocked");
+        CHECK(!fileExists(joinPath(fx.root.string(), "agent-memory.json")));
+        CHECK(!fileExists(joinPath(fx.root.string(), "offsets.json.tmp")));
+        CHECK(dryReport.observation.checks.size() == 9);
+
+        const CycleReport first = run_cycle(fo);
+        CHECK(first.hasChosen);
+        CHECK(first.chosen.kind == "fix_agent_memory");
+        CHECK(first.result.ok && first.result.changed);
+        CHECK(fileExists(joinPath(fx.root.string(), "agent-memory.json")));
+        bool ok = false;
+        Memory mem = loadMemory(joinPath(fx.root.string(), "agent-memory.json"), &ok);
+        CHECK(ok);
+        CHECK(mem.history.size() == 1);
+        CHECK(mem.history.back().kind == "fix_agent_memory" && mem.history.back().ok);
+        CHECK(mem.stats.at("fix_agent_memory").wins == 1 && mem.stats.at("fix_agent_memory").tries == 1);
+        CHECK(first.memory.hit_rate == 1.0 && first.memory.wins == 1 && first.memory.tries == 1 && first.memory.blocked == 0);
+        CHECK(first.report_line == "agent: Repair agent memory \u00b7 hit rate 100% (1/1) \u00b7 0 blocked");
+        CHECK(first.memory.has_last && first.memory.last.kind == "fix_agent_memory");
+        CHECK(first.report_line.find("hit rate 100% (1/1)") != std::string::npos);
+
+        // Second cycle: memory is valid, so memory_health runs and changes nothing.
+        const CycleReport second = run_cycle(fo);
+        CHECK(second.hasChosen);
+        CHECK(second.chosen.kind == "memory_health");
+        CHECK(second.result.ok && !second.result.changed);
+        CHECK(second.memory.wins == 2 && second.memory.tries == 2 && second.memory.hit_rate == 1.0);
+        CHECK(second.report_line == "agent: Memory health check \u00b7 hit rate 100% (2/2) \u00b7 0 blocked");
+        const MemorySummary st = status(fo);
+        CHECK(st.has_last && st.last.kind == "memory_health");
+        CHECK(st.wins == 2 && st.tries == 2 && st.blocked == 0);
+        CHECK(st.line == "agent: Memory health check \u00b7 hit rate 100% (2/2) \u00b7 0 blocked");
+        CHECK(st.per_kind.size() == 2);
+        CHECK(st.per_kind.at("memory_health").wins == 1);
+        CHECK(st.per_kind.at("memory_health").tries == 1);
+        CHECK(st.per_kind.at("fix_agent_memory").wins == 1);
+        CHECK(panelLine(fo.root) == st.line);
+        // Re-running the same action is idempotent.
+        const Candidate health = agentCandidate(observe(fo), "memory_health");
+        CHECK(health.kind == "memory_health");
+        const ActionResult again = act(health, fo);
+        CHECK(again.ok && !again.changed);
+        // JSON output shapes.
+        const nlohmann::json rj = reportJson(second);
+        CHECK(rj.contains("observation") && rj.contains("candidates") && rj.contains("chosen"));
+        CHECK(rj.contains("result") && rj.contains("memory") && rj.contains("report_line"));
+        CHECK(rj["dry_run"] == false);
+        CHECK(rj["chosen"]["kind"] == "memory_health");
+        CHECK(rj["memory"]["hit_rate"] == 1.0);
+        CHECK(rj["memory"]["per_kind"].contains("memory_health"));
+        CHECK(rj["observation"]["version"] == "9.9");
+        CHECK(rj["observation"]["tests"]["total"] == 120);
+        CHECK(rj["observation"]["checks"].size() == 9);
+        CHECK(rj["observation"]["deps"]["pinned"] == 2);
+        CHECK(rj["observation"]["errors"].empty());
+        const nlohmann::json sj = statusJson(st);
+        CHECK(sj["hit_rate"] == 1.0 && sj["wins"] == 2 && sj["tries"] == 2 && sj["blocked"] == 0);
+        CHECK(sj["last"]["kind"] == "memory_health");
+        CHECK(sj["line"] == st.line);
+        const nlohmann::json oj = observationJson(second.observation);
+        CHECK(oj["timestamp"].get<std::string>().size() == 20);
+        CHECK(oj["ci"].get<std::string>().find("workflows") != std::string::npos);
+    }
+
+    // Version consistency: bump_version_consistency fixes README and SECURITY.
+    {
+        const std::filesystem::path readmePath = fx.root / "README.md";
+        const std::filesystem::path securityPath = fx.root / "SECURITY.md";
+        const std::filesystem::path changelogPath = fx.root / "CHANGELOG.md";
+        std::string readme = agentReadAll(readmePath);
+        agentReplaceOnce(readme, "Download-v9.9", "Download-v9.8");
+        agentReplaceOnce(readme, "failures at 9.9)", "failures at 9.8)");
+        agentReplaceOnce(readme, "0 failures** at 9.9.", "0 failures** at 9.8.");
+        readme += "\n9.8 adds no new memory offsets in old builds.\n";
+        agentWriteAll(readmePath, readme);
+        agentWriteAll(securityPath, "# Security\n\nOnly the latest release, `v9.8` and newer, gets fixes.\n");
+        Observation obs = observe(fo);
+        CHECK(!agentCheck(obs, "version_consistency")->ok);
+        CHECK(agentCheck(obs, "version_consistency")->detail.find("README badge says v9.8") != std::string::npos);
+        CHECK(agentCheck(obs, "version_consistency")->detail.find("SECURITY.md says v9.8") != std::string::npos);
+        CHECK(agentCheck(obs, "version_consistency")->detail.find("9.8 adds no new memory offsets") != std::string::npos);
+        const Candidate bump = agentCandidate(obs, "bump_version_consistency");
+        CHECK(bump.kind == "bump_version_consistency");
+        CHECK(bump.title == "Sync version docs to 9.9");
+        // The top candidate is the version bump.
+        const Memory fixtureMemState = loadMemory(joinPath(fx.root.string(), "agent-memory.json"));
+        const std::vector<Candidate> list = decide(obs, &fixtureMemState);
+        CHECK(!list.empty() && list.front().kind == "bump_version_consistency");
+        // Dry run computes the change without writing.
+        Options dry = fo;
+        dry.dryRun = true;
+        const ActionResult dryAct = act(bump, dry);
+        CHECK(dryAct.ok && dryAct.changed);
+        CHECK(dryAct.detail.find("dry run") != std::string::npos);
+        CHECK(agentReadAll(readmePath) == readme);
+        // Real act updates README and SECURITY.
+        const ActionResult fixed = act(bump, fo);
+        CHECK(fixed.ok && fixed.changed);
+        CHECK(agentReadAll(readmePath).find("Download-v9.9") != std::string::npos);
+        CHECK(agentReadAll(readmePath).find("(120 checks, 0 failures at 9.9)") != std::string::npos);
+        CHECK(agentReadAll(readmePath).find("**120 checks, 0 failures** at 9.9.") != std::string::npos);
+        CHECK(agentReadAll(readmePath).find("9.9 adds no new memory offsets") != std::string::npos);
+        CHECK(agentReadAll(securityPath).find("`v9.9` and newer") != std::string::npos);
+        obs = observe(fo);
+        CHECK(agentCheck(obs, "version_consistency")->ok);
+        CHECK(agentCheck(obs, "readme_truth")->ok);
+        const ActionResult fixedAgain = act(bump, fo);
+        CHECK(fixedAgain.ok && !fixedAgain.changed);
+        // CHANGELOG mismatch is reported honestly and never invented.
+        std::string changelog = agentReadAll(changelogPath);
+        agentReplaceOnce(changelog, "## 9.9 - fixture", "## 9.8 - old");
+        agentWriteAll(changelogPath, changelog);
+        obs = observe(fo);
+        CHECK(!agentCheck(obs, "version_consistency")->ok);
+        CHECK(agentCheck(obs, "version_consistency")->detail.find("CHANGELOG top entry says 9.8") != std::string::npos);
+        const Candidate bumpChangelog = agentCandidate(obs, "bump_version_consistency");
+        const ActionResult changelogResult = act(bumpChangelog, fo);
+        CHECK(!changelogResult.ok && !changelogResult.changed);
+        CHECK(changelogResult.detail.find("CHANGELOG") != std::string::npos);
+        agentWriteAll(changelogPath, "# nightfall changelog\n\n## 9.9 - fixture\n\n- fixture entry.\n\n## 9.8 - old\n\n- old entry.\n");
+        CHECK(agentCheck(observe(fo), "version_consistency")->ok);
+    }
+
+    // README truth: counts follow the saved test result and the agent section.
+    {
+        const std::filesystem::path readmePath = fx.root / "README.md";
+        const std::filesystem::path resultPath = fx.root / "build" / "last-test-result.json";
+        agentWriteAll(resultPath, agentFixtureResult(150, 0));
+        Observation obs = observe(fo);
+        CHECK(obs.tests.total == 150);
+        CHECK(!agentCheck(obs, "readme_truth")->ok);
+        CHECK(agentCheck(obs, "readme_truth")->detail.find("last test result has 150") != std::string::npos);
+        const Candidate fixReadme = agentCandidate(obs, "fix_readme_truth");
+        CHECK(fixReadme.kind == "fix_readme_truth");
+        CHECK(fixReadme.title == "Fix README claims");
+        const ActionResult r1 = act(fixReadme, fo);
+        CHECK(r1.ok && r1.changed);
+        CHECK(agentReadAll(readmePath).find("(150 checks, 0 failures at 9.9)") != std::string::npos);
+        CHECK(agentReadAll(readmePath).find("**150 checks, 0 failures** at 9.9.") != std::string::npos);
+        CHECK(agentCheck(observe(fo), "readme_truth")->ok);
+        const ActionResult r2 = act(fixReadme, fo);
+        CHECK(r2.ok && !r2.changed);
+        // Missing Repo agent section is appended.
+        std::string readme = agentReadAll(readmePath);
+        agentReplaceOnce(readme, "## Repo agent", "## Notes");
+        agentWriteAll(readmePath, readme);
+        obs = observe(fo);
+        CHECK(!agentCheck(obs, "readme_truth")->ok);
+        CHECK(agentCheck(obs, "readme_truth")->detail.find("Repo agent") != std::string::npos);
+        const ActionResult r3 = act(fixReadme, fo);
+        CHECK(r3.ok && r3.changed);
+        CHECK(agentReadAll(readmePath).find("## Repo agent") != std::string::npos);
+        CHECK(agentReadAll(readmePath).find("agent-memory.json") != std::string::npos);
+        CHECK(agentReadAll(readmePath).find("--agent-run") != std::string::npos);
+        CHECK(agentCheck(observe(fo), "readme_truth")->ok);
+        CHECK(!act(fixReadme, fo).changed);
+        // Failing tests are never hidden by rewriting README.
+        agentWriteAll(resultPath, agentFixtureResult(150, 3));
+        obs = observe(fo);
+        CHECK(!agentCheck(obs, "readme_truth")->ok);
+        CHECK(!agentCheck(obs, "tests_result")->ok);
+        const ActionResult r4 = act(fixReadme, fo);
+        CHECK(!r4.ok && !r4.changed);
+        CHECK(r4.detail.find("failures") != std::string::npos);
+        const Candidate fixTests = agentCandidate(obs, "fix_failing_tests");
+        CHECK(fixTests.kind == "fix_failing_tests");
+        const ActionResult r5 = act(fixTests, fo);
+        CHECK(!r5.ok && !r5.changed);
+        CHECK(r5.detail.find("3 failures") != std::string::npos);
+        agentWriteAll(resultPath, agentFixtureResult(120, 0));
+        CHECK(!agentCheck(observe(fo), "readme_truth")->ok); // README still says 150
+        CHECK(act(fixReadme, fo).ok);
+        CHECK(agentCheck(observe(fo), "readme_truth")->ok);
+    }
+
+    // Settings check: out-of-range values are clamped, bad types reset.
+    {
+        const std::filesystem::path offsetsPath = fx.root / "offsets.json";
+        const std::string original = agentReadAll(offsetsPath);
+        nlohmann::json j = nlohmann::json::parse(original);
+        j["settings"]["aim_lead_pct"] = 999;
+        j["settings"]["trigger_burst"] = 0;
+        j["settings"]["aim_fov"] = 5.0;
+        j["settings"]["self_hud"] = "yes";
+        agentWriteAll(offsetsPath, j.dump(2) + "\n");
+        const std::string broken = agentReadAll(offsetsPath);
+        Observation obs = observe(fo);
+        CHECK(!agentCheck(obs, "settings_check")->ok);
+        CHECK(agentCheck(obs, "settings_check")->detail.find("aim_lead_pct") != std::string::npos);
+        CHECK(agentCheck(obs, "settings_check")->detail.find("trigger_burst") != std::string::npos);
+        CHECK(agentCheck(obs, "settings_check")->detail.find("self_hud") != std::string::npos);
+        const Candidate fixSettings = agentCandidate(obs, "fix_settings_defaults");
+        CHECK(fixSettings.kind == "fix_settings_defaults");
+        Options dry = fo;
+        dry.dryRun = true;
+        const ActionResult dryAct = act(fixSettings, dry);
+        CHECK(dryAct.ok && dryAct.changed);
+        CHECK(agentReadAll(offsetsPath) == broken);
+        const ActionResult fixed = act(fixSettings, fo);
+        CHECK(fixed.ok && fixed.changed);
+        const nlohmann::json repaired = nlohmann::json::parse(agentReadAll(offsetsPath));
+        CHECK(repaired["settings"]["aim_lead_pct"] == 200);
+        CHECK(repaired["settings"]["trigger_burst"] == 1);
+        CHECK(repaired["settings"]["aim_fov"].get<double>() == 10.0);
+        CHECK(!repaired["settings"].contains("self_hud"));
+        CHECK(agentCheck(observe(fo), "settings_check")->ok);
+        const ActionResult again = act(fixSettings, fo);
+        CHECK(again.ok && !again.changed);
+        // Missing settings block is created.
+        j = nlohmann::json::parse(original);
+        j.erase("settings");
+        agentWriteAll(offsetsPath, j.dump(2) + "\n");
+        obs = observe(fo);
+        CHECK(!agentCheck(obs, "settings_check")->ok);
+        CHECK(agentCheck(obs, "settings_check")->detail.find("missing") != std::string::npos);
+        const ActionResult created = act(fixSettings, fo);
+        CHECK(created.ok && created.changed);
+        const nlohmann::json withSettings = nlohmann::json::parse(agentReadAll(offsetsPath));
+        CHECK(withSettings.contains("settings") && withSettings["settings"].is_object());
+        CHECK(agentCheck(observe(fo), "settings_check")->ok);
+        agentWriteAll(offsetsPath, original);
+    }
+
+    // Offsets check: metadata repair, honest failure on missing core keys.
+    {
+        const std::filesystem::path offsetsPath = fx.root / "offsets.json";
+        const std::string original = agentReadAll(offsetsPath);
+        nlohmann::json j = nlohmann::json::parse(original);
+        j["meta"].erase("module");
+        agentWriteAll(offsetsPath, j.dump(2) + "\n");
+        Observation obs = observe(fo);
+        CHECK(!agentCheck(obs, "offsets_check")->ok);
+        CHECK(agentCheck(obs, "offsets_check")->detail.find("meta.module") != std::string::npos);
+        const Candidate fixOffsets = agentCandidate(obs, "fix_offsets_file");
+        CHECK(fixOffsets.kind == "fix_offsets_file");
+        Options dry = fo;
+        dry.dryRun = true;
+        CHECK(act(fixOffsets, dry).ok);
+        const ActionResult fixed = act(fixOffsets, fo);
+        CHECK(fixed.ok && fixed.changed);
+        const nlohmann::json repaired = nlohmann::json::parse(agentReadAll(offsetsPath));
+        CHECK(repaired["meta"]["module"] == "FortniteClient-Win64-Shipping.exe");
+        CHECK(agentCheck(observe(fo), "offsets_check")->ok);
+        // Missing core key cannot be invented: honest failure.
+        j = nlohmann::json::parse(original);
+        j["core"].erase("gEngine");
+        agentWriteAll(offsetsPath, j.dump(2) + "\n");
+        obs = observe(fo);
+        CHECK(!agentCheck(obs, "offsets_check")->ok);
+        const Candidate fixOffsets2 = agentCandidate(obs, "fix_offsets_file");
+        const ActionResult bad = act(fixOffsets2, fo);
+        CHECK(!bad.ok && !bad.changed);
+        CHECK(bad.detail.find("manual repair") != std::string::npos);
+        CHECK(bad.detail.find("core.gEngine") != std::string::npos);
+        // Missing build cannot be invented either.
+        j = nlohmann::json::parse(original);
+        j["meta"].erase("build");
+        agentWriteAll(offsetsPath, j.dump(2) + "\n");
+        obs = observe(fo);
+        CHECK(!agentCheck(obs, "offsets_check")->ok);
+        const ActionResult noBuild = act(agentCandidate(obs, "fix_offsets_file"), fo);
+        CHECK(!noBuild.ok);
+        CHECK(noBuild.detail.find("meta.build") != std::string::npos);
+        agentWriteAll(offsetsPath, original);
+        CHECK(agentCheck(observe(fo), "offsets_check")->ok);
+    }
+
+    // English check: docs words are replaced, code leftovers fail honestly.
+    {
+        const std::filesystem::path readmePath = fx.root / "README.md";
+        const std::string goodReadme = agentReadAll(readmePath);
+        agentWriteAll(readmePath, goodReadme + "\nLa configuraci\u00f3n cam" "bia la versi\u00f3n tambi\u00e9n.\n");
+        Observation obs = observe(fo);
+        CHECK(!agentCheck(obs, "english_check")->ok);
+        CHECK(agentCheck(obs, "english_check")->detail.find("README.md") != std::string::npos);
+        const Candidate fixEnglish = agentCandidate(obs, "fix_english_text");
+        CHECK(fixEnglish.kind == "fix_english_text");
+        Options dry = fo;
+        dry.dryRun = true;
+        const ActionResult dryAct = act(fixEnglish, dry);
+        CHECK(dryAct.ok && dryAct.changed);
+        CHECK(agentReadAll(readmePath).find("configuraci\u00f3n") != std::string::npos);
+        const ActionResult fixed = act(fixEnglish, fo);
+        CHECK(fixed.ok && fixed.changed);
+        const std::string fixedReadme = agentReadAll(readmePath);
+        CHECK(fixedReadme.find("The configuration changes the version also.") != std::string::npos);
+        CHECK(agentCheck(observe(fo), "english_check")->ok);
+        CHECK(!act(fixEnglish, fo).changed);
+        // Accented text in a source file is reported but never rewritten.
+        const std::filesystem::path srcPath = fx.root / "src" / "notes.hpp";
+        agentWriteAll(srcPath, "// configuraci\u00f3n del jue" "go\ninline int value() { return 1; }\n");
+        obs = observe(fo);
+        CHECK(!agentCheck(obs, "english_check")->ok);
+        CHECK(agentCheck(obs, "english_check")->detail.find("src/notes.hpp") != std::string::npos);
+        const Candidate fixEnglish2 = agentCandidate(obs, "fix_english_text");
+        const ActionResult codeLeft = act(fixEnglish2, fo);
+        CHECK(!codeLeft.ok && !codeLeft.changed);
+        CHECK(codeLeft.detail.find("manual edit") != std::string::npos);
+        CHECK(agentReadAll(srcPath).find("configuraci\u00f3n") != std::string::npos);
+        std::error_code ec;
+        std::filesystem::remove(srcPath, ec);
+        CHECK(agentCheck(observe(fo), "english_check")->ok);
+    }
+
+    // A blocked top candidate is skipped and the next useful action runs.
+    {
+        const std::filesystem::path resultPath = fx.root / "build" / "last-test-result.json";
+        agentWriteAll(resultPath, agentFixtureResult(150, 0));
+        const std::string fixtureMem = joinPath(fx.root.string(), "agent-memory.json");
+        Memory mem = loadMemory(fixtureMem, nullptr);
+        mem.blocked.push_back(BlockedEntry{ "fix_readme_truth", "readme_truth", 2, "2026-12-29T20:00:00Z" });
+        saveMemory(fixtureMem, mem);
+        const Observation obs = observe(fo);
+        CHECK(!agentCheck(obs, "readme_truth")->ok);
+        const CycleReport report = run_cycle(fo);
+        CHECK(report.hasChosen);
+        CHECK(report.chosen.kind == "memory_health");
+        CHECK(report.result.ok);
+        CHECK(report.memory.blocked == 1);
+        CHECK(report.report_line == "agent: Memory health check \u00b7 hit rate 100% (3/3) \u00b7 1 blocked");
+        const Memory after = loadMemory(fixtureMem, nullptr);
+        CHECK(after.history.back().kind == "memory_health");
+        CHECK(isBlocked(after, "fix_readme_truth", "readme_truth"));
+        // With no unblocked candidate the cycle reports nothing to do honestly.
+        Memory allBlocked;
+        allBlocked.blocked.push_back(BlockedEntry{ "fix_readme_truth", "readme_truth", 2, "t" });
+        allBlocked.blocked.push_back(BlockedEntry{ "memory_health", "memory_health", 2, "t" });
+        allBlocked.stats["fix_readme_truth"] = KindStats{ 0, 2, 2, "t" };
+        allBlocked.stats["memory_health"] = KindStats{ 0, 2, 2, "t" };
+        saveMemory(fixtureMem, allBlocked);
+        const CycleReport idle = run_cycle(fo);
+        CHECK(!idle.hasChosen);
+        CHECK(idle.result.ok && !idle.result.changed);
+        CHECK(idle.report_line == "agent: nothing to do \u00b7 hit rate 0% (0/4) \u00b7 2 blocked");
+        agentWriteAll(resultPath, agentFixtureResult(120, 0));
+    }
+
+    // findRoot rejects a folder that is not a repo and finds the real one.
+    CHECK(findRoot((tmpDir / "nope").string()).empty());
+    CHECK(!findRoot().empty());
+
+    // Real repo cycle: observe the real checks, run one cycle, restore memory.
+    {
+        const std::string realRoot = findRoot();
+        CHECK(!realRoot.empty());
+        const std::string realMemPath = joinPath(realRoot, "agent-memory.json");
+        const bool hadMemory = fileExists(realMemPath);
+        const std::string savedMemory = hadMemory ? agentReadAll(realMemPath) : std::string();
+        const Observation obs = observe(Options{ realRoot, "", false, "" });
+        CHECK(obs.version == std::string(app::versionString()));
+        CHECK(obs.version == "1.91");
+        CHECK(obs.checks.size() == 9);
+        for (const auto& c : obs.checks) {
+            if (c.name == "memory_valid" && !hadMemory) continue;
+            CHECK(c.ok);
+        }
+        CHECK(obs.ci.find("3 of 3 workflows") != std::string::npos);
+        CHECK(obs.deps.pinned == 2 && obs.deps.missing == 0);
+        CHECK(obs.errors.size() <= 10);
+        CHECK(agentCheck(obs, "version_consistency")->detail.find("1.91") != std::string::npos);
+        CHECK(agentCheck(obs, "offsets_check")->ok);
+        CHECK(agentCheck(obs, "settings_check")->ok);
+        CHECK(agentCheck(obs, "english_check")->ok);
+        CHECK(agentCheck(obs, "readme_truth")->ok);
+        if (obs.tests.known) {
+            CHECK(obs.tests.total > 7000);
+            CHECK(obs.tests.failed == 0);
+        }
+        const Options realOpts{ realRoot, "", false, "" };
+        const std::vector<Candidate> list = decide(obs);
+        CHECK(!list.empty());
+        for (size_t i = 1; i < list.size(); ++i) {
+            const bool ordered = list[i - 1].score > list[i].score
+                || (list[i - 1].score == list[i].score && (list[i - 1].base > list[i].base
+                    || (list[i - 1].base == list[i].base && list[i - 1].kind <= list[i].kind)));
+            CHECK(ordered);
+        }
+        const CycleReport report = run_cycle(realOpts);
+        CHECK(report.hasChosen);
+        CHECK(report.result.ok);
+        CHECK(report.report_line.rfind("agent: ", 0) == 0);
+        CHECK(report.report_line.find("hit rate ") != std::string::npos);
+        CHECK(report.report_line.find(" blocked") != std::string::npos);
+        CHECK(fileExists(realMemPath));
+        bool ok = false;
+        std::string why;
+        const Memory after = loadMemory(realMemPath, &ok, &why);
+        CHECK(ok);
+        CHECK(!after.history.empty());
+        CHECK(after.history.back().kind == report.chosen.kind);
+        CHECK(after.history.back().ok);
+        CHECK(after.stats.count(report.chosen.kind) == 1);
+        CHECK(after.stats.at(report.chosen.kind).wins >= 1);
+        CHECK(panelLine(realRoot).rfind("agent: ", 0) == 0);
+        // Put the committed memory back exactly as it was.
+        if (hadMemory) agentWriteAll(realMemPath, savedMemory);
+        else {
+            std::error_code ec;
+            std::filesystem::remove(realMemPath, ec);
+        }
+    }
+
+    fx.cleanup();
+    {
+        std::error_code ec;
+        std::filesystem::remove_all(tmpDir, ec);
+    }
+}
+
 int main(int argc, char** argv)
 {
     // 1.70: fixture mode for the process integration test.
@@ -6280,6 +7099,14 @@ int main(int argc, char** argv)
     if (argc <= 1) {
         std::ifstream probe(offsetsPath);
         if (!probe) offsetsPath = app::exeDir() + "offsets.json";
+    }
+    // 1.91: drop the previous saved result before the suite runs so a stale
+    // failing run never skews the repo agent checks during this run. The new
+    // result is written at the end of main.
+    {
+        std::error_code ec;
+        std::filesystem::remove(std::filesystem::path("build") / "last-test-result.json", ec);
+        std::filesystem::remove("last-test-result.json", ec);
     }
     testRotation();
     testProjection();
@@ -6318,6 +7145,7 @@ int main(int argc, char** argv)
     testRound31_88();
     testRound32_89();
     testRound33_90();
+    testRound34_91(); // 1.91: repo agent
     // 1.70: offsets refresh schedule while waiting for the game.
     {
         CHECK(!nf::offsetsRefreshDue(0, false));
@@ -6759,6 +7587,24 @@ int main(int argc, char** argv)
     testRound13_67();
     testUndoStack();
     testAutoUpdate168();
+    // 1.91: save the last headless result next to the build so the repo agent
+    // can read it without running a full native build inside a cycle.
+    {
+        std::error_code ec;
+        const std::filesystem::path outDir = std::filesystem::exists("build") ? std::filesystem::path("build") : std::filesystem::path(".");
+        nlohmann::json result;
+        result["version"] = app::versionString();
+        result["command"] = "tests.bat";
+        result["total"] = gChecks;
+        result["passed"] = gChecks - gFailures;
+        result["failed"] = gFailures;
+        result["skipped"] = 0;
+        result["timestamp"] = agent::nowIso();
+        result["failures"] = gFailureLines;
+        std::ofstream out(outDir / "last-test-result.json", std::ios::binary | std::ios::trunc);
+        if (out) out << result.dump(2) << "\n";
+        (void)ec;
+    }
     std::printf("\n%d checks, %d failures\n", gChecks, gFailures);
     return gFailures == 0 ? 0 : 1;
 }

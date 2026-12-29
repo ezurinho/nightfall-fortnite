@@ -1,5 +1,32 @@
 # nightfall changelog
 
+## 1.91 - repo agent, self-learning checks, UI line
+
+- Repo agent: new `src/agent.hpp` module with `observe`, `decide`, `act`,
+  `learn`, `run_cycle` and `status`. No LLM and no network. Memory:
+  `agent-memory.json` at the repo root.
+- Checks: version consistency (README badge, CHANGELOG, SECURITY and test
+  lines), README truth (test counts vs the saved test result and the Repo
+  agent section), offsets.json, settings ranges, English text, agent memory,
+  tests result, CI workflows and vendored deps.
+- Actions: `bump_version_consistency`, `fix_readme_truth`,
+  `fix_offsets_file`, `fix_settings_defaults`, `fix_english_text`,
+  `fix_failing_tests`, `fix_agent_memory` and `memory_health`. Dry run never
+  writes files or memory.
+- Learning: `rate(kind) = (wins + 1) / (wins + losses + 2)` and
+  `score = base * (0.25 + 0.75 * rate(kind))`. Two failures of the same kind
+  and context block the action; a later success clears the block. History
+  keeps the 200 newest entries.
+- CLI: `--agent-run`, `--agent-dry-run`, `--agent-status`, `--agent-json`,
+  `--agent-reset` and `--agent-root DIR`.
+- Menu: the Info page shows the one-line report (`agent: <last decision> ·
+  hit rate NN% (wins/tries) · N blocked`) in Simple and Advanced views.
+  Advanced adds a Repo agent card with Run cycle and Dry run.
+- `tests.bat` now saves `build/last-test-result.json` so the agent reads the
+  last test count without running a native build inside a cycle.
+- Preview renders refreshed at 1.91.
+- Version 1.91 everywhere; 8089 checks.
+
 ## 1.90 - self HUD, lead strength, radar tint, text fixes
 
 - Self HUD: new optional card near the bottom centre shows your own health,

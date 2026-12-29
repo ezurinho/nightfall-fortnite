@@ -1,3 +1,4 @@
+#include "agent.hpp"
 #include "app.hpp"
 #include "espmodel.hpp"
 #include "humanize.hpp" // 1.28: hit marker window + fov pulse
@@ -2865,6 +2866,19 @@ int themeSwatchRow(int current)
 
 } // namespace
 
+// 1.91: repo agent line for the Info page. Cached so the render loop does not
+// read agent-memory.json every frame; force refreshes after a cycle.
+std::string agentPanelLineCached(bool force = false)
+{
+    static std::string cached;
+    static double at = -100.0;
+    if (force || cached.empty() || ImGui::GetTime() - at > 5.0) {
+        cached = agent::panelLine();
+        at = ImGui::GetTime();
+    }
+    return cached;
+}
+
 void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen, bool& quit)
 {
     static float openT = 0.f;
@@ -4232,6 +4246,7 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
             widgets::sectionLabel("DETAILS");
             infoRow("Version", app::versionString());
             infoRow("Offsets", app::offsetsStatusText());
+            infoRow("Agent", agentPanelLineCached()); // 1.91: last decision, hit rate, blocked
             infoRow("View", "Simple (toggle Advanced in the top bar)");
             {
                 std::string watching;
@@ -4283,6 +4298,42 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
             }
         }
         if (page == 4 && advView) {
+            // 1.91: repo agent card. One line shows the last decision, hit rate
+            // and blocked count; Run cycle and Dry run work on the repo root.
+            {
+                widgets::Card card("agent", "Repo agent", "Local self-learning checks: observe, decide, act, learn", 6);
+                widgets::sectionLabel("STATUS");
+                infoRow("Agent", agentPanelLineCached());
+                infoRow("Memory", "agent-memory.json");
+                widgets::sectionLabel("ACTIONS");
+                {
+                    const float bw = (widgets::rowWidth() - 12.f) * 0.5f;
+                    if (widgets::actionButton("Run cycle", true, bw, 30.f, 19)) {
+                        agent::Options o;
+                        o.root = agent::findRoot();
+                        if (o.root.empty()) {
+                            setStatus("agent: no repo found");
+                        } else {
+                            const agent::CycleReport rep = agent::run_cycle(o);
+                            setStatus(rep.report_line.c_str());
+                            agentPanelLineCached(true);
+                        }
+                    }
+                    ImGui::SameLine();
+                    if (widgets::actionButton("Dry run", false, bw, 30.f, 20)) {
+                        agent::Options o;
+                        o.root = agent::findRoot();
+                        o.dryRun = true;
+                        if (o.root.empty()) {
+                            setStatus("agent: no repo found");
+                        } else {
+                            const agent::CycleReport rep = agent::run_cycle(o);
+                            setStatus(rep.report_line.c_str());
+                        }
+                    }
+                }
+                noteLine("Rules only, no LLM. Every outcome is saved in agent-memory.json.");
+            }
             std::string players;
             std::string containers;
             bool cameraOk = false;
