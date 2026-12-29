@@ -559,7 +559,7 @@ static void testOffsetsFeed()
 static void testSelfUpdate()
 {
     using namespace app;
-            CHECK(std::string(versionString()) == "1.87");
+            CHECK(std::string(versionString()) == "1.88");
     // 1.10: Simple / Advanced view defaults to Simple and round-trips through config.
     CHECK(app::gSet.advancedView.load() == false);
     // 1.16: null bullet fallback helper + null_aim_fallback persistence.
@@ -825,7 +825,7 @@ static void testSelfUpdate()
         bool parsed = true;
         try { profile = nlohmann::json::parse(profileText); } catch (...) { parsed = false; }
         CHECK(parsed);
-        CHECK(profile.contains("version") && profile["version"] == "1.87");
+        CHECK(profile.contains("version") && profile["version"] == "1.88");
         CHECK(profile.contains("preset"));
         CHECK(profile.contains("settings") && profile["settings"].is_object());
         CHECK(profile["settings"].contains("aim_fov"));
@@ -4710,7 +4710,7 @@ static void testRound26_83()
         CHECK(gSet.snaplineStyle.load() == 3 && gSet.snaplineEnd.load() == 2 && gSet.snaplineVisibleOnly.load());
         CHECK(gSet.radarBearing.load() && gSet.radarBlipOutline.load());
         loadSettings(nlohmann::json::parse(R"({"settings":{"head_shape":9,"head_size":99,"snapline_style":9,"snapline_end":9}})"));
-        CHECK(gSet.headShape.load() == 3 && gSet.headSize.load() == 8.f);
+        CHECK(gSet.headShape.load() == 6 && gSet.headSize.load() == 8.f); // 1.88: all 7 shapes
         CHECK(gSet.snaplineStyle.load() == 3 && gSet.snaplineEnd.load() == 2);
         loadSettings(nlohmann::json::parse(R"({"settings":{"head_shape":-5,"head_size":0.2,"snapline_style":3,"snapline_end":-2}})"));
         CHECK(gSet.headShape.load() == 0 && gSet.headSize.load() == 2.f);
@@ -5243,6 +5243,89 @@ static void testRound30_87()
         CHECK(gSet.crosshairDot.load() && gSet.crosshairOutline.load());
         CHECK(gSet.hitMarkerStyle.load() == 2 && gSet.hitMarkerSize.load() == 10.f);
         std::filesystem::remove(savePath, ec);
+        resetSettingsDefaults();
+    }
+}
+
+static void testRound31_88()
+{
+    using namespace nf;
+    using namespace app;
+    // 1.88: target switch delay helpers.
+    {
+        CHECK(aimSwitchDelayClamp(-5) == 0);
+        CHECK(aimSwitchDelayClamp(0) == 0);
+        CHECK(aimSwitchDelayClamp(250) == 250);
+        CHECK(aimSwitchDelayClamp(1000) == 1000);
+        CHECK(aimSwitchDelayClamp(5000) == 1000);
+        CHECK(aimSwitchDelayTotalMs(110, 0.f, 250, false) == aimReactionTotalMs(110, 0.f));
+        CHECK(aimSwitchDelayTotalMs(110, 0.f, 250, true) == aimReactionTotalMs(110, 0.f) + 250);
+        CHECK(aimSwitchDelayTotalMs(110, 50.f, 250, true) == aimReactionTotalMs(110, 50.f) + 250);
+        CHECK(aimSwitchDelayTotalMs(110, 0.f, 0, true) == aimReactionTotalMs(110, 0.f));
+        CHECK(aimSwitchDelayTotalMs(110, 0.f, -50, true) == aimReactionTotalMs(110, 0.f));
+        CHECK(aimSwitchDelayTotalMs(900, 100.f, 1000, false) == 900);
+        CHECK(aimSwitchDelayTotalMs(900, 100.f, 1000, true) == 1900);
+        CHECK(aimSwitchDelayTotalMs(-20, 0.f, 100, false) == 0);
+        CHECK(aimSwitchDelayTotalMs(110, std::numeric_limits<float>::quiet_NaN(), 250, true) == 360);
+    }
+    // 1.88: new setting defaults, round-trip, clamp and save.
+    {
+        resetSettingsDefaults();
+        CHECK(gSet.aimSwitchDelayMs.load() == 0);
+        gSet.aimSwitchDelayMs = 250;
+        const std::string bundle = exportProfileJson();
+        const nlohmann::json parsed = nlohmann::json::parse(bundle);
+        CHECK(parsed["settings"]["aim_switch_delay_ms"] == 250);
+        resetSettingsDefaults();
+        std::string error;
+        CHECK(importProfileJsonText(bundle, error));
+        CHECK(gSet.aimSwitchDelayMs.load() == 250);
+        loadSettings(nlohmann::json::parse(R"({"settings":{"aim_switch_delay_ms":9999}})"));
+        CHECK(gSet.aimSwitchDelayMs.load() == 1000);
+        loadSettings(nlohmann::json::parse(R"({"settings":{"aim_switch_delay_ms":-5}})"));
+        CHECK(gSet.aimSwitchDelayMs.load() == 0);
+        std::error_code ec;
+        const std::filesystem::path savePath = std::filesystem::temp_directory_path(ec)
+            / ("nightfall-188-test-" + std::to_string(GetCurrentProcessId()) + ".json");
+        {
+            std::ofstream out(savePath, std::ios::binary | std::ios::trunc);
+            const std::string init = "{\"meta\":{\"build\":\"test\"},\"settings\":{}}\n";
+            out.write(init.data(), static_cast<std::streamsize>(init.size()));
+        }
+        resetSettingsDefaults();
+        gSet.aimSwitchDelayMs = 350;
+        CHECK(saveSettings(savePath.string()));
+        nlohmann::json saved;
+        {
+            std::ifstream in(savePath, std::ios::binary);
+            in >> saved;
+        }
+        CHECK(saved["settings"]["aim_switch_delay_ms"] == 350);
+        resetSettingsDefaults();
+        loadSettings(saved);
+        CHECK(gSet.aimSwitchDelayMs.load() == 350);
+        std::filesystem::remove(savePath, ec);
+        resetSettingsDefaults();
+    }
+    // 1.88: head marker shapes 4-6 survive load, save and profile round-trips.
+    {
+        for (int shape = 4; shape <= 6; ++shape) {
+            resetSettingsDefaults();
+            gSet.headShape = shape;
+            const std::string bundle = exportProfileJson();
+            const nlohmann::json parsed = nlohmann::json::parse(bundle);
+            CHECK(parsed["settings"]["head_shape"] == shape);
+            resetSettingsDefaults();
+            std::string error;
+            CHECK(importProfileJsonText(bundle, error));
+            CHECK(gSet.headShape.load() == shape);
+            loadSettings(nlohmann::json::parse("{\"settings\":{\"head_shape\":" + std::to_string(shape) + "}}"));
+            CHECK(gSet.headShape.load() == shape);
+        }
+        loadSettings(nlohmann::json::parse(R"({"settings":{"head_shape":99}})"));
+        CHECK(gSet.headShape.load() == 6);
+        loadSettings(nlohmann::json::parse(R"({"settings":{"head_shape":-3}})"));
+        CHECK(gSet.headShape.load() == 0);
         resetSettingsDefaults();
     }
 }
@@ -5833,6 +5916,7 @@ int main(int argc, char** argv)
     testRound28_85();
     testRound29_86();
     testRound30_87();
+    testRound31_88();
     // 1.70: offsets refresh schedule while waiting for the game.
     {
         CHECK(!nf::offsetsRefreshDue(0, false));

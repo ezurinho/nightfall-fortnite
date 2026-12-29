@@ -565,7 +565,7 @@ std::string snapshotState()
     j["radarSize"] = gSet.radarSize.load(); j["radarRange"] = gSet.radarRange.load();
     j["humanizeJitter"] = gSet.humanizeJitter.load(); j["triggerDelay"] = gSet.triggerDelay.load();
     j["boxStyle"] = gSet.boxStyle.load(); j["humanizeCurve"] = gSet.humanizeCurve.load();
-    j["aimReactionMs"] = gSet.aimReactionMs.load(); j["aimHitbox"] = gSet.aimHitbox.load();
+    j["aimReactionMs"] = gSet.aimReactionMs.load(); j["aimSwitchDelayMs"] = gSet.aimSwitchDelayMs.load(); j["aimHitbox"] = gSet.aimHitbox.load(); // 1.88
     j["triggerHoldMs"] = gSet.triggerHoldMs.load(); j["autoUpdateOffsets"] = gSet.autoUpdateOffsets.load();
     j["autoUpdate"] = gSet.autoUpdate.load();
     j["spectators"] = gSet.spectators.load(); j["lootEsp"] = gSet.lootEsp.load();
@@ -754,7 +754,7 @@ void applySnapshotState(const std::string& state)
     flt("crosshairSize", gSet.crosshairSize); flt("crosshairThickness", gSet.crosshairThickness);
     flt("crosshairGap", gSet.crosshairGap); // 1.25
     num("triggerDelay", gSet.triggerDelay); num("boxStyle", gSet.boxStyle); num("humanizeCurve", gSet.humanizeCurve);
-    num("aimReactionMs", gSet.aimReactionMs); num("aimHitbox", gSet.aimHitbox); num("triggerHoldMs", gSet.triggerHoldMs);
+    num("aimReactionMs", gSet.aimReactionMs); num("aimSwitchDelayMs", gSet.aimSwitchDelayMs); num("aimHitbox", gSet.aimHitbox); num("triggerHoldMs", gSet.triggerHoldMs); // 1.88
     flag("radarCompass", gSet.radarCompass); flag("radarNorthUp", gSet.radarNorthUp); // 1.69
     num("lootMinRarity", gSet.lootMinRarity); flt("lootMaxDistance", gSet.lootMaxDistance);
     flag("lootDistance", gSet.lootDistance); flag("dimHidden", gSet.dimHidden);
@@ -3661,6 +3661,10 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
                 if (widgets::sliderIntRow("reaction", "Reaction ms", &reaction, 0, 600, "%d ms",
                         "Delay before aim starts on a new target"))
                     gSet.aimReactionMs = reaction;
+                int switchDelay = gSet.aimSwitchDelayMs.load();
+                if (widgets::sliderIntRow("switchdelay", "Switch delay", &switchDelay, 0, 1000, "%d ms",
+                        "Extra pause before aim moves to a different target")) // 1.88
+                    gSet.aimSwitchDelayMs = switchDelay;
             }
             {
                 widgets::Card card("trigger", "Triggerbot", "Fires while a target is inside the trigger radius", 8);

@@ -1,5 +1,19 @@
 # nightfall changelog
 
+## 1.88 - target switch delay, head marker fix
+
+- Aimbot: new `Switch delay` slider (0-1000 ms, default 0) adds a pause
+  before aim moves to a different target. It stacks on top of the reaction
+  delay and the smoothing curve delay. Setting: `aim_switch_delay_ms`.
+- Fix: head marker shapes Diamond (4), Triangle (5) and X (6) were clamped
+  to Box (3) when settings loaded, so they reset after a restart or profile
+  import. All seven shapes now load, save and round-trip.
+- UI: the Humanization card gets the `Switch delay` slider. The head marker
+  shape dropdown already lists all seven shapes.
+- No new memory offsets: 1.88 uses local settings and existing aim and render
+  paths.
+- Version 1.88 everywhere; 7536 checks.
+
 ## 1.87 - crosshair dot, outline, hit marker styles
 
 - Crosshair: new `Centre dot` toggle adds a small dot in the middle on top of

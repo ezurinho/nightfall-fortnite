@@ -1548,6 +1548,25 @@ inline int aimReactionTotalMs(int configuredMs, float smoothingPercent)
     return total;
 }
 
+// 1.88: target switch delay. Extra pause before aim moves to a different
+// target. Clamped to 0..1000 ms; 0 keeps the old behavior.
+inline int aimSwitchDelayClamp(int ms)
+{
+    if (ms < 0) return 0;
+    if (ms > 1000) return 1000;
+    return ms;
+}
+
+// 1.88: total delay for a new lock. A switch from an existing target adds the
+// switch delay on top of the reaction delay; the total is capped at 2000 ms.
+inline int aimSwitchDelayTotalMs(int reactionMs, float smoothingPercent, int switchDelayMs, bool switched)
+{
+    int total = aimReactionTotalMs(reactionMs, smoothingPercent);
+    if (switched) total += aimSwitchDelayClamp(switchDelayMs);
+    if (total > 2000) total = 2000;
+    return total;
+}
+
 // ===== 1.25: HUD stats strip =====
 
 // One-line strip text. Same wording as the HUD chip line so the strip and the

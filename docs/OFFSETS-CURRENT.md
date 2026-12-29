@@ -1067,3 +1067,18 @@ Sources checked this round: ESHUB cheat wiki, Sint Fortnite, Edner Fortnite,
 Hack vs Hack Fortnite, Lunar Fortnite, Calamari Fortnite External, PrivateDMA
 Fortnite and the existing 44.10 SDK data. Live Fortnite verification is still
 not possible in this environment.
+
+## 20. 1.88 notes (2026-12-29)
+
+No new memory offsets were added in 1.88. The target switch delay and the
+head marker shape fix use local settings and existing aim and render paths:
+`aim_switch_delay_ms` 0-1000 ms and `head_shape` values 0-6. The switch delay
+adds to the existing reaction delay when the aimbot moves to a different
+target; the head marker fix only changes the load clamp so Diamond, Triangle
+and X survive a restart or profile import. Old offsets.json files keep
+working with no extra reads.
+
+Sources checked this round: ESHUB cheat wiki, Sint Fortnite, Lunar Fortnite,
+Fortnite Lucent, Morphine Fortnite, Kylo Fortnite guide, fncheats aimbot
+smoothing guide and the existing 44.10 SDK data. Live Fortnite verification
+is still not possible in this environment.

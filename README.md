@@ -5,7 +5,7 @@ Read-only external overlay for **Fortnite** (Unreal Engine 5,
 rights, follows a public pointer chain, and draws in its own layered window.
 No DLL injection, no hooks, no writes to the game process.
 
-[![Download nightfall.exe](https://img.shields.io/badge/Download-v1.87-2f855a?style=for-the-badge&logo=github)](https://github.com/ezurinho/nightfall-fortnite/releases/latest)
+[![Download nightfall.exe](https://img.shields.io/badge/Download-v1.88-2f855a?style=for-the-badge&logo=github)](https://github.com/ezurinho/nightfall-fortnite/releases/latest)
 
 ## What it does
 
@@ -69,7 +69,8 @@ No DLL injection, no hooks, no writes to the game process.
   lead predicts travel time and bullet drop from the weapon projectile speed
   and gravity. New deadzone slider leaves the mouse alone inside a small ring,
   new max speed slider caps the aim step, and a second aim key can be bound
-  with its own hitbox choice. The FOV circle and FOV arrows now follow the
+  with its own hitbox choice. A new switch delay slider (0-1000 ms) adds a
+  pause before aim moves to a different target. The FOV circle and FOV arrows now follow the
   weapon profile FOV. FOV circle styles are Solid, Dashed, Gradient and RGB
   rotating. Optional filled FOV circle and deadzone ring help tuning. Optional target line draws
   a line from the crosshair to the locked target. FOV arrows can use a custom
@@ -115,7 +116,7 @@ No DLL injection, no hooks, no writes to the game process.
   shape and size, crosshair dot and outline, hit marker style and size,
   box style shapes, near emphasis and range, skeleton style
   and range, distance units (metres or feet), trigger-requires-aim, per-weapon aim
-  profiles, projectile lead, deadzone, max speed, FOV circle style, filled FOV,
+  profiles, projectile lead, deadzone, max speed, switch delay, FOV circle style, filled FOV,
   deadzone circle, second aim key, trigger cooldown, trigger scoped / head /
   LMB / shotgun safety, trigger max distance, battle mode and range, compass
   bar, loot rarity,
@@ -155,7 +156,7 @@ The release exe is unsigned.
 
 ```bat
 build.bat        :: build nightfall.exe
-tests.bat        :: headless checks (7499 checks, 0 failures at 1.87)
+tests.bat        :: headless checks (7536 checks, 0 failures at 1.88)
 ```
 
 Start Fortnite, get in a match, then run `run.bat` (`--no-console`).
@@ -203,14 +204,15 @@ docs/                offsets notes, render previews, research notes
 
 ## Tested and not tested
 
-- Tested headless: `tests.bat` prints **7499 checks, 0 failures** at 1.87.
+- Tested headless: `tests.bat` prints **7536 checks, 0 failures** at 1.88.
   The checks cover projection, name decrypt, JSON, offsets loading, humanize
   helpers, FName decode, radar basis and compass angles, loot filters,
   categories, throwables / consumables / traps, smart heals thresholds, hide
   loot on ADS, team ID, loot FOV circle, dot mode, target line, health numbers,
   FOV arrow radius, radar distance labels, blip size, background opacity, box
   thickness, crosshair snapline, crosshair dot and outline, hit marker styles
-  and size, head marker shapes and size, segmented and
+  and size, head marker shapes and size, target switch delay, head marker
+  shape 4-6 load fix, segmented and
   right-side bars, snapline end and visible-only mode, radar bearing lines and
   blip outlines, snapline style 3 save/load fix, box shape points, near
   emphasis, arrow styles, aim hitboxes and low-health priority, skeleton
@@ -247,11 +249,10 @@ docs/                offsets notes, render previews, research notes
   `--verify` in a match. The FName decoder, container class names, the
   weapon FText layout, the vehicle pointer and the safe zone component scan
   may differ in live builds; the reader falls back to empty text, hides the
-  field or keeps the pickup-only loot walk. 1.87 adds no new memory offsets;
-  the crosshair dot and outline, hit marker style and hit marker size are
-  local settings and existing render paths. The dot and outline reuse the
-  crosshair preview and overlay; the hit marker styles reuse the existing
-  hit marker draw path.
+  field or keeps the pickup-only loot walk. 1.88 adds no new memory offsets;
+  the target switch delay is a local setting and the head marker fix only
+  changes the load clamp. The switch delay reuses the existing aim reaction
+  path; the head marker shapes reuse the existing draw path.
 - **The packaged exe was not launched on the user's PC** in this round. The
   build and tests ran headless.
 - A read-only external overlay still has a visible process handle and window to

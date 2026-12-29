@@ -1778,3 +1778,53 @@ Sources checked: ESHUB cheat wiki, Sint Fortnite, Edner Fortnite, Hack vs Hack
 Fortnite, Lunar Fortnite, Calamari Fortnite External, PrivateDMA Fortnite and
 the existing 44.10 SDK data. Live Fortnite verification is still not possible
 in this environment.
+
+## 1.88 research: target switch delay, head marker fix
+
+What was still missing or weak after 1.87:
+
+- The aimbot had a reaction delay and a sticky bonus, but no separate pause
+  when it switches from one target to another. Public tools list a target
+  switch delay for legit aim.
+- The 1.85 round added Diamond, Triangle and X head marker shapes, but the
+  settings load clamp still stopped at 3 (Box). Those shapes reset after a
+  restart or profile import.
+
+Research findings:
+
+- Fortnite Lucent lists a Target Switch Delay in its aim settings.
+- Morphine Fortnite describes the target switch delay as a pause between
+  target changes so the bot does not bounce between two enemies in the FOV.
+- Kylo's legit settings guide recommends a short target switch delay so
+  target changes look like a real player reacting.
+- fncheats lists Switch Delay next to Start Delay and smoothing as separate
+  timing controls.
+- ESHUB, Sint and Lunar list seven head marker shapes (circle, square,
+  diamond, triangle, crosshair, star, hexagon). Nightfall has seven shapes
+  (dot, circle, cross, box, diamond, triangle, X), so the load clamp must
+  accept all seven.
+- Still skipped: reload / ammo bars (no magazine size offset), view direction
+  (needs player rotation), rank ESP (no simple field), weapon rarity
+  (DisplayTier is not EFortRarity), radar square layout, reboot van ESP
+  (class name not confirmed in the 44.10 dump) and active keybind overlay.
+- No new offsets are needed: the switch delay only changes the aim timing
+  path and the head marker fix only changes the settings load clamp.
+
+Decisions:
+
+- Add `aim_switch_delay_ms` 0-1000 ms (default 0). When the aimbot moves from
+  an existing target to a different one, the switch delay is added on top of
+  the reaction delay and the smoothing curve delay. A fresh lock with no old
+  target keeps the old behavior.
+- Add pure helpers `aimSwitchDelayClamp` and `aimSwitchDelayTotalMs` in
+  `src/espmodel.hpp` and use them in `aimStep`.
+- Fix the `head_shape` load clamp to use `headMarkerStyleCount() - 1`, so
+  values 4-6 load, save and round-trip through profiles.
+- Add the `Switch delay` slider to the Humanization card and set it in the
+  preview tool.
+- Tests: 7536 checks, 0 failures.
+
+Sources checked: ESHUB cheat wiki, Sint Fortnite, Lunar Fortnite, Fortnite
+Lucent, Morphine Fortnite, Kylo Fortnite guide, fncheats aimbot smoothing
+guide and the existing 44.10 SDK data. Live Fortnite verification is still
+not possible in this environment.

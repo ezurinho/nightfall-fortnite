@@ -397,11 +397,14 @@ void aimStep(nf::Game& game, const nf::Camera& cam, uintptr_t mePawn,
     }
 
     if (best->pawn != state.pawn) {
+        const bool switched = state.pawn != 0; // 1.88: switching from an old target
         state.pawn = best->pawn;
         // 1.25: the smoothing curve adds its own settle delay on top of the
         // configured reaction, so a high curve never snaps on a fresh target.
-        int delay = nf::aimReactionTotalMs(gSet.aimReactionMs.load(),
-            static_cast<float>(gSet.aimSmoothPercent.load()));
+        // 1.88: a target switch adds the switch delay on top.
+        int delay = nf::aimSwitchDelayTotalMs(gSet.aimReactionMs.load(),
+            static_cast<float>(gSet.aimSmoothPercent.load()),
+            gSet.aimSwitchDelayMs.load(), switched);
         if (gSet.humanize.load()) delay = nf::humanReactionMs(delay, rng());
         if (delay < 0) delay = 0;
         state.readyAt = now + static_cast<ULONGLONG>(delay);

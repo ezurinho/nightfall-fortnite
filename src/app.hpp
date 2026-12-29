@@ -70,6 +70,7 @@ struct Settings {
     std::atomic<float> humanizeJitter{ 0.45f };  // max random offset per step, pixels
     std::atomic<int> humanizeCurve{ 1 };         // 0 linear, 1 ease-out, 2 ease-in-out
     std::atomic<int> aimReactionMs{ 110 };       // delay before aim starts on a new target
+    std::atomic<int> aimSwitchDelayMs{ 0 };      // 1.88: extra pause before aim moves to a different target
     std::atomic<int> aimHitbox{ 0 };             // 0 head, 1 neck, 2 chest, 3 pelvis, 4 closest bone
     std::atomic<bool> aimPrediction{ true };     // lead moving targets
     std::atomic<float> aimSticky{ 120.f };       // px bonus to stay on the current target

@@ -98,6 +98,7 @@ int main(int argc, char** argv)
     app::gSet.radarRings = true; // 1.86: show radar range rings
     app::gSet.aimKey2Hitbox = 1; // 1.86: show the key 2 hitbox control
     app::gSet.triggerCooldownMs = 120; // 1.86: show the trigger cooldown control
+    app::gSet.aimSwitchDelayMs = 250; // 1.88: show the target switch delay control
     app::gSet.radarLoot = true; // 1.73: show loot blips in the radar preview
     app::setOffsetsStatus("offsets up to date (" + offsets.build + ")");
     app::gMenuPageOverride = -1;
