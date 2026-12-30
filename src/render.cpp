@@ -4300,10 +4300,12 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
         if (page == 4 && advView) {
             // 1.91: repo agent card. One line shows the last decision, hit rate
             // and blocked count; Run cycle and Dry run work on the repo root.
+            // 1.92: Confidence row shows per-kind confidence from the memory.
             {
                 widgets::Card card("agent", "Repo agent", "Local self-learning checks: observe, decide, act, learn", 6);
                 widgets::sectionLabel("STATUS");
                 infoRow("Agent", agentPanelLineCached());
+                infoRow("Confidence", agent::confidenceLine());
                 infoRow("Memory", "agent-memory.json");
                 widgets::sectionLabel("ACTIONS");
                 {
@@ -4332,7 +4334,7 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
                         }
                     }
                 }
-                noteLine("Rules only, no LLM. Every outcome is saved in agent-memory.json.");
+                noteLine("Rules only, no LLM. Cooldown retries blocked actions after 6 hours.");
             }
             std::string players;
             std::string containers;

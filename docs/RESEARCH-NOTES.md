@@ -2005,3 +2005,46 @@ Web search quota is exhausted until 2026-12-30 00:00 UTC (rule for this
 round), so no web search was used. This round relies on the repo code and the
 notes already recorded in 1.87 to 1.90. Live Fortnite verification is still
 not possible in this environment.
+
+## 1.92 research: smarter repo agent, context rates, cooldown, docs checks
+
+What was missing after 1.91:
+
+- The agent used one lifetime Laplace rate per action kind. It could not tell
+  a good context from a bad one, a fresh failure did not move the score much,
+  and a blocked action stayed blocked forever even after a manual fix.
+- Nothing checked that the README Layout block still matches real files or
+  that the Repo agent section lists the current CLI. Docs freshness was
+  checked by hand each round.
+- Observation read offsets.json three times (offsets check, settings check and
+  the saved result) and listed the English scan files twice per cycle.
+
+Changes in 1.92:
+
+- Learning: context-aware rates (`kind + context` stats), a recency-weighted
+  window over the last 10 outcomes (weight 1, decay 0.75) and an effective
+  rate that mixes half context Laplace rate and half recency rate. The
+  shared spec formula stays for kinds without context data.
+- Failure streak: `streak` on kind and context stats, reset on success.
+  Blocked actions wait a 6 hour cooldown, then get one retry; a failed retry
+  restarts the cooldown and a success clears the block.
+- Rules: when the top candidate is blocked the next ranked candidate runs
+  and is flagged `explored`; a cooldown retry is flagged `retried`; idle
+  cycles store the observation snapshot in memory.
+- Status: per-kind confidence `tries / (tries + 2)` in `--agent-status`, JSON
+  and the Advanced Repo agent card; context stats and the last observation in
+  the summary.
+- New checks and actions: `readme_layout` / `fix_readme_layout`,
+  `agent_docs` / `fix_agent_docs` and the check-only `docs_freshness`.
+  `tests_result` also flags a saved result from an older version.
+- Faster observation: offsets.json parsed once, English files listed and
+  scanned once, plus `checks_ok` and `observe_ms` in observation JSON.
+- Memory schema stays version 1 and loads 1.91 files as valid.
+- Tests: 8279 checks, 0 failures. New round 35 checks cover ISO time math,
+  recency and context rates, failure streak, cooldown retry success and
+  failure, exploration flags, the new checks and actions, confidence output,
+  legacy memory and the real cycle.
+
+Web search quota is exhausted until 2026-12-30 00:00 UTC (rule for this
+round), so no web search was used. Live Fortnite verification is still not
+possible in this environment.

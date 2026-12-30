@@ -1,20 +1,28 @@
 #pragma once
 
-// 1.91: the repo agent.
+// 1.92: the repo agent.
 //
 // One small self-learning agent for this repository. No LLM, no chat service,
 // no network. Every cycle runs the same four steps:
 //   OBSERVE: read real repo signals (version, saved test result, offsets,
-//            settings, README truth, English check, CI files, deps, memory).
+//            settings, README truth, README layout, agent docs, docs freshness,
+//            English check, CI files, deps, memory). Offsets and docs are read
+//            once per cycle.
 //   DECIDE:  rank safe fix actions with rules and the learned success rate.
 //   ACT:     apply the best action that is not blocked (dry-run only reports).
+//            When the top action is blocked the next ranked action runs.
 //   LEARN:   save the outcome in agent-memory.json. A kind + context that
-//            failed twice in a row is blocked until a later success clears it.
+//            failed twice in a row is blocked for a cooldown, then retried once.
 //
-// The memory schema, learning formula and CLI names match the shared spec:
-//   rate(kind) = (wins + 1) / (wins + losses + 2)
-//   score      = base * (0.25 + 0.75 * rate(kind))
-//   hit_rate   = total wins / total tries
+// Learning math:
+//   rate(kind)          = (wins + 1) / (wins + losses + 2)   (Laplace prior)
+//   rate(kind, context) = Laplace rate of that kind + context when it has tries
+//   recent(kind, ctx)   = recency-weighted Laplace over the last 10 outcomes
+//                         (newest weight 1, each older one times 0.75)
+//   effective rate      = 0.5 * context rate + 0.5 * recency rate
+//   score               = base * (0.25 + 0.75 * effective rate)
+//   confidence(kind)    = tries / (tries + 2)
+//   hit_rate            = total wins / total tries
 // Memory file: agent-memory.json at the repo root.
 
 #include "offsetsfeed.hpp"
@@ -24,6 +32,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <ctime>
@@ -33,12 +42,16 @@
 #include <set>
 #include <sstream>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace agent {
 
 constexpr int kHistoryCap = 200;
 constexpr const char* kMemoryFile = "agent-memory.json";
+constexpr int kRecencyWindow = 10;
+constexpr double kRecencyDecay = 0.75;
+constexpr int kBlockCooldownSeconds = 6 * 60 * 60; // 6 hours before a blocked action may be retried
 
 // ---- basic helpers ----------------------------------------------------------
 
@@ -55,6 +68,40 @@ inline std::string nowIso()
     std::snprintf(buf, sizeof(buf), "%04d-%02d-%02dT%02d:%02d:%02dZ",
         tm.tm_year + 1900, tm.tm_mon + 1, tm.tm_mday, tm.tm_hour, tm.tm_min, tm.tm_sec);
     return buf;
+}
+
+inline bool parseIsoDigits(const std::string& text, size_t pos, size_t len, int& out)
+{
+    if (pos + len > text.size()) return false;
+    int value = 0;
+    for (size_t i = 0; i < len; ++i) {
+        const char c = text[pos + i];
+        if (c < '0' || c > '9') return false;
+        value = value * 10 + (c - '0');
+    }
+    out = value;
+    return true;
+}
+
+// Converts "YYYY-MM-DDTHH:MM:SSZ" to seconds since the Unix epoch without
+// depending on the platform time zone. Returns false on a malformed string.
+inline bool isoToEpoch(const std::string& iso, long long& out)
+{
+    int y = 0, mo = 0, d = 0, h = 0, mi = 0, s = 0;
+    if (iso.size() < 19) return false;
+    if (!parseIsoDigits(iso, 0, 4, y) || iso[4] != '-' || !parseIsoDigits(iso, 5, 2, mo) || iso[7] != '-'
+        || !parseIsoDigits(iso, 8, 2, d) || (iso[10] != 'T' && iso[10] != ' ')
+        || !parseIsoDigits(iso, 11, 2, h) || iso[13] != ':' || !parseIsoDigits(iso, 14, 2, mi)
+        || iso[16] != ':' || !parseIsoDigits(iso, 17, 2, s)) return false;
+    if (mo < 1 || mo > 12 || d < 1 || d > 31 || h < 0 || h > 23 || mi < 0 || mi > 59 || s < 0 || s > 60) return false;
+    const int yy = y - (mo <= 2 ? 1 : 0);
+    const int era = (yy >= 0 ? yy : yy - 399) / 400;
+    const unsigned yoe = static_cast<unsigned>(yy - era * 400);
+    const unsigned doy = (153u * static_cast<unsigned>(mo + (mo > 2 ? -3 : 9)) + 2u) / 5u + static_cast<unsigned>(d) - 1u;
+    const unsigned doe = yoe * 365u + yoe / 4u - yoe / 100u + doy;
+    const long long days = static_cast<long long>(era) * 146097LL + static_cast<long long>(doe) - 719468LL;
+    out = days * 86400LL + h * 3600LL + mi * 60LL + s;
+    return true;
 }
 
 inline std::string joinPath(const std::string& root, const std::string& rel)
@@ -227,6 +274,7 @@ struct TestsInfo {
     int failed = 0;
     int skipped = 0;
     std::string command;
+    std::string version; // 1.92: version saved in the test result file
     bool known = false;
 };
 
@@ -246,6 +294,8 @@ struct Observation {
     DepsInfo deps;
     std::string timestamp;
     std::string root;
+    int checksOk = 0;     // 1.92: passed check count
+    double observeMs = 0; // 1.92: wall time of the observe step
 };
 
 struct Candidate {
@@ -257,6 +307,7 @@ struct Candidate {
     double base = 0.5;
     double score = 0.5;
     std::string expected;
+    bool explored = false; // 1.92: chosen as a lower-ranked or retried action
 };
 
 struct ActOptions {
@@ -274,13 +325,34 @@ struct KindStats {
     int losses = 0;
     int tries = 0;
     std::string last;
+    int streak = 0; // 1.92: consecutive losses, resets to 0 on success
+};
+
+struct ContextStats {
+    int wins = 0;
+    int losses = 0;
+    int tries = 0;
+    int streak = 0;
+    std::string last;
+};
+
+struct ObservationSnapshot {
+    bool valid = false;
+    std::string ts;
+    std::string version;
+    int checksOk = 0;
+    int checksTotal = 0;
+    int testsTotal = 0;
+    int testsFailed = 0;
+    int errors = 0;
+    std::string chosen;
 };
 
 struct BlockedEntry {
     std::string kind;
     std::string context;
     int failures = 2;
-    std::string since;
+    std::string since; // start of the current cooldown window
 };
 
 struct HistoryEntry {
@@ -290,13 +362,16 @@ struct HistoryEntry {
     double score = 0.0;
     bool ok = false;
     std::string detail;
+    bool explored = false; // 1.92: lower-ranked or cooldown retry action
 };
 
 struct Memory {
     int version = 1;
     std::map<std::string, KindStats> stats;
+    std::map<std::string, ContextStats> contexts; // 1.92: key is kind + "@" + context
     std::vector<BlockedEntry> blocked;
     std::vector<HistoryEntry> history;
+    ObservationSnapshot lastObservation; // 1.92: last observed repo state
 };
 
 struct Options {
@@ -312,9 +387,13 @@ struct MemorySummary {
     int tries = 0;
     int blocked = 0;
     std::map<std::string, KindStats> per_kind;
+    std::map<std::string, ContextStats> contexts;
+    std::map<std::string, double> confidence; // 1.92: per-kind confidence
     std::vector<BlockedEntry> blocked_list;
     bool has_last = false;
     HistoryEntry last;
+    bool hasObservation = false;
+    ObservationSnapshot lastObservation;
     std::string line;
 };
 
@@ -325,6 +404,9 @@ struct CycleReport {
     bool hasChosen = false;
     ActionResult result;
     bool dryRun = false;
+    bool explored = false;    // 1.92: top ranked action was blocked
+    bool retried = false;     // 1.92: blocked action retried after its cooldown
+    int blockedSkipped = 0;   // 1.92: blocked candidates skipped this cycle
     MemorySummary memory;
     std::string report_line;
 };
@@ -345,10 +427,20 @@ inline nlohmann::json memoryToJson(const Memory& mem)
     for (const auto& kv : mem.stats) {
         stats[kv.first] = nlohmann::json{
             { "wins", kv.second.wins }, { "losses", kv.second.losses },
-            { "tries", kv.second.tries }, { "last", kv.second.last }
+            { "tries", kv.second.tries }, { "last", kv.second.last },
+            { "streak", kv.second.streak }
         };
     }
     j["stats"] = stats;
+    nlohmann::json contexts = nlohmann::json::object();
+    for (const auto& kv : mem.contexts) {
+        contexts[kv.first] = nlohmann::json{
+            { "wins", kv.second.wins }, { "losses", kv.second.losses },
+            { "tries", kv.second.tries }, { "streak", kv.second.streak },
+            { "last", kv.second.last }
+        };
+    }
+    j["contexts"] = contexts;
     nlohmann::json blocked = nlohmann::json::array();
     for (const auto& b : mem.blocked) {
         blocked.push_back(nlohmann::json{
@@ -361,10 +453,22 @@ inline nlohmann::json memoryToJson(const Memory& mem)
     for (const auto& h : mem.history) {
         history.push_back(nlohmann::json{
             { "ts", h.ts }, { "kind", h.kind }, { "context", h.context },
-            { "score", h.score }, { "ok", h.ok }, { "detail", h.detail }
+            { "score", h.score }, { "ok", h.ok }, { "detail", h.detail },
+            { "explored", h.explored }
         });
     }
     j["history"] = history;
+    if (mem.lastObservation.valid) {
+        const ObservationSnapshot& o = mem.lastObservation;
+        j["last_observation"] = nlohmann::json{
+            { "ts", o.ts }, { "version", o.version },
+            { "checks_ok", o.checksOk }, { "checks_total", o.checksTotal },
+            { "tests_total", o.testsTotal }, { "tests_failed", o.testsFailed },
+            { "errors", o.errors }, { "chosen", o.chosen }
+        };
+    } else {
+        j["last_observation"] = nullptr;
+    }
     return j;
 }
 
@@ -428,8 +532,39 @@ inline bool parseMemory(const nlohmann::json& j, Memory& out, std::string& why)
             ks.losses = std::max(0, jsonIntOr(it.value(), "losses", 0));
             ks.tries = std::max(0, jsonIntOr(it.value(), "tries", ks.wins + ks.losses));
             ks.last = jsonStringOr(it.value(), "last");
+            ks.streak = std::max(0, jsonIntOr(it.value(), "streak", 0));
             out.stats[it.key()] = ks;
         }
+    }
+    // 1.92: contexts, streak and last_observation are optional so memory files
+    // written by 1.91 still load as valid schema version 1.
+    if (j.contains("contexts") && j["contexts"].is_object()) {
+        for (auto it = j["contexts"].begin(); it != j["contexts"].end(); ++it) {
+            if (!it.value().is_object()) continue;
+            const size_t at = it.key().find('@');
+            if (at == std::string::npos || at == 0 || at + 1 >= it.key().size()) continue;
+            ContextStats cs;
+            cs.wins = std::max(0, jsonIntOr(it.value(), "wins", 0));
+            cs.losses = std::max(0, jsonIntOr(it.value(), "losses", 0));
+            cs.tries = std::max(0, jsonIntOr(it.value(), "tries", cs.wins + cs.losses));
+            cs.streak = std::max(0, jsonIntOr(it.value(), "streak", 0));
+            cs.last = jsonStringOr(it.value(), "last");
+            out.contexts[it.key()] = cs;
+        }
+    }
+    if (j.contains("last_observation") && j["last_observation"].is_object()) {
+        const auto& o = j["last_observation"];
+        ObservationSnapshot s;
+        s.valid = true;
+        s.ts = jsonStringOr(o, "ts");
+        s.version = jsonStringOr(o, "version");
+        s.checksOk = std::max(0, jsonIntOr(o, "checks_ok", 0));
+        s.checksTotal = std::max(0, jsonIntOr(o, "checks_total", 0));
+        s.testsTotal = std::max(0, jsonIntOr(o, "tests_total", 0));
+        s.testsFailed = std::max(0, jsonIntOr(o, "tests_failed", 0));
+        s.errors = std::max(0, jsonIntOr(o, "errors", 0));
+        s.chosen = jsonStringOr(o, "chosen");
+        out.lastObservation = s;
     }
     if (!j.contains("blocked") || !j["blocked"].is_array()) {
         if (why.empty()) why = "blocked is not an array";
@@ -469,6 +604,7 @@ inline bool parseMemory(const nlohmann::json& j, Memory& out, std::string& why)
             e.score = jsonDoubleOr(h, "score", 0.0);
             e.ok = jsonBoolOr(h, "ok", false);
             e.detail = jsonStringOr(h, "detail");
+            e.explored = jsonBoolOr(h, "explored", false);
             if (e.kind.empty()) {
                 if (why.empty()) why = "history entry has no kind";
                 continue;
@@ -515,18 +651,92 @@ inline bool saveMemory(const std::string& path, const Memory& mem)
     return writeTextAtomic(path, memoryText(mem));
 }
 
+inline double laplaceRate(int wins, int losses)
+{
+    const double w = static_cast<double>(wins);
+    const double l = static_cast<double>(losses);
+    return (w + 1.0) / (w + l + 2.0);
+}
+
 inline double rateFor(const Memory& mem, const std::string& kind)
 {
     const auto it = mem.stats.find(kind);
     if (it == mem.stats.end()) return 0.5;
-    const double wins = static_cast<double>(it->second.wins);
-    const double losses = static_cast<double>(it->second.losses);
-    return (wins + 1.0) / (wins + losses + 2.0);
+    return laplaceRate(it->second.wins, it->second.losses);
+}
+
+inline std::string contextKey(const std::string& kind, const std::string& context)
+{
+    return kind + "@" + context;
+}
+
+inline const ContextStats* findContextStats(const Memory& mem, const std::string& kind, const std::string& context)
+{
+    const auto it = mem.contexts.find(contextKey(kind, context));
+    return it == mem.contexts.end() ? nullptr : &it->second;
+}
+
+// 1.92: context-aware rate. Uses the Laplace rate of this exact kind + context
+// when it has outcomes, otherwise the kind rate.
+inline double contextRateFor(const Memory& mem, const std::string& kind, const std::string& context)
+{
+    const ContextStats* cs = findContextStats(mem, kind, context);
+    if (cs && cs->wins + cs->losses > 0) return laplaceRate(cs->wins, cs->losses);
+    return rateFor(mem, kind);
+}
+
+// 1.92: recency-weighted rate over the last kRecencyWindow outcomes for kind
+// (and context when given). The newest outcome has weight 1 and each older one
+// is multiplied by kRecencyDecay, with the same Laplace prior.
+inline double recentRateFor(const Memory& mem, const std::string& kind, const std::string& context = {})
+{
+    double wWins = 0.0, wLosses = 0.0, weight = 1.0;
+    int seen = 0;
+    for (size_t i = mem.history.size(); i > 0 && seen < kRecencyWindow; --i) {
+        const HistoryEntry& h = mem.history[i - 1];
+        if (h.kind != kind) continue;
+        if (!context.empty() && h.context != context) continue;
+        if (h.ok) wWins += weight; else wLosses += weight;
+        weight *= kRecencyDecay;
+        ++seen;
+    }
+    if (seen == 0) return 0.5;
+    return (wWins + 1.0) / (wWins + wLosses + 2.0);
+}
+
+// 1.92: effective learned rate used for ranking. Half context-aware Laplace
+// rate and half recency-weighted rate, so a fresh failure lowers the score
+// faster than a plain lifetime average would.
+inline double effectiveRateFor(const Memory& mem, const std::string& kind, const std::string& context)
+{
+    if (context.empty()) return rateFor(mem, kind);
+    const ContextStats* cs = findContextStats(mem, kind, context);
+    const bool hasContext = cs && (cs->wins + cs->losses > 0);
+    if (!hasContext && mem.stats.find(kind) == mem.stats.end()) return recentRateFor(mem, kind, context);
+    const double ctxRate = hasContext ? laplaceRate(cs->wins, cs->losses) : rateFor(mem, kind);
+    return 0.5 * ctxRate + 0.5 * recentRateFor(mem, kind, context);
+}
+
+// 1.92: per-kind confidence grows with the number of tries (0, 1/3, 1/2, 2/3, 4/5).
+inline double confidenceFor(int tries)
+{
+    const double t = static_cast<double>(std::max(0, tries));
+    return t / (t + 2.0);
+}
+
+inline double confidenceFor(const KindStats& stats)
+{
+    return confidenceFor(stats.tries);
 }
 
 inline double scoreFor(double base, const Memory& mem, const std::string& kind)
 {
     return base * (0.25 + 0.75 * rateFor(mem, kind));
+}
+
+inline double scoreFor(double base, const Memory& mem, const std::string& kind, const std::string& context)
+{
+    return base * (0.25 + 0.75 * effectiveRateFor(mem, kind, context));
 }
 
 inline bool isBlocked(const Memory& mem, const std::string& kind, const std::string& context)
@@ -537,10 +747,51 @@ inline bool isBlocked(const Memory& mem, const std::string& kind, const std::str
     return false;
 }
 
+// 1.92: a blocked action waits kBlockCooldownSeconds after `since` before it
+// may be retried once. A missing or bad timestamp keeps the action blocked.
+inline bool blockCooldownElapsed(const BlockedEntry& b, const std::string& now)
+{
+    long long since = 0, at = 0;
+    if (!isoToEpoch(b.since, since) || !isoToEpoch(now, at)) return false;
+    return at >= since + static_cast<long long>(kBlockCooldownSeconds);
+}
+
+inline bool isBlockedActive(const Memory& mem, const std::string& kind, const std::string& context, const std::string& now)
+{
+    for (const auto& b : mem.blocked) {
+        if (b.kind == kind && b.context == context && b.failures >= 2) return !blockCooldownElapsed(b, now);
+    }
+    return false;
+}
+
+inline bool isBlockedCooled(const Memory& mem, const std::string& kind, const std::string& context, const std::string& now)
+{
+    for (const auto& b : mem.blocked) {
+        if (b.kind == kind && b.context == context && b.failures >= 2) return blockCooldownElapsed(b, now);
+    }
+    return false;
+}
+
+inline long long blockCooldownRemainingSeconds(const Memory& mem, const std::string& kind, const std::string& context, const std::string& now)
+{
+    long long since = 0, at = 0;
+    if (!isoToEpoch(now, at)) return 0;
+    for (const auto& b : mem.blocked) {
+        if (b.kind == kind && b.context == context && b.failures >= 2) {
+            if (!isoToEpoch(b.since, since)) return 0;
+            const long long ready = since + static_cast<long long>(kBlockCooldownSeconds);
+            return at < ready ? ready - at : 0;
+        }
+    }
+    return 0;
+}
+
 inline std::string kindTitle(const std::string& kind)
 {
     if (kind == "bump_version_consistency") return "Version sync";
     if (kind == "fix_readme_truth") return "Fix README claims";
+    if (kind == "fix_readme_layout") return "Fix README layout";
+    if (kind == "fix_agent_docs") return "Refresh Repo agent docs";
     if (kind == "fix_offsets_file") return "Repair offsets.json";
     if (kind == "fix_settings_defaults") return "Clamp settings";
     if (kind == "fix_english_text") return "Fix English text";
@@ -554,17 +805,21 @@ inline MemorySummary summarize(const Memory& mem)
 {
     MemorySummary s;
     s.per_kind = mem.stats;
+    s.contexts = mem.contexts;
     s.blocked_list = mem.blocked;
     s.blocked = static_cast<int>(mem.blocked.size());
     for (const auto& kv : mem.stats) {
         s.wins += kv.second.wins;
         s.tries += kv.second.tries;
+        s.confidence[kv.first] = confidenceFor(kv.second);
     }
     s.hit_rate = s.tries > 0 ? static_cast<double>(s.wins) / static_cast<double>(s.tries) : 0.0;
     if (!mem.history.empty()) {
         s.has_last = true;
         s.last = mem.history.back();
     }
+    s.hasObservation = mem.lastObservation.valid;
+    s.lastObservation = mem.lastObservation;
     return s;
 }
 
@@ -586,6 +841,28 @@ inline std::string agentLine(const Memory& mem)
     std::string last = "idle";
     if (!mem.history.empty()) last = kindTitle(mem.history.back().kind);
     return "agent: " + last + " \u00b7 " + formatHitRate(s) + " \u00b7 " + std::to_string(s.blocked) + " blocked";
+}
+
+// 1.92: compact per-kind confidence text for the status CLI and Info card.
+// Shows up to three kinds, highest confidence first.
+inline std::string confidenceLine(const std::string& rootHint = "")
+{
+    const std::string root = findRoot(rootHint);
+    if (root.empty()) return "no repo";
+    const Memory mem = loadMemory(memoryPathFor(root, Options{}), nullptr);
+    if (mem.stats.empty()) return "no tries yet";
+    std::vector<std::pair<std::string, double>> rows;
+    for (const auto& kv : mem.stats) rows.push_back({ kv.first, confidenceFor(kv.second) });
+    std::sort(rows.begin(), rows.end(), [](const auto& a, const auto& b) {
+        if (a.second != b.second) return a.second > b.second;
+        return a.first < b.first;
+    });
+    std::string out;
+    for (size_t i = 0; i < rows.size() && i < 3; ++i) {
+        if (i) out += " \u00b7 ";
+        out += kindTitle(rows[i].first) + " " + std::to_string(static_cast<int>(std::lround(rows[i].second * 100.0))) + "%";
+    }
+    return out;
 }
 
 // ---- observation helpers ----------------------------------------------------
@@ -731,6 +1008,7 @@ inline TestsInfo readSavedTests(const std::string& root, std::vector<std::string
             info.failed = std::max(0, jsonIntOr(j, "failed", 0));
             info.skipped = std::max(0, jsonIntOr(j, "skipped", 0));
             info.command = jsonStringOr(j, "command", "tests.bat");
+            info.version = jsonStringOr(j, "version");
             info.known = info.total > 0;
             if (failureLines && j.contains("failures") && j["failures"].is_array()) {
                 for (const auto& f : j["failures"]) {
@@ -1018,10 +1296,10 @@ inline std::vector<EnglishFinding> scanEnglishText(const std::string& root, cons
     return out;
 }
 
-inline std::vector<EnglishFinding> scanEnglish(const std::string& root)
+inline std::vector<EnglishFinding> scanEnglishFiles(const std::string& root, const std::vector<std::string>& files)
 {
     std::vector<EnglishFinding> out;
-    for (const std::string& rel : englishScanFiles(root)) {
+    for (const std::string& rel : files) {
         std::string text;
         if (!readText(joinPath(root, rel), text)) continue;
         const std::vector<EnglishFinding> found = scanEnglishText(root, rel, text);
@@ -1030,6 +1308,11 @@ inline std::vector<EnglishFinding> scanEnglish(const std::string& root)
         }
     }
     return out;
+}
+
+inline std::vector<EnglishFinding> scanEnglish(const std::string& root)
+{
+    return scanEnglishFiles(root, englishScanFiles(root));
 }
 
 inline std::string replaceSpanishWords(const std::string& text, const std::map<std::string, std::string>& dict, int* replaced)
@@ -1222,46 +1505,81 @@ inline Check checkReadmeTruth(const std::string& readme, const std::string& vers
     return c;
 }
 
-inline Check checkOffsets(const std::string& root)
+inline int jsonIntValue(const nlohmann::json& section, const char* key, int fallback)
+{
+    if (!section.is_object() || !section.contains(key)) return fallback;
+    const auto& v = section[key];
+    if (v.is_number_integer()) return v.get<int>();
+    if (v.is_number_unsigned()) return static_cast<int>(v.get<unsigned int>());
+    if (v.is_number_float()) return static_cast<int>(v.get<double>());
+    return fallback;
+}
+
+// Pure copy of the required checks in nf::Offsets::load so dry-run and the
+// cycle check can validate without reading or writing any file twice.
+inline bool validateOffsetsJson(const nlohmann::json& j, std::string& error)
+{
+    const nlohmann::json core = j.is_object() && j.contains("core") && j["core"].is_object() ? j["core"] : nlohmann::json::object();
+    const uint64_t gEngine = nf::parseHexValue(nf::hexFromJson(core, "gEngine"));
+    const uint64_t gameViewport = nf::parseHexValue(nf::hexFromJson(core, "GameViewport"));
+    const uint64_t gameInstance = nf::parseHexValue(nf::hexFromJson(core, "GameInstance"));
+    const uint64_t gameState = nf::parseHexValue(nf::hexFromJson(core, "GameState"));
+    if (gEngine == 0 || gameViewport == 0 || gameInstance == 0 || gameState == 0) {
+        error = "offsets.json is missing core.gEngine / core.GameViewport / core.GameInstance / core.GameState";
+        return false;
+    }
+    const nlohmann::json bones = j.is_object() && j.contains("bones") && j["bones"].is_object() ? j["bones"] : nlohmann::json::object();
+    const int stride = jsonIntValue(bones, "stride", 96);
+    const int count = jsonIntValue(bones, "count", 135);
+    if (stride < 32 || stride > 512 || count < 16 || count > 1024) {
+        error = "offsets.json bones.stride / bones.count are out of range";
+        return false;
+    }
+    return true;
+}
+
+inline Check checkOffsetsFromJson(const nlohmann::json& j, bool parsed, const std::string& parseError)
 {
     Check c;
     c.name = "offsets_check";
-    const std::string path = joinPath(root, "offsets.json");
-    nf::Offsets loaded;
-    std::string error;
-    if (!loaded.load(path, error)) {
+    if (!parsed) {
         c.ok = false;
-        c.detail = error;
-        return c;
-    }
-    nlohmann::json j;
-    std::string jsonError;
-    if (!readJsonFile(path, j, jsonError)) {
-        c.ok = false;
-        c.detail = "offsets.json: " + jsonError;
+        c.detail = "offsets.json: " + (parseError.empty() ? std::string("file is missing") : parseError);
         return c;
     }
     std::vector<std::string> problems;
+    std::string validationError;
+    if (!validateOffsetsJson(j, validationError)) problems.push_back(validationError);
     if (!j.contains("meta") || !j["meta"].is_object()) problems.push_back("meta is missing");
     else {
         if (jsonStringOr(j["meta"], "module").empty()) problems.push_back("meta.module is empty");
         if (jsonStringOr(j["meta"], "build").empty()) problems.push_back("meta.build is empty");
     }
     c.ok = problems.empty();
-    c.detail = c.ok ? ("offsets.json valid: build " + loaded.build + ", module " + loaded.module)
-                    : joinList(problems, "; ");
+    if (c.ok) {
+        c.detail = "offsets.json valid: build " + jsonStringOr(j["meta"], "build")
+            + ", module " + jsonStringOr(j["meta"], "module");
+    } else {
+        c.detail = joinList(problems, "; ");
+    }
     return c;
 }
 
-inline Check checkSettings(const std::string& root)
+inline Check checkOffsets(const std::string& root)
+{
+    nlohmann::json j;
+    std::string error;
+    const bool parsed = readJsonFile(joinPath(root, "offsets.json"), j, error);
+    return checkOffsetsFromJson(j, parsed, error);
+}
+
+inline Check checkSettingsFromJson(const nlohmann::json& j, bool parsed, const std::string& parseError)
 {
     Check c;
     c.name = "settings_check";
-    nlohmann::json j;
-    std::string error;
-    if (!readJsonFile(joinPath(root, "offsets.json"), j, error)) {
+    if (!parsed) {
         c.ok = false;
-        c.detail = "offsets.json: " + error;
+        c.detail = "offsets.json: " + parseError;
         return c;
     }
     if (!j.contains("settings") || !j["settings"].is_object()) {
@@ -1294,14 +1612,21 @@ inline Check checkSettings(const std::string& root)
     return c;
 }
 
-inline Check checkEnglish(const std::string& root)
+inline Check checkSettings(const std::string& root)
+{
+    nlohmann::json j;
+    std::string error;
+    const bool parsed = readJsonFile(joinPath(root, "offsets.json"), j, error);
+    return checkSettingsFromJson(j, parsed, error);
+}
+
+inline Check checkEnglishWith(const std::vector<EnglishFinding>& found, size_t fileCount)
 {
     Check c;
     c.name = "english_check";
-    const std::vector<EnglishFinding> found = scanEnglish(root);
     if (found.empty()) {
         c.ok = true;
-        c.detail = "no Spanish text found in " + std::to_string(englishScanFiles(root).size()) + " files";
+        c.detail = "no Spanish text found in " + std::to_string(fileCount) + " files";
         return c;
     }
     std::vector<std::string> items;
@@ -1311,6 +1636,12 @@ inline Check checkEnglish(const std::string& root)
     c.ok = false;
     c.detail = std::to_string(found.size()) + " Spanish leftovers: " + joinList(items, ", ");
     return c;
+}
+
+inline Check checkEnglish(const std::string& root)
+{
+    const std::vector<std::string> files = englishScanFiles(root);
+    return checkEnglishWith(scanEnglishFiles(root, files), files.size());
 }
 
 inline Check checkMemory(const std::string& root, const Options& options)
@@ -1330,7 +1661,172 @@ inline Check checkMemory(const std::string& root, const Options& options)
     return c;
 }
 
-inline Check checkTestsResult(const TestsInfo& tests)
+// ---- README layout and agent docs (1.92) ------------------------------------
+
+struct LayoutLine {
+    size_t start = 0;
+    size_t end = 0;
+    std::string path;
+};
+
+inline std::vector<LayoutLine> readmeLayoutLines(const std::string& readme, bool* hasBlock, size_t* blockStart, size_t* blockEnd)
+{
+    std::vector<LayoutLine> out;
+    if (hasBlock) *hasBlock = false;
+    const size_t heading = readme.find("## Layout");
+    if (heading == std::string::npos) return out;
+    const size_t fenceOpen = readme.find("```", heading);
+    if (fenceOpen == std::string::npos) return out;
+    const size_t bodyStart = readme.find('\n', fenceOpen);
+    if (bodyStart == std::string::npos) return out;
+    const size_t fenceClose = readme.find("```", bodyStart + 1);
+    if (fenceClose == std::string::npos) return out;
+    if (hasBlock) *hasBlock = true;
+    if (blockStart) *blockStart = bodyStart + 1;
+    if (blockEnd) *blockEnd = fenceClose;
+    size_t pos = bodyStart + 1;
+    while (pos < fenceClose) {
+        const size_t lineEnd = readme.find('\n', pos);
+        const size_t end = (lineEnd == std::string::npos || lineEnd > fenceClose) ? fenceClose : lineEnd;
+        const std::string line = readme.substr(pos, end - pos);
+        size_t i = 0;
+        while (i < line.size() && (line[i] == ' ' || line[i] == '\t')) ++i;
+        size_t j = i;
+        while (j < line.size() && line[j] != ' ' && line[j] != '\t' && line[j] != '\r') ++j;
+        const std::string token = line.substr(i, j - i);
+        if (!token.empty()) out.push_back(LayoutLine{ pos, end, token });
+        if (lineEnd == std::string::npos || lineEnd >= fenceClose) break;
+        pos = lineEnd + 1;
+    }
+    return out;
+}
+
+struct LayoutRequired {
+    const char* path;
+    const char* description;
+};
+
+inline const std::vector<LayoutRequired>& layoutRequiredEntries()
+{
+    static const std::vector<LayoutRequired> entries = {
+        { "src/selfupdate.cpp", "GitHub feed, SHA-256 verify, exe swap and recovery" },
+        { "src/agent.hpp", "repo agent: observe, decide, act, learn, memory" },
+        { "offsets.json", "version-dependent numbers" },
+        { "agent-memory.json", "repo agent memory (stats, blocked actions, history)" }
+    };
+    return entries;
+}
+
+// agent-memory.json is created by the agent, so it may be listed before the
+// file exists on disk.
+inline bool layoutRuntimeFile(const std::string& path)
+{
+    return path == "agent-memory.json";
+}
+
+inline bool layoutPathExists(const std::string& root, const std::string& token)
+{
+    std::string path = token;
+    while (!path.empty() && path.back() == '/') path.pop_back();
+    if (path.empty()) return true;
+    return pathExists(joinPath(root, path));
+}
+
+inline Check checkReadmeLayout(const std::string& root, const std::string& readme)
+{
+    Check c;
+    c.name = "readme_layout";
+    if (readme.empty()) {
+        c.ok = false;
+        c.detail = "README.md is missing";
+        return c;
+    }
+    bool hasBlock = false;
+    const std::vector<LayoutLine> lines = readmeLayoutLines(readme, &hasBlock, nullptr, nullptr);
+    if (!hasBlock) {
+        c.ok = false;
+        c.detail = "README has no Layout block";
+        return c;
+    }
+    std::vector<std::string> problems;
+    std::set<std::string> listed;
+    for (const auto& line : lines) {
+        listed.insert(line.path);
+        if (layoutRuntimeFile(line.path)) continue;
+        if (!layoutPathExists(root, line.path))
+            problems.push_back("Layout lists " + line.path + " but it is missing");
+    }
+    for (const auto& req : layoutRequiredEntries()) {
+        const std::string p = req.path;
+        if ((layoutRuntimeFile(p) || layoutPathExists(root, p)) && !listed.count(p))
+            problems.push_back("Layout is missing " + p);
+    }
+    c.ok = problems.empty();
+    c.detail = c.ok ? ("README Layout lists " + std::to_string(lines.size()) + " real paths and all key files")
+                    : joinList(problems, "; ");
+    return c;
+}
+
+inline std::string readmeAgentSectionText(const std::string& readme)
+{
+    const size_t h = readme.find("## Repo agent");
+    if (h == std::string::npos) return {};
+    const size_t next = readme.find("\n## ", h + 3);
+    return readme.substr(h, next == std::string::npos ? std::string::npos : next - h);
+}
+
+inline Check checkAgentDocs(const std::string& readme)
+{
+    Check c;
+    c.name = "agent_docs";
+    if (readme.empty()) {
+        c.ok = false;
+        c.detail = "README.md is missing";
+        return c;
+    }
+    const std::string section = readmeAgentSectionText(readme);
+    if (section.empty()) {
+        c.ok = false;
+        c.detail = "README has no Repo agent section";
+        return c;
+    }
+    const char* tokens[] = { "--agent-run", "--agent-dry-run", "--agent-status", "--agent-json",
+        "agent-memory.json", "hit rate" };
+    std::vector<std::string> missing;
+    for (const char* t : tokens) {
+        if (section.find(t) == std::string::npos) missing.push_back(t);
+    }
+    c.ok = missing.empty();
+    c.detail = c.ok ? "README Repo agent section lists the CLI, memory file and report format"
+                    : "Repo agent section is missing: " + joinList(missing, ", ");
+    return c;
+}
+
+inline Check checkDocsFreshness(const std::string& root, const std::string& version)
+{
+    Check c;
+    c.name = "docs_freshness";
+    std::vector<std::string> problems;
+    std::string offsetsDoc, researchDoc;
+    const bool hasOffsets = readText(joinPath(root, "docs/OFFSETS-CURRENT.md"), offsetsDoc);
+    const bool hasResearch = readText(joinPath(root, "docs/RESEARCH-NOTES.md"), researchDoc);
+    if (!hasOffsets) problems.push_back("docs/OFFSETS-CURRENT.md is missing");
+    if (!hasResearch) problems.push_back("docs/RESEARCH-NOTES.md is missing");
+    if (version.empty()) {
+        problems.push_back("source version is missing");
+    } else {
+        if (hasOffsets && offsetsDoc.find(version + " notes") == std::string::npos)
+            problems.push_back("docs/OFFSETS-CURRENT.md has no " + version + " notes section");
+        if (hasResearch && researchDoc.find(version + " research") == std::string::npos)
+            problems.push_back("docs/RESEARCH-NOTES.md has no " + version + " research section");
+    }
+    c.ok = problems.empty();
+    c.detail = c.ok ? ("docs mention " + version + " in offsets notes and research notes")
+                    : joinList(problems, "; ");
+    return c;
+}
+
+inline Check checkTestsResult(const TestsInfo& tests, const std::string& version = {})
 {
     Check c;
     c.name = "tests_result";
@@ -1342,6 +1838,10 @@ inline Check checkTestsResult(const TestsInfo& tests)
     c.ok = tests.failed == 0;
     c.detail = std::to_string(tests.passed) + "/" + std::to_string(tests.total) + " passed, "
         + std::to_string(tests.failed) + " failed (" + tests.command + ")";
+    if (!version.empty() && !tests.version.empty() && tests.version != version) {
+        c.ok = false;
+        c.detail += "; saved result is from " + tests.version + ", source is " + version;
+    }
     return c;
 }
 
@@ -1381,6 +1881,7 @@ inline Check checkDeps(const std::string& root, DepsInfo& deps)
 
 inline Observation observe(const Options& options = {})
 {
+    const auto started = std::chrono::steady_clock::now();
     Observation obs;
     obs.timestamp = options.timestamp.empty() ? nowIso() : options.timestamp;
     obs.root = findRoot(options.root);
@@ -1396,13 +1897,45 @@ inline Observation observe(const Options& options = {})
     std::vector<std::string> failureLines;
     obs.tests = readSavedTests(root, &failureLines);
 
+    // 1.92: read offsets.json once and reuse the parsed JSON for both checks.
+    nlohmann::json offsetsJson;
+    std::string offsetsError;
+    bool offsetsParsed = false;
+    if (root.empty()) {
+        offsetsError = "no repo root found";
+    } else {
+        const std::string offsetsPath = joinPath(root, "offsets.json");
+        std::string offsetsText;
+        if (!fileExists(offsetsPath)) offsetsError = "file is missing";
+        else if (!readText(offsetsPath, offsetsText)) offsetsError = "file cannot be read";
+        else {
+            try {
+                offsetsJson = nlohmann::json::parse(offsetsText);
+                offsetsParsed = true;
+            } catch (const std::exception& e) {
+                offsetsError = std::string("not valid JSON: ") + e.what();
+            }
+        }
+    }
+
+    // 1.92: list and scan the English files once and reuse both.
+    std::vector<std::string> englishFiles;
+    std::vector<EnglishFinding> englishFound;
+    if (!root.empty()) {
+        englishFiles = englishScanFiles(root);
+        englishFound = scanEnglishFiles(root, englishFiles);
+    }
+
     obs.checks.push_back(checkVersionConsistency(root, obs.version, readme, changelog, security));
     obs.checks.push_back(checkReadmeTruth(readme, obs.version, obs.tests));
-    obs.checks.push_back(checkOffsets(root));
-    obs.checks.push_back(checkSettings(root));
-    obs.checks.push_back(checkEnglish(root));
+    obs.checks.push_back(checkReadmeLayout(root, readme));
+    obs.checks.push_back(checkAgentDocs(readme));
+    obs.checks.push_back(checkOffsetsFromJson(offsetsJson, offsetsParsed, offsetsError));
+    obs.checks.push_back(checkSettingsFromJson(offsetsJson, offsetsParsed, offsetsError));
+    obs.checks.push_back(checkEnglishWith(englishFound, englishFiles.size()));
+    obs.checks.push_back(checkDocsFreshness(root, obs.version));
     obs.checks.push_back(checkMemory(root, options));
-    obs.checks.push_back(checkTestsResult(obs.tests));
+    obs.checks.push_back(checkTestsResult(obs.tests, obs.version));
     const Check ciCheck = checkCiWorkflows(root);
     obs.checks.push_back(ciCheck);
     obs.checks.push_back(checkDeps(root, obs.deps));
@@ -1410,13 +1943,17 @@ inline Observation observe(const Options& options = {})
     if (ciCheck.ok) obs.ci = ciCheck.detail + "; last run unknown";
     else obs.ci = "unknown";
 
+    obs.checksOk = 0;
     for (const auto& c : obs.checks) {
-        if (!c.ok && obs.errors.size() < 10) obs.errors.push_back(c.name + ": " + c.detail);
+        if (c.ok) ++obs.checksOk;
+        else if (obs.errors.size() < 10) obs.errors.push_back(c.name + ": " + c.detail);
     }
     for (const auto& line : failureLines) {
         if (obs.errors.size() >= 10) break;
         obs.errors.push_back("tests: " + line);
     }
+    const auto finished = std::chrono::steady_clock::now();
+    obs.observeMs = std::chrono::duration<double, std::milli>(finished - started).count();
     return obs;
 }
 
@@ -1440,7 +1977,7 @@ inline std::vector<Candidate> decide(const Observation& obs, const Memory* memor
         c.title = title;
         c.reason = reason;
         c.base = base;
-        c.score = scoreFor(base, *mem, kind);
+        c.score = scoreFor(base, *mem, kind, context);
         c.expected = expected;
         out.push_back(c);
     };
@@ -1450,8 +1987,10 @@ inline std::vector<Candidate> decide(const Observation& obs, const Memory* memor
         return c != nullptr && !c->ok;
     };
 
+    // A saved test result with real failures can be reported but never faked;
+    // a stale result version alone is not an action the agent can run.
     const Check* testsCheck = nullptr;
-    if (failed("tests_result", &testsCheck)) {
+    if (failed("tests_result", &testsCheck) && obs.tests.failed > 0) {
         add("fix_failing_tests", "tests_result", "Fix failing headless tests", testsCheck->detail, 0.97,
             "tests.bat reports 0 failures");
     }
@@ -1482,6 +2021,16 @@ inline std::vector<Candidate> decide(const Observation& obs, const Memory* memor
         add("fix_english_text", "english_check", "Replace Spanish text with English", englishCheck->detail, 0.85,
             "docs and source contain no Spanish leftovers");
     }
+    const Check* layoutCheck = nullptr;
+    if (failed("readme_layout", &layoutCheck)) {
+        add("fix_readme_layout", "readme_layout", "Fix README layout", layoutCheck->detail, 0.83,
+            "README Layout lists only real files and all key files");
+    }
+    const Check* agentDocsCheck = nullptr;
+    if (failed("agent_docs", &agentDocsCheck)) {
+        add("fix_agent_docs", "agent_docs", "Refresh Repo agent docs", agentDocsCheck->detail, 0.79,
+            "README Repo agent section lists the CLI, memory file and report format");
+    }
     const Check* memoryCheck = nullptr;
     const bool memoryFailed = failed("memory_valid", &memoryCheck);
     if (memoryFailed) {
@@ -1490,7 +2039,7 @@ inline std::vector<Candidate> decide(const Observation& obs, const Memory* memor
     } else {
         add("memory_health", "memory_health", "Memory health check",
             "repo checks pass; keep memory compact and record the cycle", 0.20,
-            "agent memory stays valid and history stays capped at 200");
+            "agent memory stays valid, history stays capped at 200 and the observation is saved");
     }
 
     std::sort(out.begin(), out.end(), [](const Candidate& a, const Candidate& b) {
@@ -1571,18 +2120,19 @@ inline std::string repoAgentSection()
            "nightfall has a small self-learning agent that checks the repo on its own.\n"
            "It has no LLM and never talks to a chat service. Each cycle runs four steps:\n"
            "\n"
-           "1. OBSERVE: reads the version, the last test result, offsets.json, the settings, the docs, the English check and the agent memory.\n"
+           "1. OBSERVE: reads the version, the last test result, offsets.json, the settings, the README, the README layout, the agent docs, the docs notes, the English check and the agent memory.\n"
            "2. DECIDE: ranks safe fixes with rules and the learned success rate of each action.\n"
-           "3. ACT: applies the best action that is not blocked (dry-run only reports).\n"
-           "4. LEARN: saves every outcome in `agent-memory.json` and raises or lowers that action's rate. An action that fails twice in the same place is left alone.\n"
+           "3. ACT: applies the best action that is not blocked (dry-run only reports). When the top action is blocked, the next ranked action runs.\n"
+           "4. LEARN: saves every outcome in `agent-memory.json`. Rates use a context-aware Laplace prior plus a recency-weighted window, so the score reacts faster. An action that fails twice in the same place waits out a 6 hour cooldown before one retry.\n"
            "\n"
            "Commands:\n"
            "\n"
            "```bat\n"
            "build\\nightfall.exe --agent-run              :: run one cycle\n"
            "build\\nightfall.exe --agent-dry-run          :: observe and decide, change nothing\n"
-           "build\\nightfall.exe --agent-status           :: memory summary and hit rate\n"
+           "build\\nightfall.exe --agent-status           :: memory summary, confidence and hit rate\n"
            "build\\nightfall.exe --agent-run --agent-json :: machine-readable report\n"
+           "build\\nightfall.exe --agent-reset            :: archive memory and start fresh\n"
            "```\n"
            "\n"
            "Memory file: `agent-memory.json` at the repo root.\n"
@@ -1592,6 +2142,92 @@ inline std::string repoAgentSection()
            "```text\n"
            "agent: Fix README claims \u00b7 hit rate 67% (4/6) \u00b7 1 blocked\n"
            "```\n";
+}
+
+inline ActionResult actFixReadmeLayout(const std::string& root, bool dryRun)
+{
+    std::string readme;
+    if (!readText(joinPath(root, "README.md"), readme)) return result(false, false, "README.md is missing");
+    bool hasBlock = false;
+    size_t blockStart = 0, blockEnd = 0;
+    const std::vector<LayoutLine> lines = readmeLayoutLines(readme, &hasBlock, &blockStart, &blockEnd);
+    if (!hasBlock) return result(false, false, "README has no Layout block");
+    std::set<std::string> listed;
+    std::vector<LayoutLine> stale;
+    for (const auto& line : lines) {
+        listed.insert(line.path);
+        if (!layoutRuntimeFile(line.path) && !layoutPathExists(root, line.path)) stale.push_back(line);
+    }
+    std::vector<std::string> missing;
+    for (const auto& req : layoutRequiredEntries()) {
+        const std::string p = req.path;
+        if ((layoutRuntimeFile(p) || layoutPathExists(root, p)) && !listed.count(p)) missing.push_back(p);
+    }
+    const bool changed = !stale.empty() || !missing.empty();
+    if (!changed) return result(true, false, "README Layout already matches the repo");
+    if (dryRun) {
+        std::string detail = "dry run:";
+        if (!stale.empty()) {
+            std::vector<std::string> names;
+            for (const auto& s : stale) names.push_back(s.path);
+            detail += " would drop " + joinList(names, ", ");
+        }
+        if (!missing.empty()) {
+            if (!stale.empty()) detail += ";";
+            detail += " would add " + joinList(missing, ", ");
+        }
+        return result(true, true, detail);
+    }
+    std::string out = readme;
+    for (size_t i = stale.size(); i > 0; --i) {
+        const LayoutLine& s = stale[i - 1];
+        size_t start = s.start;
+        size_t end = s.end;
+        if (end < out.size() && out[end] == '\n') ++end;
+        out.erase(start, end - start);
+    }
+    if (!missing.empty()) {
+        bool still = false;
+        size_t bStart = 0, bEnd = 0;
+        readmeLayoutLines(out, &still, &bStart, &bEnd);
+        if (still) {
+            std::string add;
+            for (const auto& req : layoutRequiredEntries()) {
+                if (std::find(missing.begin(), missing.end(), std::string(req.path)) == missing.end()) continue;
+                const std::string path = req.path;
+                const std::string pad = path.size() < 21 ? std::string(21 - path.size(), ' ') : std::string(" ");
+                add += path + pad + req.description + "\n";
+            }
+            out.insert(bEnd, add);
+        }
+    }
+    if (!writeTextAtomic(joinPath(root, "README.md"), out)) return result(false, false, "could not write README.md");
+    std::vector<std::string> parts;
+    if (!stale.empty()) {
+        std::vector<std::string> names;
+        for (const auto& s : stale) names.push_back(s.path);
+        parts.push_back("dropped " + joinList(names, ", "));
+    }
+    if (!missing.empty()) parts.push_back("added " + joinList(missing, ", "));
+    return result(true, true, "README Layout updated: " + joinList(parts, "; "));
+}
+
+inline ActionResult actFixAgentDocs(const std::string& root, bool dryRun)
+{
+    std::string readme;
+    if (!readText(joinPath(root, "README.md"), readme)) return result(false, false, "README.md is missing");
+    if (checkAgentDocs(readme).ok) return result(true, false, "Repo agent docs already list the CLI and report format");
+    const size_t h = readme.find("## Repo agent");
+    if (h == std::string::npos) return result(false, false, "README has no Repo agent section (run fix_readme_truth first)");
+    const size_t next = readme.find("\n## ", h + 3);
+    const std::string section = repoAgentSection();
+    std::string out;
+    if (next == std::string::npos) out = readme.substr(0, h) + section;
+    else out = readme.substr(0, h) + section + "\n" + readme.substr(next + 1);
+    const bool changed = out != readme;
+    if (dryRun) return result(true, changed, changed ? "dry run: would rewrite the README Repo agent section" : "dry run: Repo agent docs already match");
+    if (changed && !writeTextAtomic(joinPath(root, "README.md"), out)) return result(false, false, "could not write README.md");
+    return result(true, changed, changed ? "README Repo agent section refreshed" : "Repo agent docs already match");
 }
 
 inline std::string rewriteTestLine(const std::string& text, const std::string& anchor,
@@ -1659,39 +2295,6 @@ inline ActionResult actFixReadmeTruth(const std::string& root, const std::string
     }
     if (changed && !writeTextAtomic(joinPath(root, "README.md"), out)) return result(false, false, "could not write README.md");
     return result(true, changed, changed ? "README test lines and Repo agent section updated" : "README claims already match");
-}
-
-inline int jsonIntValue(const nlohmann::json& section, const char* key, int fallback)
-{
-    if (!section.is_object() || !section.contains(key)) return fallback;
-    const auto& v = section[key];
-    if (v.is_number_integer()) return v.get<int>();
-    if (v.is_number_unsigned()) return static_cast<int>(v.get<unsigned int>());
-    if (v.is_number_float()) return static_cast<int>(v.get<double>());
-    return fallback;
-}
-
-// Pure copy of the required checks in nf::Offsets::load so dry-run can
-// validate without writing any file.
-inline bool validateOffsetsJson(const nlohmann::json& j, std::string& error)
-{
-    const nlohmann::json core = j.is_object() && j.contains("core") && j["core"].is_object() ? j["core"] : nlohmann::json::object();
-    const uint64_t gEngine = nf::parseHexValue(nf::hexFromJson(core, "gEngine"));
-    const uint64_t gameViewport = nf::parseHexValue(nf::hexFromJson(core, "GameViewport"));
-    const uint64_t gameInstance = nf::parseHexValue(nf::hexFromJson(core, "GameInstance"));
-    const uint64_t gameState = nf::parseHexValue(nf::hexFromJson(core, "GameState"));
-    if (gEngine == 0 || gameViewport == 0 || gameInstance == 0 || gameState == 0) {
-        error = "offsets.json is missing core.gEngine / core.GameViewport / core.GameInstance / core.GameState";
-        return false;
-    }
-    const nlohmann::json bones = j.is_object() && j.contains("bones") && j["bones"].is_object() ? j["bones"] : nlohmann::json::object();
-    const int stride = jsonIntValue(bones, "stride", 96);
-    const int count = jsonIntValue(bones, "count", 135);
-    if (stride < 32 || stride > 512 || count < 16 || count > 1024) {
-        error = "offsets.json bones.stride / bones.count are out of range";
-        return false;
-    }
-    return true;
 }
 
 inline ActionResult actFixOffsetsFile(const std::string& root, bool dryRun)
@@ -1845,6 +2448,9 @@ inline ActionResult actFixFailingTests(const std::string& root)
     if (!tests.known) return result(false, false, "no saved test result; run tests.bat");
     if (tests.failed > 0)
         return result(false, false, "tests report " + std::to_string(tests.failed) + " failures; run tests.bat and fix the source");
+    const std::string version = sourceVersion(root);
+    if (!version.empty() && !tests.version.empty() && tests.version != version)
+        return result(false, false, "saved test result is from " + tests.version + ", source is " + version + "; run tests.bat to refresh");
     return result(true, false, "tests pass (" + std::to_string(tests.total) + " checks, 0 failures)");
 }
 
@@ -1856,6 +2462,17 @@ inline Memory normalizeMemory(Memory mem, bool* changed)
         if (ks.wins < 0) { ks.wins = 0; if (changed) *changed = true; }
         if (ks.losses < 0) { ks.losses = 0; if (changed) *changed = true; }
         if (ks.tries < ks.wins + ks.losses) { ks.tries = ks.wins + ks.losses; if (changed) *changed = true; }
+        if (ks.streak < 0) { ks.streak = 0; if (changed) *changed = true; }
+        if (ks.streak > ks.losses) { ks.streak = ks.losses; if (changed) *changed = true; }
+        ++it;
+    }
+    for (auto it = mem.contexts.begin(); it != mem.contexts.end();) {
+        ContextStats& cs = it->second;
+        if (cs.wins < 0) { cs.wins = 0; if (changed) *changed = true; }
+        if (cs.losses < 0) { cs.losses = 0; if (changed) *changed = true; }
+        if (cs.tries < cs.wins + cs.losses) { cs.tries = cs.wins + cs.losses; if (changed) *changed = true; }
+        if (cs.streak < 0) { cs.streak = 0; if (changed) *changed = true; }
+        if (cs.streak > cs.losses) { cs.streak = cs.losses; if (changed) *changed = true; }
         ++it;
     }
     if (mem.history.size() > static_cast<size_t>(kHistoryCap)) {
@@ -1921,6 +2538,8 @@ inline ActionResult act(const Candidate& candidate, const ActOptions& options = 
     if (root.empty()) return result(false, false, "no repo root found");
     if (candidate.kind == "bump_version_consistency") return actBumpVersion(root, sourceVersion(root), options.dryRun);
     if (candidate.kind == "fix_readme_truth") return actFixReadmeTruth(root, sourceVersion(root), options.dryRun);
+    if (candidate.kind == "fix_readme_layout") return actFixReadmeLayout(root, options.dryRun);
+    if (candidate.kind == "fix_agent_docs") return actFixAgentDocs(root, options.dryRun);
     if (candidate.kind == "fix_offsets_file") return actFixOffsetsFile(root, options.dryRun);
     if (candidate.kind == "fix_settings_defaults") return actFixSettingsDefaults(root, options.dryRun);
     if (candidate.kind == "fix_english_text") return actFixEnglishText(root, options.dryRun);
@@ -1950,7 +2569,22 @@ inline ActionResult act(const Candidate& candidate, const Options& options)
 
 // ---- learn ------------------------------------------------------------------
 
-inline Memory learn(const Candidate& candidate, const ActionResult& outcome, const Options& options = {})
+inline ObservationSnapshot snapshotFor(const Observation& obs, const std::string& chosenKind)
+{
+    ObservationSnapshot s;
+    s.valid = true;
+    s.ts = obs.timestamp;
+    s.version = obs.version;
+    s.checksOk = obs.checksOk;
+    s.checksTotal = static_cast<int>(obs.checks.size());
+    s.testsTotal = obs.tests.total;
+    s.testsFailed = obs.tests.failed;
+    s.errors = static_cast<int>(obs.errors.size());
+    s.chosen = chosenKind;
+    return s;
+}
+
+inline Memory learn(const Candidate& candidate, const ActionResult& outcome, const Options& options = {}, const Observation* observation = nullptr)
 {
     const std::string root = findRoot(options.root);
     const std::string path = memoryPathFor(root, options);
@@ -1964,15 +2598,22 @@ inline Memory learn(const Candidate& candidate, const ActionResult& outcome, con
     entry.score = candidate.score;
     entry.ok = outcome.ok;
     entry.detail = outcome.detail;
+    entry.explored = candidate.explored;
     mem.history.push_back(entry);
     if (mem.history.size() > static_cast<size_t>(kHistoryCap))
         mem.history.erase(mem.history.begin(), mem.history.end() - kHistoryCap);
 
     KindStats& ks = mem.stats[candidate.kind];
     ks.tries += 1;
-    if (outcome.ok) ks.wins += 1;
-    else ks.losses += 1;
+    if (outcome.ok) { ks.wins += 1; ks.streak = 0; }
+    else { ks.losses += 1; ks.streak += 1; }
     ks.last = ts;
+
+    ContextStats& cs = mem.contexts[contextKey(candidate.kind, candidate.context)];
+    cs.tries += 1;
+    if (outcome.ok) { cs.wins += 1; cs.streak = 0; }
+    else { cs.losses += 1; cs.streak += 1; }
+    cs.last = ts;
 
     if (outcome.ok) {
         for (auto it = mem.blocked.begin(); it != mem.blocked.end();) {
@@ -1984,6 +2625,7 @@ inline Memory learn(const Candidate& candidate, const ActionResult& outcome, con
         for (auto& b : mem.blocked) {
             if (b.kind == candidate.kind && b.context == candidate.context) {
                 b.failures += 1;
+                b.since = ts; // a failed cooldown retry starts a new cooldown window
                 found = true;
                 break;
             }
@@ -2007,6 +2649,19 @@ inline Memory learn(const Candidate& candidate, const ActionResult& outcome, con
             }
         }
     }
+    if (observation) mem.lastObservation = snapshotFor(*observation, candidate.kind);
+    saveMemory(path, mem);
+    return mem;
+}
+
+// 1.92: saves the observation snapshot when the cycle has nothing to run, so
+// an idle cycle still leaves its observed state in memory.
+inline Memory rememberObservation(const Options& options, const Observation& obs, const std::string& chosenKind)
+{
+    const std::string root = findRoot(options.root);
+    const std::string path = memoryPathFor(root, options);
+    Memory mem = loadMemory(path, nullptr);
+    mem.lastObservation = snapshotFor(obs, chosenKind);
     saveMemory(path, mem);
     return mem;
 }
@@ -2027,21 +2682,33 @@ inline CycleReport run_cycle(const Options& options = {})
     Options opts = options;
     opts.root = root;
     report.observation = observe(opts);
+    const std::string now = report.observation.timestamp;
     const std::string path = memoryPathFor(root, opts);
     const Memory mem = loadMemory(path, nullptr);
     report.candidates = decide(report.observation, &mem);
 
     const Candidate* chosen = nullptr;
+    size_t chosenIndex = 0;
+    bool retry = false;
     if (!root.empty()) {
-        for (const auto& c : report.candidates) {
-            if (isBlocked(mem, c.kind, c.context)) continue;
+        for (size_t i = 0; i < report.candidates.size(); ++i) {
+            const Candidate& c = report.candidates[i];
+            if (isBlockedActive(mem, c.kind, c.context, now)) {
+                report.blockedSkipped += 1;
+                continue;
+            }
             chosen = &c;
+            chosenIndex = i;
+            retry = isBlockedCooled(mem, c.kind, c.context, now);
             break;
         }
     }
     if (chosen) {
         report.chosen = *chosen;
         report.hasChosen = true;
+        report.explored = chosenIndex > 0;
+        report.retried = retry;
+        report.chosen.explored = report.explored || retry;
     }
     if (options.dryRun) {
         report.result = result(false, false, "dry run: no action applied");
@@ -2052,13 +2719,14 @@ inline CycleReport run_cycle(const Options& options = {})
     }
     if (!report.hasChosen) {
         report.result = result(true, false, root.empty() ? "no repo root found" : "nothing to do");
-        report.memory = summarize(mem);
-        report.memory.line = agentLine(mem);
+        const Memory kept = root.empty() ? mem : rememberObservation(opts, report.observation, "nothing to do");
+        report.memory = summarize(kept);
+        report.memory.line = agentLine(kept);
         report.report_line = reportLineFor("nothing to do", report.memory);
         return report;
     }
     report.result = act(report.chosen, opts);
-    const Memory after = learn(report.chosen, report.result, opts);
+    const Memory after = learn(report.chosen, report.result, opts, &report.observation);
     report.memory = summarize(after);
     report.memory.line = agentLine(after);
     report.report_line = reportLineFor(report.chosen.title, report.memory);
@@ -2125,6 +2793,8 @@ inline nlohmann::json observationJson(const Observation& obs)
     };
     j["timestamp"] = obs.timestamp;
     j["root"] = obs.root;
+    j["checks_ok"] = obs.checksOk;
+    j["observe_ms"] = obs.observeMs;
     return j;
 }
 
@@ -2141,12 +2811,22 @@ inline nlohmann::json memorySummaryJson(const MemorySummary& s)
 {
     nlohmann::json perKind = nlohmann::json::object();
     for (const auto& kv : s.per_kind) {
-        const double rate = (static_cast<double>(kv.second.wins) + 1.0)
-            / (static_cast<double>(kv.second.wins) + static_cast<double>(kv.second.losses) + 2.0);
+        const double rate = laplaceRate(kv.second.wins, kv.second.losses);
         perKind[kv.first] = nlohmann::json{
             { "wins", kv.second.wins }, { "losses", kv.second.losses },
             { "tries", kv.second.tries }, { "last", kv.second.last },
-            { "rate", rate }
+            { "rate", rate }, { "streak", kv.second.streak },
+            { "confidence", confidenceFor(kv.second) }
+        };
+    }
+    nlohmann::json contexts = nlohmann::json::object();
+    for (const auto& kv : s.contexts) {
+        contexts[kv.first] = nlohmann::json{
+            { "wins", kv.second.wins }, { "losses", kv.second.losses },
+            { "tries", kv.second.tries }, { "streak", kv.second.streak },
+            { "last", kv.second.last },
+            { "rate", laplaceRate(kv.second.wins, kv.second.losses) },
+            { "confidence", confidenceFor(kv.second.tries) }
         };
     }
     nlohmann::json blocked = nlohmann::json::array();
@@ -2162,15 +2842,28 @@ inline nlohmann::json memorySummaryJson(const MemorySummary& s)
     j["tries"] = s.tries;
     j["blocked"] = s.blocked;
     j["per_kind"] = perKind;
+    j["contexts"] = contexts;
     j["blocked_list"] = blocked;
     j["line"] = s.line;
     if (s.has_last) {
         j["last"] = nlohmann::json{
             { "ts", s.last.ts }, { "kind", s.last.kind }, { "context", s.last.context },
-            { "score", s.last.score }, { "ok", s.last.ok }, { "detail", s.last.detail }
+            { "score", s.last.score }, { "ok", s.last.ok }, { "detail", s.last.detail },
+            { "explored", s.last.explored }
         };
     } else {
         j["last"] = nullptr;
+    }
+    if (s.hasObservation) {
+        const ObservationSnapshot& o = s.lastObservation;
+        j["last_observation"] = nlohmann::json{
+            { "ts", o.ts }, { "version", o.version },
+            { "checks_ok", o.checksOk }, { "checks_total", o.checksTotal },
+            { "tests_total", o.testsTotal }, { "tests_failed", o.testsFailed },
+            { "errors", o.errors }, { "chosen", o.chosen }
+        };
+    } else {
+        j["last_observation"] = nullptr;
     }
     return j;
 }
@@ -2192,6 +2885,9 @@ inline nlohmann::json reportJson(const CycleReport& report)
     j["memory"] = memorySummaryJson(report.memory);
     j["report_line"] = report.report_line;
     j["dry_run"] = report.dryRun;
+    j["explored"] = report.explored;
+    j["retried"] = report.retried;
+    j["blocked_skipped"] = report.blockedSkipped;
     return j;
 }
 

@@ -1,5 +1,35 @@
 # nightfall changelog
 
+## 1.92 - smarter repo agent, cooldown retry, confidence, docs checks
+
+- Repo agent learning: context-aware success rates (`kind + context` stats)
+  and a recency-weighted rate over the last 10 outcomes (newest weight 1,
+  each older one times 0.75). The ranking score uses half context rate and
+  half recency rate, so a fresh failure drops the score faster.
+- Repo agent learning: per-kind and per-context failure streak that resets on
+  success, plus a 6 hour cooldown before a blocked action is retried once.
+  A failed retry restarts the cooldown; a success clears the block.
+- Repo agent rules: when the top ranked action is blocked, the agent runs the
+  next ranked action and marks it as explored. History and JSON reports record
+  `explored`, `retried` and `blocked_skipped`. Idle cycles keep the observation
+  snapshot in memory.
+- Repo agent status: per-kind confidence `tries / (tries + 2)` in
+  `--agent-status` and JSON, context stats in the summary, and the last
+  observation snapshot. The Advanced Repo agent card adds a Confidence row.
+- New checks: `readme_layout` (Layout paths exist and key files are listed),
+  `agent_docs` (Repo agent section lists the CLI, memory file and report
+  format) and `docs_freshness` (offsets and research notes mention the current
+  version). `tests_result` now flags a saved test result from an older version.
+- New actions: `fix_readme_layout` (drops stale Layout lines and adds missing
+  key files) and `fix_agent_docs` (rewrites the README Repo agent section).
+- Observation is faster: offsets.json is parsed once per cycle and the English
+  scan lists and reads its files once. Observation JSON adds `checks_ok` and
+  `observe_ms`.
+- Memory schema stays version 1 and stays compatible with 1.91 files (new
+  fields are optional on load).
+- Preview renders refreshed at 1.92.
+- Version 1.92 everywhere; 8279 checks.
+
 ## 1.91 - repo agent, self-learning checks, UI line
 
 - Repo agent: new `src/agent.hpp` module with `observe`, `decide`, `act`,

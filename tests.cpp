@@ -562,7 +562,7 @@ static void testOffsetsFeed()
 static void testSelfUpdate()
 {
     using namespace app;
-            CHECK(std::string(versionString()) == "1.91");
+            CHECK(std::string(versionString()) == "1.92");
     // 1.10: Simple / Advanced view defaults to Simple and round-trips through config.
     CHECK(app::gSet.advancedView.load() == false);
     // 1.16: null bullet fallback helper + null_aim_fallback persistence.
@@ -828,7 +828,7 @@ static void testSelfUpdate()
         bool parsed = true;
         try { profile = nlohmann::json::parse(profileText); } catch (...) { parsed = false; }
         CHECK(parsed);
-        CHECK(profile.contains("version") && profile["version"] == "1.91");
+        CHECK(profile.contains("version") && profile["version"] == "1.92");
         CHECK(profile.contains("preset"));
         CHECK(profile.contains("settings") && profile["settings"].is_object());
         CHECK(profile["settings"].contains("aim_fov"));
@@ -6272,7 +6272,7 @@ static void testProcessFixture()
     std::filesystem::remove_all(tempDir, ec);
 }
 
-// ---- 1.91: repo agent --------------------------------------------------------
+// ---- 1.91: repo agent, 1.92 upgrades -----------------------------------------
 
 static std::string agentReadAll(const std::filesystem::path& p)
 {
@@ -6313,11 +6313,22 @@ tests.bat        :: headless checks (120 checks, 0 failures at 9.9)
 
 ## Repo agent
 
-nightfall has a small self-learning agent. Memory: `agent-memory.json`. Run: `--agent-run`.
+nightfall has a small self-learning agent. Memory: `agent-memory.json`.
+Commands: `--agent-run`, `--agent-dry-run`, `--agent-status`, `--agent-json`.
+Report line: `agent: Fix README claims · hit rate 67% (4/6) · 1 blocked`.
 
 ## Tested and not tested
 
 - Tested headless: `tests.bat` prints **120 checks, 0 failures** at 9.9.
+
+## Layout
+
+```
+src/selfupdate.cpp   version string
+src/agent.hpp        repo agent
+offsets.json         offsets
+agent-memory.json    agent memory
+```
 )NF";
 }
 
@@ -6351,9 +6362,12 @@ struct AgentFixture {
         std::filesystem::create_directories(root / "third_party" / "imgui", ec);
         std::filesystem::create_directories(root / "third_party" / "json" / "nlohmann", ec);
         agentWriteAll(root / "src" / "selfupdate.cpp", "namespace app {\nconst char* versionString()\n{\n    return \"9.9\";\n}\n}\n");
+        agentWriteAll(root / "src" / "agent.hpp", "// fixture agent header\n");
         agentWriteAll(root / "README.md", agentFixtureReadme());
         agentWriteAll(root / "CHANGELOG.md", "# nightfall changelog\n\n## 9.9 - fixture\n\n- fixture entry.\n\n## 9.8 - old\n\n- old entry.\n");
         agentWriteAll(root / "SECURITY.md", "# Security\n\nOnly the latest release, `v9.9` and newer, gets fixes.\n");
+        agentWriteAll(root / "docs" / "OFFSETS-CURRENT.md", "# Offsets\n\n## 1. 9.9 notes (2026-12-29)\n\nNo new memory offsets were added in 9.9.\n");
+        agentWriteAll(root / "docs" / "RESEARCH-NOTES.md", "# Research\n\n## 9.9 research: fixture\n\nFixture research notes.\n");
         agentWriteAll(root / "offsets.json", agentOffsetsText());
         agentWriteAll(root / "build" / "last-test-result.json", agentFixtureResult(120, 0));
         agentWriteAll(root / ".github" / "workflows" / "release.yml", "name: release\n");
@@ -6516,16 +6530,21 @@ static void testRound34_91()
         CHECK(obs.tests.command == "tests.bat");
         CHECK(obs.timestamp.size() == 20 && obs.timestamp.back() == 'Z');
         CHECK(obs.timestamp[4] == '-' && obs.timestamp[7] == '-' && obs.timestamp[10] == 'T' && obs.timestamp[13] == ':' && obs.timestamp[16] == ':');
-        CHECK(obs.checks.size() == 9);
+        CHECK(obs.checks.size() == 12);
         CHECK(agentCheck(obs, "version_consistency") && agentCheck(obs, "version_consistency")->ok);
         CHECK(agentCheck(obs, "readme_truth") && agentCheck(obs, "readme_truth")->ok);
+        CHECK(agentCheck(obs, "readme_layout") && agentCheck(obs, "readme_layout")->ok);
+        CHECK(agentCheck(obs, "agent_docs") && agentCheck(obs, "agent_docs")->ok);
         CHECK(agentCheck(obs, "offsets_check") && agentCheck(obs, "offsets_check")->ok);
         CHECK(agentCheck(obs, "settings_check") && agentCheck(obs, "settings_check")->ok);
         CHECK(agentCheck(obs, "english_check") && agentCheck(obs, "english_check")->ok);
+        CHECK(agentCheck(obs, "docs_freshness") && agentCheck(obs, "docs_freshness")->ok);
         CHECK(agentCheck(obs, "memory_valid") && !agentCheck(obs, "memory_valid")->ok);
         CHECK(agentCheck(obs, "tests_result") && agentCheck(obs, "tests_result")->ok);
         CHECK(agentCheck(obs, "ci_workflows") && agentCheck(obs, "ci_workflows")->ok);
         CHECK(agentCheck(obs, "deps_vendored") && agentCheck(obs, "deps_vendored")->ok);
+        CHECK(obs.checksOk == 11);
+        CHECK(obs.observeMs >= 0.0);
         CHECK(obs.ci.find("3 of 3 workflows") != std::string::npos);
         CHECK(obs.ci.find("last run unknown") != std::string::npos);
         CHECK(obs.deps.pinned == 2 && obs.deps.missing == 0 && obs.deps.outdated == 0);
@@ -6682,7 +6701,7 @@ static void testRound34_91()
         CHECK(dryReport.report_line == "agent: Repair agent memory \u00b7 hit rate 0% (0/0) \u00b7 0 blocked");
         CHECK(!fileExists(joinPath(fx.root.string(), "agent-memory.json")));
         CHECK(!fileExists(joinPath(fx.root.string(), "offsets.json.tmp")));
-        CHECK(dryReport.observation.checks.size() == 9);
+        CHECK(dryReport.observation.checks.size() == 12);
 
         const CycleReport first = run_cycle(fo);
         CHECK(first.hasChosen);
@@ -6731,7 +6750,12 @@ static void testRound34_91()
         CHECK(rj["memory"]["per_kind"].contains("memory_health"));
         CHECK(rj["observation"]["version"] == "9.9");
         CHECK(rj["observation"]["tests"]["total"] == 120);
-        CHECK(rj["observation"]["checks"].size() == 9);
+        CHECK(rj["observation"]["checks"].size() == 12);
+        CHECK(rj["observation"]["checks_ok"] == 12);
+        CHECK(rj["observation"]["observe_ms"].get<double>() >= 0.0);
+        CHECK(rj.contains("explored") && rj["explored"] == false);
+        CHECK(rj.contains("retried") && rj["retried"] == false);
+        CHECK(rj.contains("blocked_skipped") && rj["blocked_skipped"] == 0);
         CHECK(rj["observation"]["deps"]["pinned"] == 2);
         CHECK(rj["observation"]["errors"].empty());
         const nlohmann::json sj = statusJson(st);
@@ -6993,26 +7017,41 @@ static void testRound34_91()
         saveMemory(fixtureMem, mem);
         const Observation obs = observe(fo);
         CHECK(!agentCheck(obs, "readme_truth")->ok);
-        const CycleReport report = run_cycle(fo);
+        Options blockedOpts = fo;
+        blockedOpts.timestamp = "2026-12-29T21:00:00Z"; // one hour in: still in cooldown
+        const CycleReport report = run_cycle(blockedOpts);
         CHECK(report.hasChosen);
         CHECK(report.chosen.kind == "memory_health");
         CHECK(report.result.ok);
         CHECK(report.memory.blocked == 1);
         CHECK(report.report_line == "agent: Memory health check \u00b7 hit rate 100% (3/3) \u00b7 1 blocked");
+        CHECK(report.explored && !report.retried && report.blockedSkipped == 1);
+        CHECK(report.chosen.explored);
         const Memory after = loadMemory(fixtureMem, nullptr);
         CHECK(after.history.back().kind == "memory_health");
+        CHECK(after.history.back().explored);
         CHECK(isBlocked(after, "fix_readme_truth", "readme_truth"));
-        // With no unblocked candidate the cycle reports nothing to do honestly.
+        CHECK(after.lastObservation.valid && after.lastObservation.chosen == "memory_health");
+        // With no unblocked candidate the cycle reports nothing to do honestly
+        // and still keeps the observation in memory.
         Memory allBlocked;
         allBlocked.blocked.push_back(BlockedEntry{ "fix_readme_truth", "readme_truth", 2, "t" });
         allBlocked.blocked.push_back(BlockedEntry{ "memory_health", "memory_health", 2, "t" });
         allBlocked.stats["fix_readme_truth"] = KindStats{ 0, 2, 2, "t" };
         allBlocked.stats["memory_health"] = KindStats{ 0, 2, 2, "t" };
         saveMemory(fixtureMem, allBlocked);
-        const CycleReport idle = run_cycle(fo);
+        Options idleOpts = fo;
+        idleOpts.timestamp = "2026-12-29T21:00:00Z";
+        const CycleReport idle = run_cycle(idleOpts);
         CHECK(!idle.hasChosen);
         CHECK(idle.result.ok && !idle.result.changed);
         CHECK(idle.report_line == "agent: nothing to do \u00b7 hit rate 0% (0/4) \u00b7 2 blocked");
+        CHECK(idle.blockedSkipped == 2);
+        CHECK(idle.memory.hasObservation && idle.memory.lastObservation.chosen == "nothing to do");
+        const Memory kept = loadMemory(fixtureMem, nullptr);
+        CHECK(kept.lastObservation.valid && kept.lastObservation.version == "9.9");
+        CHECK(kept.lastObservation.checksTotal == 12 && kept.lastObservation.testsTotal == 150);
+        CHECK(kept.history.empty());
         agentWriteAll(resultPath, agentFixtureResult(120, 0));
     }
 
@@ -7029,8 +7068,8 @@ static void testRound34_91()
         const std::string savedMemory = hadMemory ? agentReadAll(realMemPath) : std::string();
         const Observation obs = observe(Options{ realRoot, "", false, "" });
         CHECK(obs.version == std::string(app::versionString()));
-        CHECK(obs.version == "1.91");
-        CHECK(obs.checks.size() == 9);
+        CHECK(obs.version == "1.92");
+        CHECK(obs.checks.size() == 12);
         for (const auto& c : obs.checks) {
             if (c.name == "memory_valid" && !hadMemory) continue;
             CHECK(c.ok);
@@ -7038,11 +7077,15 @@ static void testRound34_91()
         CHECK(obs.ci.find("3 of 3 workflows") != std::string::npos);
         CHECK(obs.deps.pinned == 2 && obs.deps.missing == 0);
         CHECK(obs.errors.size() <= 10);
-        CHECK(agentCheck(obs, "version_consistency")->detail.find("1.91") != std::string::npos);
+        CHECK(agentCheck(obs, "version_consistency")->detail.find("1.92") != std::string::npos);
         CHECK(agentCheck(obs, "offsets_check")->ok);
         CHECK(agentCheck(obs, "settings_check")->ok);
         CHECK(agentCheck(obs, "english_check")->ok);
         CHECK(agentCheck(obs, "readme_truth")->ok);
+        CHECK(agentCheck(obs, "readme_layout")->ok);
+        CHECK(agentCheck(obs, "agent_docs")->ok);
+        CHECK(agentCheck(obs, "docs_freshness")->ok);
+        CHECK(obs.observeMs >= 0.0);
         if (obs.tests.known) {
             CHECK(obs.tests.total > 7000);
             CHECK(obs.tests.failed == 0);
@@ -7072,6 +7115,12 @@ static void testRound34_91()
         CHECK(after.history.back().ok);
         CHECK(after.stats.count(report.chosen.kind) == 1);
         CHECK(after.stats.at(report.chosen.kind).wins >= 1);
+        CHECK(after.lastObservation.valid);
+        CHECK(after.lastObservation.version == "1.92");
+        CHECK(after.lastObservation.checksTotal == 12);
+        CHECK(after.lastObservation.checksOk == 12);
+        CHECK(after.lastObservation.chosen == report.chosen.kind);
+        CHECK(after.contexts.count(contextKey(report.chosen.kind, report.chosen.context)) == 1);
         CHECK(panelLine(realRoot).rfind("agent: ", 0) == 0);
         // Put the committed memory back exactly as it was.
         if (hadMemory) agentWriteAll(realMemPath, savedMemory);
@@ -7085,6 +7134,392 @@ static void testRound34_91()
     {
         std::error_code ec;
         std::filesystem::remove_all(tmpDir, ec);
+    }
+}
+
+// ---- 1.92: repo agent upgrades ----------------------------------------------
+
+static void testRound35_92()
+{
+    using namespace agent;
+
+    // ISO timestamps and cooldown math.
+    {
+        long long e0 = 0, e1 = 0, e2 = 0;
+        CHECK(isoToEpoch("1970-01-01T00:00:00Z", e0) && e0 == 0);
+        CHECK(isoToEpoch("2026-12-29T20:00:00Z", e1));
+        CHECK(isoToEpoch("2026-12-30T02:00:00Z", e2));
+        CHECK(e2 - e1 == 6LL * 3600LL);
+        CHECK(isoToEpoch("2024-02-29T23:59:59Z", e1) && isoToEpoch("2024-03-01T00:00:01Z", e2));
+        CHECK(e2 - e1 == 2);
+        CHECK(!isoToEpoch("t", e1));
+        CHECK(!isoToEpoch("", e1));
+        CHECK(!isoToEpoch("2026-13-40T99:99:99Z", e1));
+        CHECK(kBlockCooldownSeconds == 6 * 60 * 60);
+    }
+
+    // 1.92: recency-weighted rate reacts faster than the lifetime Laplace rate.
+    {
+        Memory m;
+        CHECK(recentRateFor(m, "k") == 0.5);
+        CHECK(effectiveRateFor(m, "k", "ctx") == 0.5);
+        Candidate c;
+        c.kind = "k";
+        c.context = "ctx";
+        c.base = 0.9;
+        c.score = scoreFor(c.base, m, c.kind, c.context);
+        CHECK_NEAR(c.score, 0.9 * 0.625, 1e-9);
+
+        const std::filesystem::path dir = std::filesystem::temp_directory_path() / "nightfall-agent-r35";
+        {
+            std::error_code ec;
+            std::filesystem::remove_all(dir, ec);
+            std::filesystem::create_directories(dir, ec);
+        }
+        const std::string memPath = (dir / "agent-memory.json").string();
+        Options o;
+        o.root = dir.string();
+        o.memoryPath = memPath;
+        for (int i = 0; i < 5; ++i) {
+            o.timestamp = "2026-12-29T20:0" + std::to_string(i) + ":00Z";
+            m = learn(c, result(true, true, "ok"), o);
+        }
+        const double afterWinsRate = rateFor(m, "k");
+        const double afterWinsEff = effectiveRateFor(m, "k", "ctx");
+        const double recentAfterWins = recentRateFor(m, "k", "ctx");
+        CHECK_NEAR(afterWinsRate, 6.0 / 7.0, 1e-9);
+        CHECK_NEAR(recentAfterWins, (3.05078125 + 1.0) / (3.05078125 + 2.0), 1e-9);
+        CHECK_NEAR(afterWinsEff, 0.5 * afterWinsRate + 0.5 * recentAfterWins, 1e-9);
+        CHECK(afterWinsEff > 0.75 && afterWinsEff < afterWinsRate);
+        CHECK(m.stats.at("k").streak == 0);
+        CHECK(m.contexts.at("k@ctx").tries == 5);
+
+        o.timestamp = "2026-12-29T20:06:00Z";
+        m = learn(c, result(false, false, "failed"), o);
+        const double afterLossRate = rateFor(m, "k");
+        const double afterLossEff = effectiveRateFor(m, "k", "ctx");
+        CHECK_NEAR(afterLossRate, 6.0 / 8.0, 1e-9);
+        CHECK_NEAR(recentRateFor(m, "k", "ctx"), (2.2880859375 + 1.0) / (2.2880859375 + 1.0 + 2.0), 1e-9);
+        CHECK_NEAR(afterLossEff, 0.5 * afterLossRate + 0.5 * recentRateFor(m, "k", "ctx"), 1e-9);
+        CHECK(afterLossEff < afterLossRate);
+        CHECK(scoreFor(0.9, m, "k", "ctx") < scoreFor(0.9, m, "k"));
+        // Failure streak grows on losses and resets on a success.
+        CHECK(m.stats.at("k").streak == 1);
+        CHECK(m.contexts.at("k@ctx").streak == 1);
+        o.timestamp = "2026-12-29T20:07:00Z";
+        m = learn(c, result(false, false, "failed again"), o);
+        CHECK(m.stats.at("k").streak == 2);
+        CHECK(m.contexts.at("k@ctx").streak == 2);
+        CHECK(m.blocked.size() == 1);
+        o.timestamp = "2026-12-29T20:08:00Z";
+        m = learn(c, result(true, true, "fixed"), o);
+        CHECK(m.stats.at("k").streak == 0);
+        CHECK(m.contexts.at("k@ctx").streak == 0);
+        CHECK(m.blocked.empty());
+
+        // Recency window keeps the 10 newest outcomes for the kind and context.
+        Memory win;
+        win.history.push_back(HistoryEntry{ "t", "k", "c", 0.5, false, "old loss" });
+        for (int i = 0; i < kRecencyWindow; ++i)
+            win.history.push_back(HistoryEntry{ "t", "k", "c", 0.5, true, "win" });
+        double wSum = 0.0, weight = 1.0;
+        for (int i = 0; i < kRecencyWindow; ++i) { wSum += weight; weight *= kRecencyDecay; }
+        CHECK_NEAR(recentRateFor(win, "k", "c"), (wSum + 1.0) / (wSum + 2.0), 1e-9);
+        // A fresh loss weighs more than an old one inside the window.
+        Memory freshLoss = win;
+        freshLoss.history.back().ok = false;
+        CHECK(recentRateFor(freshLoss, "k", "c") < recentRateFor(win, "k", "c"));
+        std::error_code ec;
+        std::filesystem::remove_all(dir, ec);
+    }
+
+    // 1.92: context-aware success rates, persistence and 1.91 memory compat.
+    {
+        const std::filesystem::path dir = std::filesystem::temp_directory_path() / "nightfall-agent-r35-ctx";
+        std::error_code ec;
+        std::filesystem::remove_all(dir, ec);
+        std::filesystem::create_directories(dir, ec);
+        const std::string memPath = (dir / "agent-memory.json").string();
+        Options o;
+        o.root = dir.string();
+        o.memoryPath = memPath;
+        Candidate a;
+        a.kind = "fix_english_text";
+        a.context = "docs";
+        a.base = 0.85;
+        Candidate b = a;
+        b.context = "source";
+        Memory m;
+        for (int i = 0; i < 3; ++i) {
+            o.timestamp = "2026-12-29T20:1" + std::to_string(i) + ":00Z";
+            m = learn(a, result(true, true, "ok"), o);
+        }
+        o.timestamp = "2026-12-29T20:20:00Z";
+        m = learn(b, result(false, false, "manual"), o);
+        CHECK_NEAR(contextRateFor(m, "fix_english_text", "docs"), 4.0 / 5.0, 1e-9);
+        CHECK_NEAR(contextRateFor(m, "fix_english_text", "source"), 1.0 / 3.0, 1e-9);
+        CHECK_NEAR(rateFor(m, "fix_english_text"), 4.0 / 6.0, 1e-9);
+        CHECK(effectiveRateFor(m, "fix_english_text", "docs") > effectiveRateFor(m, "fix_english_text", "source"));
+        CHECK(scoreFor(0.85, m, "fix_english_text", "docs") > scoreFor(0.85, m, "fix_english_text", "source"));
+        CHECK(contextRateFor(m, "fix_english_text", "never_seen") == rateFor(m, "fix_english_text"));
+        CHECK(effectiveRateFor(m, "fix_english_text", "") == rateFor(m, "fix_english_text"));
+        bool ok = false;
+        const Memory loaded = loadMemory(memPath, &ok);
+        CHECK(ok);
+        CHECK(loaded.contexts.size() == 2);
+        CHECK(loaded.contexts.at("fix_english_text@docs").wins == 3);
+        CHECK(loaded.contexts.at("fix_english_text@source").losses == 1);
+        CHECK_NEAR(contextRateFor(loaded, "fix_english_text", "docs"), 4.0 / 5.0, 1e-9);
+        const nlohmann::json j = nlohmann::json::parse(agentReadAll(memPath));
+        CHECK(j["contexts"]["fix_english_text@docs"]["wins"] == 3);
+        CHECK(j["contexts"]["fix_english_text@source"]["losses"] == 1);
+        CHECK(j["stats"]["fix_english_text"].contains("streak"));
+        CHECK(j["stats"]["fix_english_text"]["streak"] == 1);
+        CHECK(j["contexts"]["fix_english_text@source"]["streak"] == 1);
+        // Memory written by 1.91 (no contexts, streak or last_observation) still loads.
+        agentWriteAll(memPath, "{\"version\":1,\"stats\":{\"memory_health\":{\"wins\":2,\"losses\":0,\"tries\":2,\"last\":\"2026-12-29T23:13:04Z\"}},\"blocked\":[],\"history\":[{\"ts\":\"2026-12-29T23:13:04Z\",\"kind\":\"memory_health\",\"context\":\"memory_health\",\"score\":0.15,\"ok\":true,\"detail\":\"healthy\"}]}");
+        std::string why;
+        const Memory legacy = loadMemory(memPath, &ok, &why);
+        CHECK(ok && why.empty());
+        CHECK(legacy.stats.at("memory_health").wins == 2);
+        CHECK(legacy.stats.at("memory_health").streak == 0);
+        CHECK(legacy.contexts.empty());
+        CHECK(!legacy.lastObservation.valid);
+        CHECK(legacy.history.size() == 1 && !legacy.history[0].explored);
+        CHECK_NEAR(rateFor(legacy, "memory_health"), 3.0 / 4.0, 1e-9);
+        std::filesystem::remove_all(dir, ec);
+    }
+
+    // 1.92: cooldown, exploration of the next action and one retry after cooldown.
+    {
+        AgentFixture fx;
+        fx.make();
+        Options fo;
+        fo.root = fx.root.string();
+        const std::string memPath = joinPath(fo.root, "agent-memory.json");
+
+        Memory seed;
+        seed.stats["memory_health"] = KindStats{ 1, 0, 1, "2026-12-29T19:00:00Z" };
+        seed.contexts["memory_health@memory_health"] = ContextStats{ 1, 0, 1, 0, "2026-12-29T19:00:00Z" };
+        seed.history.push_back(HistoryEntry{ "2026-12-29T19:00:00Z", "memory_health", "memory_health", 0.15, true, "healthy" });
+        seed.blocked.push_back(BlockedEntry{ "fix_readme_truth", "readme_truth", 2, "2026-12-29T20:00:00Z" });
+        saveMemory(memPath, seed);
+
+        CHECK(isBlocked(seed, "fix_readme_truth", "readme_truth"));
+        CHECK(isBlockedActive(seed, "fix_readme_truth", "readme_truth", "2026-12-29T21:00:00Z"));
+        CHECK(!isBlockedCooled(seed, "fix_readme_truth", "readme_truth", "2026-12-29T21:00:00Z"));
+        CHECK(blockCooldownRemainingSeconds(seed, "fix_readme_truth", "readme_truth", "2026-12-29T21:00:00Z") == 5LL * 3600LL);
+        CHECK(isBlockedActive(seed, "fix_readme_truth", "readme_truth", "2026-12-30T01:59:59Z"));
+        CHECK(!isBlockedActive(seed, "fix_readme_truth", "readme_truth", "2026-12-30T02:00:00Z"));
+        CHECK(isBlockedCooled(seed, "fix_readme_truth", "readme_truth", "2026-12-30T02:00:00Z"));
+        CHECK(blockCooldownRemainingSeconds(seed, "fix_readme_truth", "readme_truth", "2026-12-30T02:00:00Z") == 0);
+        CHECK(!isBlockedActive(seed, "fix_readme_truth", "other", "2026-12-29T21:00:00Z"));
+        Memory badSince = seed;
+        badSince.blocked[0].since = "not a date";
+        CHECK(isBlockedActive(badSince, "fix_readme_truth", "readme_truth", "2026-12-30T03:00:00Z"));
+        CHECK(!isBlockedCooled(badSince, "fix_readme_truth", "readme_truth", "2026-12-30T03:00:00Z"));
+
+        // Break the README count so fix_readme_truth is the top action.
+        agentWriteAll(fx.root / "build" / "last-test-result.json", agentFixtureResult(150, 0));
+        const Observation obs = observe(fo);
+        CHECK(!agentCheck(obs, "readme_truth")->ok);
+        const std::vector<Candidate> ranked = decide(obs, &seed);
+        CHECK(ranked.size() >= 2 && ranked.front().kind == "fix_readme_truth");
+
+        // At 21:00 the top action is in cooldown: the next action runs, flagged explored.
+        Options early = fo;
+        early.timestamp = "2026-12-29T21:00:00Z";
+        const CycleReport skipped = run_cycle(early);
+        CHECK(skipped.hasChosen && skipped.chosen.kind == "memory_health");
+        CHECK(skipped.explored && !skipped.retried && skipped.blockedSkipped == 1);
+        CHECK(skipped.chosen.explored);
+        CHECK(skipped.result.ok);
+        const Memory afterEarly = loadMemory(memPath, nullptr);
+        CHECK(afterEarly.history.back().kind == "memory_health");
+        CHECK(afterEarly.history.back().explored);
+        CHECK(isBlocked(afterEarly, "fix_readme_truth", "readme_truth"));
+        CHECK(afterEarly.lastObservation.valid && afterEarly.lastObservation.checksOk == 11);
+
+        // After the 6 hour cooldown the blocked action is retried once and succeeds.
+        Options later = fo;
+        later.timestamp = "2026-12-30T03:00:00Z";
+        const CycleReport retried = run_cycle(later);
+        CHECK(retried.hasChosen && retried.chosen.kind == "fix_readme_truth");
+        CHECK(!retried.explored && retried.retried && retried.chosen.explored);
+        CHECK(retried.result.ok && retried.result.changed);
+        const Memory afterRetry = loadMemory(memPath, nullptr);
+        CHECK(!isBlocked(afterRetry, "fix_readme_truth", "readme_truth"));
+        CHECK(afterRetry.blocked.empty());
+        CHECK(afterRetry.history.back().kind == "fix_readme_truth" && afterRetry.history.back().explored);
+        CHECK(afterRetry.stats.at("fix_readme_truth").wins == 1 && afterRetry.stats.at("fix_readme_truth").streak == 0);
+        CHECK(agentCheck(observe(fo), "readme_truth")->ok);
+
+        // A failed retry after cooldown restarts the cooldown window.
+        const std::string failPath = (fx.root / "fail-memory.json").string();
+        Candidate bad;
+        bad.kind = "fix_english_text";
+        bad.context = "english_check";
+        bad.base = 0.85;
+        Options lo;
+        lo.root = fo.root;
+        lo.memoryPath = failPath;
+        lo.timestamp = "2026-12-29T20:00:00Z";
+        Memory fm = learn(bad, result(false, false, "manual"), lo);
+        CHECK(fm.blocked.empty() && fm.stats.at("fix_english_text").streak == 1);
+        lo.timestamp = "2026-12-29T20:01:00Z";
+        fm = learn(bad, result(false, false, "manual"), lo);
+        CHECK(fm.blocked.size() == 1 && fm.blocked[0].failures == 2 && fm.blocked[0].since == "2026-12-29T20:00:00Z");
+        lo.timestamp = "2026-12-30T02:30:00Z";
+        fm = learn(bad, result(false, false, "still manual"), lo);
+        CHECK(fm.blocked.size() == 1 && fm.blocked[0].failures == 3);
+        CHECK(fm.blocked[0].since == "2026-12-30T02:30:00Z");
+        CHECK(isBlockedActive(fm, "fix_english_text", "english_check", "2026-12-30T03:00:00Z"));
+        CHECK(isBlockedCooled(fm, "fix_english_text", "english_check", "2026-12-30T08:30:00Z"));
+        CHECK(fm.stats.at("fix_english_text").streak == 3);
+        CHECK(fm.contexts.at("fix_english_text@english_check").streak == 3);
+        fx.cleanup();
+    }
+
+    // 1.92: new checks and actions (readme_layout, agent_docs, docs_freshness, test version).
+    {
+        AgentFixture fx;
+        fx.make();
+        Options fo;
+        fo.root = fx.root.string();
+        const std::filesystem::path readmePath = fx.root / "README.md";
+        const std::filesystem::path researchPath = fx.root / "docs" / "RESEARCH-NOTES.md";
+        const std::filesystem::path resultPath = fx.root / "build" / "last-test-result.json";
+
+        // readme_layout: stale path and missing key file.
+        std::string readme = agentReadAll(readmePath);
+        agentReplaceOnce(readme, "src/agent.hpp        repo agent\n", "src/agent.hpp        repo agent\nsrc/ghost.hpp       not real\n");
+        agentReplaceOnce(readme, "offsets.json         offsets\n", "");
+        agentWriteAll(readmePath, readme);
+        Observation obs = observe(fo);
+        CHECK(!agentCheck(obs, "readme_layout")->ok);
+        CHECK(agentCheck(obs, "readme_layout")->detail.find("src/ghost.hpp") != std::string::npos);
+        CHECK(agentCheck(obs, "readme_layout")->detail.find("offsets.json") != std::string::npos);
+        Candidate fixLayout = agentCandidate(obs, "fix_readme_layout");
+        CHECK(fixLayout.kind == "fix_readme_layout" && fixLayout.title == "Fix README layout");
+        CHECK(fixLayout.context == "readme_layout");
+        CHECK_NEAR(fixLayout.base, 0.83, 1e-9);
+        Options dry = fo;
+        dry.dryRun = true;
+        const std::string beforeLayout = agentReadAll(readmePath);
+        const ActionResult layoutDry = act(fixLayout, dry);
+        CHECK(layoutDry.ok && layoutDry.changed);
+        CHECK(layoutDry.detail.find("dry run") != std::string::npos);
+        CHECK(agentReadAll(readmePath) == beforeLayout);
+        const ActionResult layoutFix = act(fixLayout, fo);
+        CHECK(layoutFix.ok && layoutFix.changed);
+        const std::string fixedReadme = agentReadAll(readmePath);
+        CHECK(fixedReadme.find("src/ghost.hpp") == std::string::npos);
+        CHECK(fixedReadme.find("offsets.json         version-dependent numbers") != std::string::npos);
+        CHECK(fixedReadme.find("agent-memory.json    agent memory") != std::string::npos);
+        CHECK(agentCheck(observe(fo), "readme_layout")->ok);
+        const ActionResult layoutAgain = act(fixLayout, fo);
+        CHECK(layoutAgain.ok && !layoutAgain.changed);
+
+        // agent_docs: missing CLI tokens in the Repo agent section.
+        readme = agentReadAll(readmePath);
+        const size_t sec = readme.find("## Repo agent");
+        const size_t next = readme.find("\n## ", sec + 3);
+        std::string thin = readme.substr(0, sec) + "## Repo agent\n\nOld notes only.\n" + readme.substr(next + 1);
+        agentWriteAll(readmePath, thin);
+        obs = observe(fo);
+        CHECK(!agentCheck(obs, "agent_docs")->ok);
+        CHECK(agentCheck(obs, "agent_docs")->detail.find("--agent-run") != std::string::npos);
+        Candidate fixDocs = agentCandidate(obs, "fix_agent_docs");
+        CHECK(fixDocs.kind == "fix_agent_docs" && fixDocs.title == "Refresh Repo agent docs");
+        CHECK_NEAR(fixDocs.base, 0.79, 1e-9);
+        const ActionResult docsDry = act(fixDocs, dry);
+        CHECK(docsDry.ok && docsDry.changed && docsDry.detail.find("dry run") != std::string::npos);
+        CHECK(agentReadAll(readmePath) == thin);
+        const ActionResult docsFix = act(fixDocs, fo);
+        CHECK(docsFix.ok && docsFix.changed);
+        const std::string docsFixed = agentReadAll(readmePath);
+        CHECK(docsFixed.find("--agent-json") != std::string::npos);
+        CHECK(docsFixed.find("hit rate") != std::string::npos);
+        CHECK(docsFixed.find("## Layout") != std::string::npos);
+        CHECK(agentCheck(observe(fo), "agent_docs")->ok);
+        CHECK(agentCheck(observe(fo), "readme_layout")->ok);
+        CHECK(!act(fixDocs, fo).changed);
+
+        // docs_freshness: both docs must mention the current version.
+        const std::string goodResearch = agentReadAll(researchPath);
+        agentWriteAll(researchPath, "# Research\n\n## 9.8 research: old\n\nOld notes.\n");
+        obs = observe(fo);
+        CHECK(!agentCheck(obs, "docs_freshness")->ok);
+        CHECK(agentCheck(obs, "docs_freshness")->detail.find("9.9 research") != std::string::npos);
+        CHECK(obs.errors.size() >= 1);
+        CHECK(agentCandidate(obs, "docs_freshness").kind.empty());
+        agentWriteAll(researchPath, goodResearch);
+        CHECK(agentCheck(observe(fo), "docs_freshness")->ok);
+
+        // tests_result: a stale saved version is reported and never faked.
+        const std::string goodResult = agentReadAll(resultPath);
+        nlohmann::json stale = nlohmann::json::parse(goodResult);
+        stale["version"] = "9.8";
+        agentWriteAll(resultPath, stale.dump(2) + "\n");
+        obs = observe(fo);
+        CHECK(obs.tests.known && obs.tests.version == "9.8");
+        CHECK(!agentCheck(obs, "tests_result")->ok);
+        CHECK(agentCheck(obs, "tests_result")->detail.find("from 9.8") != std::string::npos);
+        CHECK(obs.errors.size() >= 1);
+        CHECK(agentCandidate(obs, "fix_failing_tests").kind.empty());
+        Candidate staleFix;
+        staleFix.kind = "fix_failing_tests";
+        staleFix.context = "tests_result";
+        const ActionResult staleAct = act(staleFix, fo);
+        CHECK(!staleAct.ok && !staleAct.changed);
+        CHECK(staleAct.detail.find("tests.bat") != std::string::npos);
+        agentWriteAll(resultPath, goodResult);
+        CHECK(agentCheck(observe(fo), "tests_result")->ok);
+        fx.cleanup();
+    }
+
+    // 1.92: per-kind confidence in status and JSON, observation snapshot.
+    {
+        CHECK(confidenceFor(0) == 0.0);
+        CHECK_NEAR(confidenceFor(1), 1.0 / 3.0, 1e-9);
+        CHECK_NEAR(confidenceFor(2), 0.5, 1e-9);
+        CHECK_NEAR(confidenceFor(4), 4.0 / 6.0, 1e-9);
+        KindStats ks;
+        ks.tries = 3;
+        CHECK_NEAR(confidenceFor(ks), 0.6, 1e-9);
+        Memory mem;
+        mem.stats["fix_readme_truth"] = KindStats{ 3, 1, 4, "ts", 0 };
+        mem.stats["memory_health"] = KindStats{ 1, 0, 1, "ts", 0 };
+        mem.contexts["fix_readme_truth@readme_truth"] = ContextStats{ 3, 1, 4, 0, "ts" };
+        mem.history.push_back(HistoryEntry{ "ts", "memory_health", "memory_health", 0.15, true, "healthy" });
+        mem.lastObservation = ObservationSnapshot{ true, "ts", "9.9", 11, 12, 120, 0, 1, "memory_health" };
+        const MemorySummary s = summarize(mem);
+        CHECK_NEAR(s.confidence.at("fix_readme_truth"), 4.0 / 6.0, 1e-9);
+        CHECK_NEAR(s.confidence.at("memory_health"), 1.0 / 3.0, 1e-9);
+        CHECK(s.contexts.size() == 1);
+        CHECK(s.hasObservation && s.lastObservation.checksOk == 11);
+        const nlohmann::json sj = memorySummaryJson(s);
+        CHECK(sj["per_kind"]["fix_readme_truth"].contains("confidence"));
+        CHECK(sj["per_kind"]["fix_readme_truth"].contains("streak"));
+        CHECK_NEAR(sj["per_kind"]["fix_readme_truth"]["confidence"].get<double>(), 4.0 / 6.0, 1e-9);
+        CHECK(sj["per_kind"]["memory_health"]["confidence"].get<double>() < sj["per_kind"]["fix_readme_truth"]["confidence"].get<double>());
+        CHECK(sj["contexts"].contains("fix_readme_truth@readme_truth"));
+        CHECK(sj["contexts"]["fix_readme_truth@readme_truth"]["tries"] == 4);
+        CHECK(sj["last_observation"]["checks_total"] == 12);
+        CHECK(sj["last_observation"]["chosen"] == "memory_health");
+        CHECK(sj["last"]["explored"] == false);
+
+        AgentFixture fx;
+        fx.make();
+        CHECK(confidenceLine(fx.root.string()) == "no tries yet");
+        Memory cf;
+        cf.stats["memory_health"] = KindStats{ 2, 0, 2, "ts", 0 };
+        cf.stats["fix_readme_truth"] = KindStats{ 3, 1, 4, "ts", 0 };
+        saveMemory(joinPath(fx.root.string(), "agent-memory.json"), cf);
+        const std::string line = confidenceLine(fx.root.string());
+        CHECK(line.find("Fix README claims 67%") != std::string::npos);
+        CHECK(line.find("Memory health check 50%") != std::string::npos);
+        fx.cleanup();
     }
 }
 
@@ -7146,6 +7581,7 @@ int main(int argc, char** argv)
     testRound32_89();
     testRound33_90();
     testRound34_91(); // 1.91: repo agent
+    testRound35_92(); // 1.92: repo agent upgrades
     // 1.70: offsets refresh schedule while waiting for the game.
     {
         CHECK(!nf::offsetsRefreshDue(0, false));

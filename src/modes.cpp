@@ -36,7 +36,7 @@ void printUsage()
         "  nightfall --verify-update check + download + SHA256 verify the latest exe, write nothing\n"
         "  nightfall --agent-run     run one repo agent cycle (observe, decide, act, learn)\n"
         "  nightfall --agent-dry-run observe and decide, change no files and no memory\n"
-        "  nightfall --agent-status  print the repo agent memory summary and hit rate\n"
+        "  nightfall --agent-status  print the repo agent memory summary, confidence and hit rate\n"
         "  nightfall --agent-json    machine-readable output (with --agent-run, --agent-dry-run or --agent-status)\n"
         "  nightfall --agent-reset   archive agent-memory.json and start fresh\n"
         "  nightfall --agent-root DIR  point the agent at another repo checkout\n"

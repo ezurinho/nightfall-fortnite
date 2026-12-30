@@ -92,6 +92,7 @@ bool parseFlags(int argc, char** argv, Flags& flags)
 
 // 1.91: repo agent CLI. Same commands as every ezurinho repo:
 //   --agent-run, --agent-dry-run, --agent-status, --agent-json, --agent-reset.
+// 1.92: status shows per-kind confidence, streaks and the last observation.
 int runAgentCli(const Flags& flags)
 {
     agent::Options opts;
@@ -135,6 +136,9 @@ int runAgentCli(const Flags& flags)
                     report.result.ok ? "ok" : "failed", report.result.changed ? " (changed)" : "",
                     report.result.detail.c_str());
             }
+            if (report.explored) std::printf("  explored: a higher ranked action is blocked, ran the next one\n");
+            if (report.retried) std::printf("  retried: blocked action past its cooldown window\n");
+            if (report.blockedSkipped > 0) std::printf("  skipped %d blocked action(s)\n", report.blockedSkipped);
             if (report.dryRun) std::printf("  dry run: no files or memory changed\n");
         }
         if (flags.agentDryRun) return 0;
@@ -148,22 +152,31 @@ int runAgentCli(const Flags& flags)
     std::printf("%s\n", summary.line.c_str());
     std::printf("  wins %d, tries %d, blocked %d\n", summary.wins, summary.tries, summary.blocked);
     for (const auto& kv : summary.per_kind) {
-        const double rate = (static_cast<double>(kv.second.wins) + 1.0)
-            / (static_cast<double>(kv.second.wins) + static_cast<double>(kv.second.losses) + 2.0);
-        std::printf("  %-26s wins %d losses %d tries %d rate %d%%\n", kv.first.c_str(),
-            kv.second.wins, kv.second.losses, kv.second.tries,
-            static_cast<int>(std::lround(rate * 100.0)));
+        const double rate = agent::laplaceRate(kv.second.wins, kv.second.losses);
+        const double confidence = agent::confidenceFor(kv.second);
+        std::printf("  %-26s wins %d losses %d tries %d rate %d%% confidence %d%% streak %d\n",
+            kv.first.c_str(), kv.second.wins, kv.second.losses, kv.second.tries,
+            static_cast<int>(std::lround(rate * 100.0)),
+            static_cast<int>(std::lround(confidence * 100.0)), kv.second.streak);
     }
     for (const auto& b : summary.blocked_list) {
         std::printf("  blocked: %s (%s) failures %d since %s\n", b.kind.c_str(), b.context.c_str(),
             b.failures, b.since.c_str());
     }
     if (summary.has_last) {
-        std::printf("  last: %s %s (%s) score %.3f - %s\n", summary.last.ts.c_str(),
+        std::printf("  last: %s %s (%s) score %.3f%s - %s\n", summary.last.ts.c_str(),
             summary.last.kind.c_str(), summary.last.ok ? "ok" : "failed", summary.last.score,
-            summary.last.detail.c_str());
+            summary.last.explored ? " explored" : "", summary.last.detail.c_str());
     } else {
         std::printf("  last: none\n");
+    }
+    if (summary.hasObservation) {
+        const agent::ObservationSnapshot& o = summary.lastObservation;
+        std::printf("  observation: %s version %s checks %d/%d tests %d (%d failed) chosen %s\n",
+            o.ts.c_str(), o.version.c_str(), o.checksOk, o.checksTotal, o.testsTotal,
+            o.testsFailed, o.chosen.c_str());
+    } else {
+        std::printf("  observation: none\n");
     }
     return 0;
 }
