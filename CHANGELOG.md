@@ -1,5 +1,23 @@
 # nightfall changelog
 
+## 1.94 - smarter repo agent, time-aware recency, release workflow check, docs sync
+
+- Repo agent learning: the recency-weighted rate now fades old outcomes by
+  age with a 7 day half-life when the cycle time is known. Fresh wins and
+  losses lead the recent rate, and a 60 day old outcome almost disappears.
+- Repo agent status: per-kind lines and JSON add the recent rate
+  (`recent NN%` and `recent_rate`).
+- New check: `release_workflow_truth` (check only). The release workflow must
+  run tests.bat and build.bat, check the exe version, sign the checksums, build
+  notes from CHANGELOG and publish the 5 assets, and both tools scripts must
+  exist. 16 checks total.
+- New action: `fix_docs_freshness`. It appends a short version notes section to
+  the docs that lack the current version marker, append only and idempotent.
+  13 actions total.
+- Docs: README, CHANGELOG, SECURITY, offsets notes and research notes updated.
+- Preview renders refreshed at 1.94.
+- Version 1.94 everywhere; 8490 checks.
+
 ## 1.93 - smarter repo agent, confidence blend, cooldown backoff, hygiene checks
 
 - Repo agent learning: the effective rate now blends the context-aware Laplace

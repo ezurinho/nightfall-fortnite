@@ -58,6 +58,7 @@ constexpr int kBlockCooldownSeconds = 6 * 60 * 60; // 6 hours before a blocked a
 constexpr int kMaxBlockCooldownSeconds = 48 * 60 * 60; // 1.93: backoff cap after failed retries
 constexpr double kStreakPenalty = 0.08; // 1.93: score cut per recent failure
 constexpr int kStreakPenaltyCap = 2;    // 1.93: at most two steps of streak penalty
+constexpr int kRecencyHalfLifeHours = 24 * 7; // 1.94: old outcomes fade with a 7 day half-life
 
 // ---- basic helpers ----------------------------------------------------------
 
@@ -395,6 +396,7 @@ struct MemorySummary {
     std::map<std::string, KindStats> per_kind;
     std::map<std::string, ContextStats> contexts;
     std::map<std::string, double> confidence; // 1.92: per-kind confidence
+    std::map<std::string, double> recent;     // 1.94: recent time-weighted rate per kind
     std::vector<BlockedEntry> blocked_list;
     bool has_last = false;
     HistoryEntry last;
@@ -694,15 +696,25 @@ inline double contextRateFor(const Memory& mem, const std::string& kind, const s
 // 1.92: recency-weighted rate over the last kRecencyWindow outcomes for kind
 // (and context when given). The newest outcome has weight 1 and each older one
 // is multiplied by kRecencyDecay, with the same Laplace prior.
-inline double recentRateFor(const Memory& mem, const std::string& kind, const std::string& context = {})
+// 1.94: when `now` is a valid ISO UTC time, each outcome also fades with its
+// age (7 day half-life), so old wins and losses stop pulling the rate.
+inline double recentRateFor(const Memory& mem, const std::string& kind, const std::string& context = {}, const std::string& now = {})
 {
+    long long nowEpoch = 0;
+    const bool hasNow = !now.empty() && isoToEpoch(now, nowEpoch);
     double wWins = 0.0, wLosses = 0.0, weight = 1.0;
     int seen = 0;
     for (size_t i = mem.history.size(); i > 0 && seen < kRecencyWindow; --i) {
         const HistoryEntry& h = mem.history[i - 1];
         if (h.kind != kind) continue;
         if (!context.empty() && h.context != context) continue;
-        if (h.ok) wWins += weight; else wLosses += weight;
+        double w = weight;
+        long long ts = 0;
+        if (hasNow && isoToEpoch(h.ts, ts)) {
+            const double ageHours = ts >= nowEpoch ? 0.0 : static_cast<double>(nowEpoch - ts) / 3600.0;
+            w *= std::pow(0.5, ageHours / static_cast<double>(kRecencyHalfLifeHours));
+        }
+        if (h.ok) wWins += w; else wLosses += w;
         weight *= kRecencyDecay;
         ++seen;
     }
@@ -726,15 +738,15 @@ inline double confidenceFor(const KindStats& stats)
 // Laplace rate with the recency-weighted rate by confidence: the more tries
 // the context (or kind) has, the more its lifetime rate counts, and while
 // data is thin the fresh recency rate leads.
-inline double effectiveRateFor(const Memory& mem, const std::string& kind, const std::string& context)
+inline double effectiveRateFor(const Memory& mem, const std::string& kind, const std::string& context, const std::string& now = {})
 {
     if (context.empty()) return rateFor(mem, kind);
     const ContextStats* cs = findContextStats(mem, kind, context);
     const bool hasContext = cs && (cs->wins + cs->losses > 0);
     const auto kindIt = mem.stats.find(kind);
-    if (!hasContext && kindIt == mem.stats.end()) return recentRateFor(mem, kind, context);
+    if (!hasContext && kindIt == mem.stats.end()) return recentRateFor(mem, kind, context, now);
     const double ctxRate = hasContext ? laplaceRate(cs->wins, cs->losses) : rateFor(mem, kind);
-    const double recRate = recentRateFor(mem, kind, context);
+    const double recRate = recentRateFor(mem, kind, context, now);
     double weight = 0.5;
     if (hasContext) weight = confidenceFor(cs->tries);
     else if (kindIt != mem.stats.end()) weight = confidenceFor(kindIt->second.tries);
@@ -759,9 +771,9 @@ inline double scoreFor(double base, const Memory& mem, const std::string& kind)
 
 // 1.93: a recent failure cuts the score a little even before the action is
 // blocked, so a kind that keeps failing loses to a clean one sooner.
-inline double scoreFor(double base, const Memory& mem, const std::string& kind, const std::string& context)
+inline double scoreFor(double base, const Memory& mem, const std::string& kind, const std::string& context, const std::string& now = {})
 {
-    double score = base * (0.25 + 0.75 * effectiveRateFor(mem, kind, context));
+    double score = base * (0.25 + 0.75 * effectiveRateFor(mem, kind, context, now));
     const int streak = failureStreakFor(mem, kind, context);
     if (streak > 0) score *= 1.0 - kStreakPenalty * std::min(streak, kStreakPenaltyCap);
     return score;
@@ -832,6 +844,7 @@ inline std::string kindTitle(const std::string& kind)
     if (kind == "fix_gitignore") return "Fix .gitignore patterns";
     if (kind == "fix_readme_layout") return "Fix README layout";
     if (kind == "fix_agent_docs") return "Refresh Repo agent docs";
+    if (kind == "fix_docs_freshness") return "Refresh docs version notes";
     if (kind == "fix_offsets_file") return "Repair offsets.json";
     if (kind == "fix_settings_defaults") return "Clamp settings";
     if (kind == "fix_english_text") return "Fix English text";
@@ -848,10 +861,12 @@ inline MemorySummary summarize(const Memory& mem)
     s.contexts = mem.contexts;
     s.blocked_list = mem.blocked;
     s.blocked = static_cast<int>(mem.blocked.size());
+    const std::string now = nowIso();
     for (const auto& kv : mem.stats) {
         s.wins += kv.second.wins;
         s.tries += kv.second.tries;
         s.confidence[kv.first] = confidenceFor(kv.second);
+        s.recent[kv.first] = recentRateFor(mem, kv.first, "", now);
     }
     s.hit_rate = s.tries > 0 ? static_cast<double>(s.wins) / static_cast<double>(s.tries) : 0.0;
     if (!mem.history.empty()) {
@@ -1989,6 +2004,47 @@ inline Check checkWorkflowPins(const std::string& root)
     return c;
 }
 
+// 1.94: release workflow truth. The release job is what ships every update, so
+// the agent checks that release.yml still runs tests, build, version check,
+// signing, notes and the 5 published assets, and that the tools exist.
+inline Check checkReleaseWorkflow(const std::string& root)
+{
+    Check c;
+    c.name = "release_workflow_truth";
+    const std::string rel = joinPath(root, ".github/workflows/release.yml");
+    std::string text;
+    if (!readText(rel, text)) {
+        c.ok = false;
+        c.detail = ".github/workflows/release.yml is missing";
+        return c;
+    }
+    struct Required { const char* token; const char* label; };
+    static const Required required[] = {
+        { "tests.bat", "run tests.bat" },
+        { "build.bat", "run build.bat" },
+        { "--version", "check the exe version" },
+        { "nightfall $version", "compare the exe version to the tag" },
+        { "tools/sign-update.mjs", "sign the checksums" },
+        { "tools/release-notes.mjs", "build notes from CHANGELOG" },
+        { "nightfall.exe", "publish nightfall.exe" },
+        { "offsets.json", "publish offsets.json" },
+        { "README.md", "publish README.md" },
+        { "SHA256SUMS.txt", "publish SHA256SUMS.txt" },
+        { "SHA256SUMS.txt.sig", "publish SHA256SUMS.txt.sig" },
+    };
+    std::vector<std::string> problems;
+    for (const Required& r : required) {
+        if (text.find(r.token) == std::string::npos)
+            problems.push_back(std::string("release.yml does not ") + r.label);
+    }
+    if (!fileExists(joinPath(root, "tools/sign-update.mjs"))) problems.push_back("tools/sign-update.mjs is missing");
+    if (!fileExists(joinPath(root, "tools/release-notes.mjs"))) problems.push_back("tools/release-notes.mjs is missing");
+    c.ok = problems.empty();
+    c.detail = c.ok ? "release workflow runs tests, build, version check, signing, notes and 5 assets"
+                    : joinList(problems, "; ");
+    return c;
+}
+
 inline const std::vector<const char*>& gitignoreRequiredPatterns()
 {
     static const std::vector<const char*> patterns = { "build/", "*.obj", "*.exe", "*.pdb", "SHA256SUMS.txt" };
@@ -2171,6 +2227,7 @@ inline Observation observe(const Options& options = {})
     const Check ciCheck = checkCiWorkflows(root);
     obs.checks.push_back(ciCheck);
     obs.checks.push_back(checkWorkflowPins(root));
+    obs.checks.push_back(checkReleaseWorkflow(root));
     obs.checks.push_back(checkDeps(root, obs.deps));
     obs.checks.push_back(checkGitignore(root));
 
@@ -2211,7 +2268,7 @@ inline std::vector<Candidate> decide(const Observation& obs, const Memory* memor
         c.title = title;
         c.reason = reason;
         c.base = base;
-        c.score = scoreFor(base, *mem, kind, context);
+        c.score = scoreFor(base, *mem, kind, context, obs.timestamp);
         c.expected = expected;
         out.push_back(c);
     };
@@ -2269,6 +2326,11 @@ inline std::vector<Candidate> decide(const Observation& obs, const Memory* memor
     if (failed("agent_docs", &agentDocsCheck)) {
         add("fix_agent_docs", "agent_docs", "Refresh Repo agent docs", agentDocsCheck->detail, 0.79,
             "README Repo agent section lists the CLI, memory file and report format");
+    }
+    const Check* docsCheck = nullptr;
+    if (failed("docs_freshness", &docsCheck)) {
+        add("fix_docs_freshness", "docs_freshness", "Refresh docs version notes", docsCheck->detail, 0.78,
+            "docs/OFFSETS-CURRENT.md and docs/RESEARCH-NOTES.md mention the source version");
     }
     const Check* gitignoreCheck = nullptr;
     if (failed("gitignore_hygiene", &gitignoreCheck)) {
@@ -2740,6 +2802,70 @@ inline ActionResult actFixEnglishText(const std::string& root, bool dryRun)
         (replaced > 0 ? "replaced " + std::to_string(replaced) + " words; " : "") + std::string("manual edit needed: ") + joinList(items, ", "));
 }
 
+// 1.94: docs freshness fix. Appends a short, honest version note to the docs
+// that lack the current version marker. Append only and idempotent.
+inline std::string docsNoteDate(const std::string& timestamp)
+{
+    if (timestamp.size() >= 10 && timestamp[4] == '-' && timestamp[7] == '-') return timestamp.substr(0, 10);
+    const std::string now = nowIso();
+    return now.size() >= 10 ? now.substr(0, 10) : now;
+}
+
+inline int docsSectionCount(const std::string& text)
+{
+    int count = 0;
+    size_t pos = 0;
+    while (pos < text.size()) {
+        const size_t lineEnd = text.find('\n', pos);
+        const std::string line = text.substr(pos, lineEnd == std::string::npos ? std::string::npos : lineEnd - pos);
+        if (line.rfind("## ", 0) == 0) ++count;
+        if (lineEnd == std::string::npos) break;
+        pos = lineEnd + 1;
+    }
+    return count;
+}
+
+inline ActionResult actFixDocsFreshness(const std::string& root, const std::string& version, bool dryRun, const std::string& timestamp)
+{
+    if (version.empty()) return result(false, false, "source version is missing");
+    const std::string date = docsNoteDate(timestamp);
+    const std::string offsetsPath = joinPath(root, "docs/OFFSETS-CURRENT.md");
+    const std::string researchPath = joinPath(root, "docs/RESEARCH-NOTES.md");
+    std::string offsetsText, researchText;
+    const bool hasOffsets = readText(offsetsPath, offsetsText);
+    const bool hasResearch = readText(researchPath, researchText);
+    const bool offsetsMissing = !hasOffsets || offsetsText.find(version + " notes") == std::string::npos;
+    const bool researchMissing = !hasResearch || researchText.find(version + " research") == std::string::npos;
+    if (!offsetsMissing && !researchMissing) return result(true, false, "docs already mention " + version);
+    if (dryRun) {
+        std::string what;
+        if (offsetsMissing) what = "docs/OFFSETS-CURRENT.md";
+        if (researchMissing) what += (what.empty() ? "" : " and ") + std::string("docs/RESEARCH-NOTES.md");
+        return result(true, true, "dry run: would add the " + version + " notes to " + what);
+    }
+    std::vector<std::string> changed;
+    if (offsetsMissing) {
+        std::string text = hasOffsets ? offsetsText : std::string("# Fortnite current offsets research\n");
+        if (!text.empty() && text.back() != '\n') text += "\n";
+        const int next = docsSectionCount(text) + 1;
+        text += "\n## " + std::to_string(next) + ". " + version + " notes (" + date + ")\n\n"
+            "Version " + version + " notes were added by the repo agent because the docs check\n"
+            "was missing them. No new memory offsets were added in " + version + ".\n";
+        if (!writeTextAtomic(offsetsPath, text)) return result(false, false, "could not write docs/OFFSETS-CURRENT.md");
+        changed.push_back("docs/OFFSETS-CURRENT.md");
+    }
+    if (researchMissing) {
+        std::string text = hasResearch ? researchText : std::string("# nightfall research notes\n");
+        if (!text.empty() && text.back() != '\n') text += "\n";
+        text += "\n## " + version + " research: docs sync\n\n"
+            "Version " + version + " research notes were added by the repo agent because the\n"
+            "docs check was missing them. Live Fortnite checks are not possible in this environment.\n";
+        if (!writeTextAtomic(researchPath, text)) return result(false, false, "could not write docs/RESEARCH-NOTES.md");
+        changed.push_back("docs/RESEARCH-NOTES.md");
+    }
+    return result(true, true, "docs version notes added for " + version + " in " + joinList(changed, " and "));
+}
+
 inline ActionResult actFixFailingTests(const std::string& root)
 {
     const TestsInfo tests = readSavedTests(root);
@@ -2840,6 +2966,7 @@ inline ActionResult act(const Candidate& candidate, const ActOptions& options = 
     if (candidate.kind == "fix_gitignore") return actFixGitignore(root, options.dryRun);
     if (candidate.kind == "fix_readme_layout") return actFixReadmeLayout(root, options.dryRun);
     if (candidate.kind == "fix_agent_docs") return actFixAgentDocs(root, options.dryRun);
+    if (candidate.kind == "fix_docs_freshness") return actFixDocsFreshness(root, sourceVersion(root), options.dryRun, ctx.timestamp);
     if (candidate.kind == "fix_offsets_file") return actFixOffsetsFile(root, options.dryRun);
     if (candidate.kind == "fix_settings_defaults") return actFixSettingsDefaults(root, options.dryRun);
     if (candidate.kind == "fix_english_text") return actFixEnglishText(root, options.dryRun);
@@ -3116,7 +3243,8 @@ inline nlohmann::json memorySummaryJson(const MemorySummary& s)
             { "wins", kv.second.wins }, { "losses", kv.second.losses },
             { "tries", kv.second.tries }, { "last", kv.second.last },
             { "rate", rate }, { "streak", kv.second.streak },
-            { "confidence", confidenceFor(kv.second) }
+            { "confidence", confidenceFor(kv.second) },
+            { "recent_rate", s.recent.count(kv.first) ? s.recent.at(kv.first) : 0.5 }
         };
     }
     nlohmann::json contexts = nlohmann::json::object();

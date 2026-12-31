@@ -94,6 +94,7 @@ bool parseFlags(int argc, char** argv, Flags& flags)
 //   --agent-run, --agent-dry-run, --agent-status, --agent-json, --agent-reset.
 // 1.92: status shows per-kind confidence, streaks and the last observation.
 // 1.93: blocked lines show the current cooldown (6h, 12h, 24h, 48h).
+// 1.94: per-kind lines add the recent time-weighted rate.
 int runAgentCli(const Flags& flags)
 {
     agent::Options opts;
@@ -155,9 +156,12 @@ int runAgentCli(const Flags& flags)
     for (const auto& kv : summary.per_kind) {
         const double rate = agent::laplaceRate(kv.second.wins, kv.second.losses);
         const double confidence = agent::confidenceFor(kv.second);
-        std::printf("  %-26s wins %d losses %d tries %d rate %d%% confidence %d%% streak %d\n",
+        const auto recentIt = summary.recent.find(kv.first);
+        const double recent = recentIt == summary.recent.end() ? 0.5 : recentIt->second;
+        std::printf("  %-26s wins %d losses %d tries %d rate %d%% recent %d%% confidence %d%% streak %d\n",
             kv.first.c_str(), kv.second.wins, kv.second.losses, kv.second.tries,
             static_cast<int>(std::lround(rate * 100.0)),
+            static_cast<int>(std::lround(recent * 100.0)),
             static_cast<int>(std::lround(confidence * 100.0)), kv.second.streak);
     }
     for (const auto& b : summary.blocked_list) {

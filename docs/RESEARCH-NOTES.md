@@ -2082,3 +2082,38 @@ Changes in 1.93:
 The shared daily web search limit was reached before this round's search, so
 no web search was used. The rest relies on the repo code and the 1.91 to 1.92
 notes. Live Fortnite verification is still not possible in this environment.
+
+## 1.94 research: time-aware recency, release workflow check, docs sync
+
+Research and changes for 1.94 (2026-12-31). One short web search checked how
+non-stationary multi-armed bandit methods handle old outcomes: sliding windows,
+discounting and exponential recency-weighted averages are the common tools
+(Sliding-Window Thompson Sampling, JAIR 2020,
+https://jair.org/index.php/jair/article/view/11407; "Non-Stationary Multi-Armed
+Bandits for News Recommendations", https://ceur-ws.org/Vol-3929/paper2.pdf).
+The repo agent keeps its small Laplace prior and adds a 7 day half-life fade to
+the recency window, so old wins and losses stop pulling the recent rate.
+
+Changes in 1.94:
+- Learning: time-aware recency. `recentRateFor` takes an optional ISO UTC time
+  and fades each outcome by `0.5^(age / 7 days)`; `effectiveRateFor`,
+  `scoreFor` and `decide` pass the observation time through. Without a time
+  the plain window weights stay, so old saved memory keeps its meaning.
+- Status: per-kind lines and JSON add the recent rate (`recent NN%`,
+  `recent_rate`).
+- New check: `release_workflow_truth` (check only). It checks that
+  `.github/workflows/release.yml` runs tests.bat and build.bat, checks the exe
+  version, signs the checksums, builds notes from CHANGELOG and publishes the
+  5 assets, and that `tools/sign-update.mjs` and `tools/release-notes.mjs`
+  exist.
+- New action: `fix_docs_freshness`. It appends a short version notes section
+  to the docs that lack the current version marker, with the next section
+  number for the offsets doc. Append only and idempotent.
+- Tests: 8490 checks, 0 failures. New round 37 checks cover the 7 day
+  fade, future and bad timestamps, the time pass-through in scoreFor and
+  decide, the recent rate in status and JSON, the release workflow check, the
+  docs freshness action and the real repo checks.
+
+Live Fortnite verification is still not possible in this environment. The
+shared daily web search quota was available again and used once for the
+bandit-practice check above; no new public offset dump was fetched.

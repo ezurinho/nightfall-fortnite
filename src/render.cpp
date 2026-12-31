@@ -4302,6 +4302,7 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
             // and blocked count; Run cycle and Dry run work on the repo root.
             // 1.92: Confidence row shows per-kind confidence from the memory.
             // 1.93: the note mentions the cooldown backoff.
+            // 1.94: the note mentions the 7 day fade for old outcomes.
             {
                 widgets::Card card("agent", "Repo agent", "Local self-learning checks: observe, decide, act, learn", 6);
                 widgets::sectionLabel("STATUS");
@@ -4335,7 +4336,7 @@ void drawMenu(const nf::Game& game, const std::string& configPath, bool menuOpen
                         }
                     }
                 }
-                noteLine("Rules only, no LLM. Cooldowns start at 6 hours and double after failed retries.");
+                noteLine("Rules only, no LLM. Cooldowns start at 6 hours and double after failed retries. Old outcomes fade over 7 days.");
             }
             std::string players;
             std::string containers;

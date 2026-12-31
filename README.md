@@ -5,7 +5,7 @@ Read-only external overlay for **Fortnite** (Unreal Engine 5,
 rights, follows a public pointer chain, and draws in its own layered window.
 No DLL injection, no hooks, no writes to the game process.
 
-[![Download nightfall.exe](https://img.shields.io/badge/Download-v1.93-2f855a?style=for-the-badge&logo=github)](https://github.com/ezurinho/nightfall-fortnite/releases/latest)
+[![Download nightfall.exe](https://img.shields.io/badge/Download-v1.94-2f855a?style=for-the-badge&logo=github)](https://github.com/ezurinho/nightfall-fortnite/releases/latest)
 
 ## What it does
 
@@ -158,14 +158,14 @@ No DLL injection, no hooks, no writes to the game process.
   (no LLM, no chat service). Each cycle observes the version, the last test
   result, offsets.json, the settings, the README truth and layout, the
   CHANGELOG test count, the agent docs, the docs notes, the English check, the
-  workflow pins, the .gitignore patterns and the agent memory; ranks safe
-  fixes with rules and the learned success rate of each action; applies the
-  best action that is not blocked; and saves every outcome in
-  `agent-memory.json`. Rates blend context-aware and recency-weighted data by
-  confidence, a failure streak lowers the score, a blocked action is skipped
-  for the next one and retried after a 6 hour cooldown that doubles after each
-  failed retry, and status shows per-kind confidence. The Info page shows one
-  line:
+  workflow pins, the release workflow, the .gitignore patterns and the agent
+  memory; ranks safe fixes with rules and the learned success rate of each
+  action; applies the best action that is not blocked; and saves every outcome
+  in `agent-memory.json`. Rates blend context-aware and recency-weighted data
+  by confidence, old outcomes fade over 7 days, a failure streak lowers the
+  score, a blocked action is skipped for the next one and retried after a 6
+  hour cooldown that doubles after each failed retry, and status shows
+  per-kind confidence and the recent rate. The Info page shows one line:
   `agent: <last decision> \u00b7 hit rate NN% (wins/tries) \u00b7 N blocked`.
 - **Offsets**: `offsets.json` is hot-reloaded; `--update-offsets` merges a public
   dump and keeps a `.bak`. With auto-refresh on, the app pulls new offsets when
@@ -182,7 +182,7 @@ The release exe is unsigned.
 
 ```bat
 build.bat        :: build nightfall.exe
-tests.bat        :: headless checks (8404 checks, 0 failures at 1.93)
+tests.bat        :: headless checks (8490 checks, 0 failures at 1.94)
 ```
 
 Start Fortnite, get in a match, then run `run.bat` (`--no-console`).
@@ -220,17 +220,17 @@ See `CHANGELOG.md` for the full change list.
 nightfall has a small self-learning agent that checks the repo on its own.
 It has no LLM and never talks to a chat service. Each cycle runs four steps:
 
-1. OBSERVE: reads the version, the last test result, offsets.json, the settings, the README, the CHANGELOG count, the README layout, the agent docs, the docs notes, the English check, the workflow pins, the .gitignore patterns and the agent memory. Offsets and docs are read once per cycle.
+1. OBSERVE: reads the version, the last test result, offsets.json, the settings, the README, the CHANGELOG count, the README layout, the agent docs, the docs notes, the English check, the workflow pins, the release workflow, the .gitignore patterns and the agent memory. Offsets and docs are read once per cycle.
 2. DECIDE: ranks safe fixes with rules and the learned success rate of each action.
 3. ACT: applies the best action that is not blocked (dry-run only reports). When the top action is blocked, the next ranked action runs.
-4. LEARN: saves every outcome in `agent-memory.json`. Rates blend a context-aware Laplace prior with a recency-weighted window by confidence, and a failure streak lowers the score. An action that fails twice in the same place waits out a 6 hour cooldown, and the wait doubles after each failed retry (up to 48 hours).
+4. LEARN: saves every outcome in `agent-memory.json`. Rates blend a context-aware Laplace prior with a recency-weighted window by confidence, old outcomes fade with a 7 day half-life, and a failure streak lowers the score. An action that fails twice in the same place waits out a 6 hour cooldown, and the wait doubles after each failed retry (up to 48 hours).
 
 Commands:
 
 ```bat
 build\nightfall.exe --agent-run              :: run one cycle
 build\nightfall.exe --agent-dry-run          :: observe and decide, change nothing
-build\nightfall.exe --agent-status           :: memory summary, confidence and hit rate
+build\nightfall.exe --agent-status           :: memory summary, confidence, recent rate and hit rate
 build\nightfall.exe --agent-run --agent-json :: machine-readable report
 build\nightfall.exe --agent-reset            :: archive memory and start fresh
 build\nightfall.exe --agent-root DIR         :: point the agent at another checkout
@@ -251,9 +251,10 @@ a Repo agent card with the per-kind confidence line, Run cycle and Dry run.
 The agent checks version consistency, README truth, the CHANGELOG test count,
 README layout, agent docs, offsets.json, settings ranges, English text, docs
 freshness, agent memory, the saved test result, CI workflows, workflow action
-pins, vendored deps and .gitignore patterns. Its safe actions are
-`bump_version_consistency`, `fix_readme_truth`, `fix_changelog_count`,
-`fix_gitignore`, `fix_readme_layout`, `fix_agent_docs`, `fix_offsets_file`,
+pins, the release workflow truth, vendored deps and .gitignore patterns. Its
+safe actions are `bump_version_consistency`, `fix_readme_truth`,
+`fix_changelog_count`, `fix_gitignore`, `fix_readme_layout`,
+`fix_agent_docs`, `fix_docs_freshness`, `fix_offsets_file`,
 `fix_settings_defaults`, `fix_english_text`, `fix_failing_tests`,
 `fix_agent_memory` and `memory_health`. `tests.bat` saves the last result to
 `build/last-test-result.json` so a cycle never runs a native build.
@@ -278,7 +279,7 @@ docs/                offsets notes, render previews, research notes
 
 ## Tested and not tested
 
-- Tested headless: `tests.bat` prints **8404 checks, 0 failures** at 1.93.
+- Tested headless: `tests.bat` prints **8490 checks, 0 failures** at 1.94.
   The checks cover projection, name decrypt, JSON, offsets loading, humanize
   helpers, FName decode, radar basis and compass angles, loot filters,
   categories, throwables / consumables / traps, smart heals thresholds, hide
@@ -289,10 +290,11 @@ docs/                offsets notes, render previews, research notes
   projectile lead scale, knocked tint color helper, radar shape note,
   repo agent observe, decide, act, learn, blocked rule, cooldown retry and
   backoff, exploration of the next action, failure streak and streak penalty,
-  confidence-weighted rates, recency-weighted and context-aware rates,
-  per-kind confidence, README layout, agent docs, docs freshness, CHANGELOG
-  test count, workflow action pins, .gitignore patterns, dry run, memory
-  round-trip, reset archive, JSON output and the real repo cycle,
+  confidence-weighted rates, time-aware recent rates, recency-weighted and
+  context-aware rates, per-kind confidence and recent rate, release workflow
+  truth, docs freshness fix, README layout, agent docs, docs freshness,
+  CHANGELOG test count, workflow action pins, .gitignore patterns, dry run,
+  memory round-trip, reset archive, JSON output and the real repo cycle,
   trigger burst, reload safety, radar shape
   and square blips, rim points, profile hitbox 3-4 fix, tap re-arm fix,
   head marker shapes and size, target switch delay, head marker
@@ -333,7 +335,7 @@ docs/                offsets notes, render previews, research notes
   `--verify` in a match. The FName decoder, container class names, the
   weapon FText layout, the vehicle pointer and the safe zone component scan
   may differ in live builds; the reader falls back to empty text, hides the
-  field or keeps the pickup-only loot walk. 1.93 adds no new memory offsets;
+  field or keeps the pickup-only loot walk. 1.94 adds no new memory offsets;
   the repo agent only reads local repo files, runs no native build and writes
   `agent-memory.json`. The Info page agent line and Repo agent card reuse the
   existing widgets and theme.
