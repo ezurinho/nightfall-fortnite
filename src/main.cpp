@@ -93,6 +93,7 @@ bool parseFlags(int argc, char** argv, Flags& flags)
 // 1.91: repo agent CLI. Same commands as every ezurinho repo:
 //   --agent-run, --agent-dry-run, --agent-status, --agent-json, --agent-reset.
 // 1.92: status shows per-kind confidence, streaks and the last observation.
+// 1.93: blocked lines show the current cooldown (6h, 12h, 24h, 48h).
 int runAgentCli(const Flags& flags)
 {
     agent::Options opts;
@@ -160,8 +161,8 @@ int runAgentCli(const Flags& flags)
             static_cast<int>(std::lround(confidence * 100.0)), kv.second.streak);
     }
     for (const auto& b : summary.blocked_list) {
-        std::printf("  blocked: %s (%s) failures %d since %s\n", b.kind.c_str(), b.context.c_str(),
-            b.failures, b.since.c_str());
+        std::printf("  blocked: %s (%s) failures %d since %s, cooldown %lldh\n", b.kind.c_str(), b.context.c_str(),
+            b.failures, b.since.c_str(), agent::blockCooldownFor(b.failures) / 3600);
     }
     if (summary.has_last) {
         std::printf("  last: %s %s (%s) score %.3f%s - %s\n", summary.last.ts.c_str(),

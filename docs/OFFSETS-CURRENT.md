@@ -1135,3 +1135,16 @@ and theme. Old offsets.json files keep working with no extra reads.
 
 Web search quota is exhausted until 2026-12-30 00:00 UTC, so no new public
 dump was checked this round. The 44.10 offset notes above still apply.
+
+## 25. 1.93 notes (2026-12-30)
+
+No new memory offsets were added in 1.93. The repo agent upgrades in
+`src/agent.hpp` only read local repo files (version, README, CHANGELOG,
+SECURITY, offsets, settings, docs, workflow files, .gitignore, tests result
+and `agent-memory.json`). They run no native build inside a cycle and never
+touch the game process. The Info page Repo agent card only changes the note
+text; it reuses the existing widgets and theme. Old offsets.json files keep
+working with no extra reads.
+
+The shared daily web search limit was reached this round, so no new public
+dump was checked. The 44.10 offset notes above still apply.

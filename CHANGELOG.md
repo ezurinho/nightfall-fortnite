@@ -1,5 +1,29 @@
 # nightfall changelog
 
+## 1.93 - smarter repo agent, confidence blend, cooldown backoff, hygiene checks
+
+- Repo agent learning: the effective rate now blends the context-aware Laplace
+  rate and the recency-weighted rate by confidence. A context with few tries
+  leans on fresh outcomes; with many tries it leans on its own rate.
+- Repo agent learning: a failure streak cuts the action score by 8% per
+  recent failure (up to 16%) even before the action is blocked, so a clean
+  lower-base action can win.
+- Repo agent learning: the cooldown for a blocked action doubles after each
+  failed retry: 6 hours, 12 hours, 24 hours, then 48 hours (cap).
+- New checks: `changelog_truth` (the top CHANGELOG entry states the saved test
+  count), `workflow_pins` (every workflow `uses:` line is pinned to a 40-char
+  commit SHA) and `gitignore_hygiene` (build output and checksum patterns are
+  ignored). 15 checks total.
+- New actions: `fix_changelog_count` (updates the test count in the top
+  CHANGELOG entry) and `fix_gitignore` (adds missing ignore patterns). 12
+  actions total.
+- Status: blocked lines show the current cooldown, JSON blocked entries add
+  `cooldown_seconds`, and the Advanced Repo agent card note mentions the
+  backoff.
+- Docs: README, CHANGELOG, SECURITY, offsets notes and research notes updated.
+- Preview renders refreshed at 1.93.
+- Version 1.93 everywhere; 8402 checks.
+
 ## 1.92 - smarter repo agent, cooldown retry, confidence, docs checks
 
 - Repo agent learning: context-aware success rates (`kind + context` stats)

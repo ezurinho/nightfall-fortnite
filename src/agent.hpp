@@ -1,27 +1,30 @@
 #pragma once
 
-// 1.92: the repo agent.
+// 1.93: the repo agent.
 //
 // One small self-learning agent for this repository. No LLM, no chat service,
 // no network. Every cycle runs the same four steps:
 //   OBSERVE: read real repo signals (version, saved test result, offsets,
-//            settings, README truth, README layout, agent docs, docs freshness,
-//            English check, CI files, deps, memory). Offsets and docs are read
-//            once per cycle.
+//            settings, README truth, README layout, agent docs, CHANGELOG
+//            count, docs freshness, English check, CI files, workflow pins,
+//            deps, .gitignore, memory). Offsets and docs are read once.
 //   DECIDE:  rank safe fix actions with rules and the learned success rate.
 //   ACT:     apply the best action that is not blocked (dry-run only reports).
 //            When the top action is blocked the next ranked action runs.
 //   LEARN:   save the outcome in agent-memory.json. A kind + context that
-//            failed twice in a row is blocked for a cooldown, then retried once.
+//            failed twice in a row is blocked for a cooldown, then retried.
 //
 // Learning math:
 //   rate(kind)          = (wins + 1) / (wins + losses + 2)   (Laplace prior)
 //   rate(kind, context) = Laplace rate of that kind + context when it has tries
 //   recent(kind, ctx)   = recency-weighted Laplace over the last 10 outcomes
 //                         (newest weight 1, each older one times 0.75)
-//   effective rate      = 0.5 * context rate + 0.5 * recency rate
-//   score               = base * (0.25 + 0.75 * effective rate)
+//   effective rate      = w * context rate + (1 - w) * recency rate, where
+//                         w is the confidence of the context (or kind) tries
+//   streak penalty      = -8% per recent failure, up to -16%
+//   score               = base * (0.25 + 0.75 * effective rate) * penalty
 //   confidence(kind)    = tries / (tries + 2)
+//   cooldown(failures)  = 6h * 2^(failures - 2), capped at 48h
 //   hit_rate            = total wins / total tries
 // Memory file: agent-memory.json at the repo root.
 
@@ -52,6 +55,9 @@ constexpr const char* kMemoryFile = "agent-memory.json";
 constexpr int kRecencyWindow = 10;
 constexpr double kRecencyDecay = 0.75;
 constexpr int kBlockCooldownSeconds = 6 * 60 * 60; // 6 hours before a blocked action may be retried
+constexpr int kMaxBlockCooldownSeconds = 48 * 60 * 60; // 1.93: backoff cap after failed retries
+constexpr double kStreakPenalty = 0.08; // 1.93: score cut per recent failure
+constexpr int kStreakPenaltyCap = 2;    // 1.93: at most two steps of streak penalty
 
 // ---- basic helpers ----------------------------------------------------------
 
@@ -704,19 +710,6 @@ inline double recentRateFor(const Memory& mem, const std::string& kind, const st
     return (wWins + 1.0) / (wWins + wLosses + 2.0);
 }
 
-// 1.92: effective learned rate used for ranking. Half context-aware Laplace
-// rate and half recency-weighted rate, so a fresh failure lowers the score
-// faster than a plain lifetime average would.
-inline double effectiveRateFor(const Memory& mem, const std::string& kind, const std::string& context)
-{
-    if (context.empty()) return rateFor(mem, kind);
-    const ContextStats* cs = findContextStats(mem, kind, context);
-    const bool hasContext = cs && (cs->wins + cs->losses > 0);
-    if (!hasContext && mem.stats.find(kind) == mem.stats.end()) return recentRateFor(mem, kind, context);
-    const double ctxRate = hasContext ? laplaceRate(cs->wins, cs->losses) : rateFor(mem, kind);
-    return 0.5 * ctxRate + 0.5 * recentRateFor(mem, kind, context);
-}
-
 // 1.92: per-kind confidence grows with the number of tries (0, 1/3, 1/2, 2/3, 4/5).
 inline double confidenceFor(int tries)
 {
@@ -729,14 +722,49 @@ inline double confidenceFor(const KindStats& stats)
     return confidenceFor(stats.tries);
 }
 
+// 1.93: effective learned rate used for ranking. Blends the context-aware
+// Laplace rate with the recency-weighted rate by confidence: the more tries
+// the context (or kind) has, the more its lifetime rate counts, and while
+// data is thin the fresh recency rate leads.
+inline double effectiveRateFor(const Memory& mem, const std::string& kind, const std::string& context)
+{
+    if (context.empty()) return rateFor(mem, kind);
+    const ContextStats* cs = findContextStats(mem, kind, context);
+    const bool hasContext = cs && (cs->wins + cs->losses > 0);
+    const auto kindIt = mem.stats.find(kind);
+    if (!hasContext && kindIt == mem.stats.end()) return recentRateFor(mem, kind, context);
+    const double ctxRate = hasContext ? laplaceRate(cs->wins, cs->losses) : rateFor(mem, kind);
+    const double recRate = recentRateFor(mem, kind, context);
+    double weight = 0.5;
+    if (hasContext) weight = confidenceFor(cs->tries);
+    else if (kindIt != mem.stats.end()) weight = confidenceFor(kindIt->second.tries);
+    return weight * ctxRate + (1.0 - weight) * recRate;
+}
+
+// 1.93: current failure streak for a kind + context (the larger of the two).
+inline int failureStreakFor(const Memory& mem, const std::string& kind, const std::string& context)
+{
+    int streak = 0;
+    const auto kindIt = mem.stats.find(kind);
+    if (kindIt != mem.stats.end()) streak = std::max(streak, kindIt->second.streak);
+    const ContextStats* cs = findContextStats(mem, kind, context);
+    if (cs) streak = std::max(streak, cs->streak);
+    return streak;
+}
+
 inline double scoreFor(double base, const Memory& mem, const std::string& kind)
 {
     return base * (0.25 + 0.75 * rateFor(mem, kind));
 }
 
+// 1.93: a recent failure cuts the score a little even before the action is
+// blocked, so a kind that keeps failing loses to a clean one sooner.
 inline double scoreFor(double base, const Memory& mem, const std::string& kind, const std::string& context)
 {
-    return base * (0.25 + 0.75 * effectiveRateFor(mem, kind, context));
+    double score = base * (0.25 + 0.75 * effectiveRateFor(mem, kind, context));
+    const int streak = failureStreakFor(mem, kind, context);
+    if (streak > 0) score *= 1.0 - kStreakPenalty * std::min(streak, kStreakPenaltyCap);
+    return score;
 }
 
 inline bool isBlocked(const Memory& mem, const std::string& kind, const std::string& context)
@@ -747,13 +775,23 @@ inline bool isBlocked(const Memory& mem, const std::string& kind, const std::str
     return false;
 }
 
-// 1.92: a blocked action waits kBlockCooldownSeconds after `since` before it
+// 1.93: cooldown grows with repeated failures: 6h after two failures, then
+// 12h, 24h and 48h (cap) after each failed retry.
+inline long long blockCooldownFor(int failures)
+{
+    const int steps = std::max(0, failures - 2);
+    long long seconds = kBlockCooldownSeconds;
+    for (int i = 0; i < steps && seconds < kMaxBlockCooldownSeconds; ++i) seconds *= 2;
+    return std::min<long long>(seconds, kMaxBlockCooldownSeconds);
+}
+
+// 1.92: a blocked action waits its cooldown after `since` before it
 // may be retried once. A missing or bad timestamp keeps the action blocked.
 inline bool blockCooldownElapsed(const BlockedEntry& b, const std::string& now)
 {
     long long since = 0, at = 0;
     if (!isoToEpoch(b.since, since) || !isoToEpoch(now, at)) return false;
-    return at >= since + static_cast<long long>(kBlockCooldownSeconds);
+    return at >= since + blockCooldownFor(b.failures);
 }
 
 inline bool isBlockedActive(const Memory& mem, const std::string& kind, const std::string& context, const std::string& now)
@@ -779,7 +817,7 @@ inline long long blockCooldownRemainingSeconds(const Memory& mem, const std::str
     for (const auto& b : mem.blocked) {
         if (b.kind == kind && b.context == context && b.failures >= 2) {
             if (!isoToEpoch(b.since, since)) return 0;
-            const long long ready = since + static_cast<long long>(kBlockCooldownSeconds);
+            const long long ready = since + blockCooldownFor(b.failures);
             return at < ready ? ready - at : 0;
         }
     }
@@ -790,6 +828,8 @@ inline std::string kindTitle(const std::string& kind)
 {
     if (kind == "bump_version_consistency") return "Version sync";
     if (kind == "fix_readme_truth") return "Fix README claims";
+    if (kind == "fix_changelog_count") return "Fix CHANGELOG test count";
+    if (kind == "fix_gitignore") return "Fix .gitignore patterns";
     if (kind == "fix_readme_layout") return "Fix README layout";
     if (kind == "fix_agent_docs") return "Refresh Repo agent docs";
     if (kind == "fix_offsets_file") return "Repair offsets.json";
@@ -1879,6 +1919,192 @@ inline Check checkDeps(const std::string& root, DepsInfo& deps)
     return c;
 }
 
+// ---- workflow pins, gitignore and CHANGELOG truth (1.93) --------------------
+
+inline Check checkWorkflowPins(const std::string& root)
+{
+    Check c;
+    c.name = "workflow_pins";
+    const std::string dir = joinPath(root, ".github/workflows");
+    std::error_code ec;
+    std::vector<std::string> files;
+    std::filesystem::directory_iterator it(dir, ec);
+    if (!ec) {
+        for (const auto& entry : it) {
+            if (!entry.is_regular_file(ec)) continue;
+            const std::string ext = lowerAscii(entry.path().extension().string());
+            if (ext != ".yml" && ext != ".yaml") continue;
+            files.push_back(entry.path().filename().string());
+        }
+    }
+    std::sort(files.begin(), files.end());
+    int total = 0, pinned = 0;
+    std::vector<std::string> problems;
+    for (const std::string& name : files) {
+        std::string text;
+        if (!readText(joinPath(dir, name), text)) continue;
+        size_t pos = 0;
+        while (pos < text.size()) {
+            const size_t lineEnd = text.find('\n', pos);
+            const std::string line = trimCopy(text.substr(pos, lineEnd == std::string::npos ? std::string::npos : lineEnd - pos));
+            size_t usesAt = std::string::npos;
+            if (line.rfind("uses:", 0) == 0) usesAt = 0;
+            else if (line.rfind("- uses:", 0) == 0) usesAt = 2;
+            if (usesAt != std::string::npos) {
+                std::string value = trimCopy(line.substr(usesAt + 5));
+                const size_t hash = value.find('#');
+                if (hash != std::string::npos) value = trimCopy(value.substr(0, hash));
+                if (!value.empty() && (value.front() == '"' || value.front() == '\'')) value = value.substr(1);
+                if (!value.empty() && (value.back() == '"' || value.back() == '\'')) value.pop_back();
+                if (!value.empty() && value.rfind("./", 0) != 0 && value.rfind("docker://", 0) != 0) {
+                    ++total;
+                    bool ok = false;
+                    const size_t at = value.rfind('@');
+                    if (at != std::string::npos) {
+                        const std::string ref = value.substr(at + 1);
+                        ok = ref.size() == 40;
+                        for (char ch : ref) {
+                            if (!((ch >= '0' && ch <= '9') || (ch >= 'a' && ch <= 'f') || (ch >= 'A' && ch <= 'F'))) {
+                                ok = false;
+                                break;
+                            }
+                        }
+                    }
+                    if (ok) ++pinned;
+                    else problems.push_back(name + ": " + value + " is not pinned to a commit SHA");
+                }
+            }
+            if (lineEnd == std::string::npos) break;
+            pos = lineEnd + 1;
+        }
+    }
+    if (total == 0) {
+        c.ok = true;
+        c.detail = "no workflow uses lines to pin";
+        return c;
+    }
+    c.ok = problems.empty();
+    c.detail = c.ok ? (std::to_string(pinned) + " of " + std::to_string(total) + " workflow actions pinned to commit SHAs")
+                    : joinList(problems, "; ");
+    return c;
+}
+
+inline const std::vector<const char*>& gitignoreRequiredPatterns()
+{
+    static const std::vector<const char*> patterns = { "build/", "*.obj", "*.exe", "*.pdb", "SHA256SUMS.txt" };
+    return patterns;
+}
+
+inline std::set<std::string> gitignorePatternSet(const std::string& text)
+{
+    std::set<std::string> out;
+    size_t pos = 0;
+    while (pos <= text.size()) {
+        const size_t lineEnd = text.find('\n', pos);
+        const std::string line = trimCopy(text.substr(pos, lineEnd == std::string::npos ? std::string::npos : lineEnd - pos));
+        if (!line.empty() && line[0] != '#') out.insert(line);
+        if (lineEnd == std::string::npos) break;
+        pos = lineEnd + 1;
+    }
+    return out;
+}
+
+inline Check checkGitignore(const std::string& root)
+{
+    Check c;
+    c.name = "gitignore_hygiene";
+    std::string text;
+    if (!readText(joinPath(root, ".gitignore"), text)) {
+        c.ok = false;
+        c.detail = ".gitignore is missing";
+        return c;
+    }
+    const std::set<std::string> have = gitignorePatternSet(text);
+    std::vector<std::string> missing;
+    for (const char* p : gitignoreRequiredPatterns()) {
+        if (!have.count(p)) missing.push_back(p);
+    }
+    c.ok = missing.empty();
+    c.detail = c.ok ? ".gitignore ignores build output and checksum files"
+                    : ".gitignore is missing " + joinList(missing, ", ");
+    return c;
+}
+
+inline std::string changelogTopSection(const std::string& changelog)
+{
+    size_t pos = 0;
+    size_t start = std::string::npos;
+    while (pos < changelog.size()) {
+        const size_t lineEnd = changelog.find('\n', pos);
+        const std::string line = changelog.substr(pos, lineEnd == std::string::npos ? std::string::npos : lineEnd - pos);
+        if (line.rfind("## ", 0) == 0) {
+            if (start == std::string::npos) start = pos;
+            else return changelog.substr(start, pos - start);
+        }
+        if (lineEnd == std::string::npos) break;
+        pos = lineEnd + 1;
+    }
+    return start == std::string::npos ? std::string() : changelog.substr(start);
+}
+
+// Finds the first "<number> checks" token in a CHANGELOG section.
+inline bool changelogChecksRange(const std::string& section, size_t& start, size_t& end)
+{
+    const std::string word = " checks";
+    size_t pos = 0;
+    while (true) {
+        const size_t p = section.find(word, pos);
+        if (p == std::string::npos) return false;
+        size_t digits = p;
+        while (digits > 0 && section[digits - 1] >= '0' && section[digits - 1] <= '9') --digits;
+        if (digits < p && (digits == 0 || !std::isalnum(static_cast<unsigned char>(section[digits - 1])))) {
+            start = digits;
+            end = p;
+            return true;
+        }
+        pos = p + word.size();
+    }
+}
+
+inline int changelogChecksCount(const std::string& section)
+{
+    size_t start = 0, end = 0;
+    if (!changelogChecksRange(section, start, end)) return -1;
+    int value = 0;
+    for (size_t i = start; i < end; ++i) value = value * 10 + (section[i] - '0');
+    return value;
+}
+
+inline Check checkChangelogTruth(const std::string& changelog, const std::string& version, const TestsInfo& tests)
+{
+    Check c;
+    c.name = "changelog_truth";
+    if (changelog.empty()) {
+        c.ok = false;
+        c.detail = "CHANGELOG.md is missing";
+        return c;
+    }
+    const std::string top = changelogTopVersion(changelog);
+    std::vector<std::string> problems;
+    if (top.empty()) problems.push_back("CHANGELOG has no ## entry");
+    else if (!version.empty() && top != version) problems.push_back("CHANGELOG top entry is " + top + ", source is " + version);
+    if (tests.known && tests.total > 0) {
+        const std::string section = changelogTopSection(changelog);
+        const int count = changelogChecksCount(section);
+        if (count < 0) problems.push_back("top CHANGELOG entry has no test count (add \"" + std::to_string(tests.total) + " checks\")");
+        else if (count != tests.total)
+            problems.push_back("CHANGELOG says " + std::to_string(count) + " checks, last test result has " + std::to_string(tests.total));
+    }
+    c.ok = problems.empty();
+    if (c.ok) {
+        c.detail = tests.known ? ("CHANGELOG " + top + " entry matches " + std::to_string(tests.total) + " checks")
+                               : ("CHANGELOG top entry is " + top);
+    } else {
+        c.detail = joinList(problems, "; ");
+    }
+    return c;
+}
+
 inline Observation observe(const Options& options = {})
 {
     const auto started = std::chrono::steady_clock::now();
@@ -1928,6 +2154,7 @@ inline Observation observe(const Options& options = {})
 
     obs.checks.push_back(checkVersionConsistency(root, obs.version, readme, changelog, security));
     obs.checks.push_back(checkReadmeTruth(readme, obs.version, obs.tests));
+    obs.checks.push_back(checkChangelogTruth(changelog, obs.version, obs.tests));
     obs.checks.push_back(checkReadmeLayout(root, readme));
     obs.checks.push_back(checkAgentDocs(readme));
     obs.checks.push_back(checkOffsetsFromJson(offsetsJson, offsetsParsed, offsetsError));
@@ -1938,7 +2165,9 @@ inline Observation observe(const Options& options = {})
     obs.checks.push_back(checkTestsResult(obs.tests, obs.version));
     const Check ciCheck = checkCiWorkflows(root);
     obs.checks.push_back(ciCheck);
+    obs.checks.push_back(checkWorkflowPins(root));
     obs.checks.push_back(checkDeps(root, obs.deps));
+    obs.checks.push_back(checkGitignore(root));
 
     if (ciCheck.ok) obs.ci = ciCheck.detail + "; last run unknown";
     else obs.ci = "unknown";
@@ -2006,6 +2235,11 @@ inline std::vector<Candidate> decide(const Observation& obs, const Memory* memor
         add("fix_readme_truth", "readme_truth", "Fix README claims", readmeCheck->detail, 0.95,
             "README test counts match the saved test result and the Repo agent section is present");
     }
+    const Check* changelogCheck = nullptr;
+    if (failed("changelog_truth", &changelogCheck)) {
+        add("fix_changelog_count", "changelog_truth", "Fix CHANGELOG test count", changelogCheck->detail, 0.81,
+            "CHANGELOG top entry states the current test count from the saved result");
+    }
     const Check* offsetsCheck = nullptr;
     if (failed("offsets_check", &offsetsCheck)) {
         add("fix_offsets_file", "offsets_check", "Repair offsets.json metadata", offsetsCheck->detail, 0.90,
@@ -2030,6 +2264,11 @@ inline std::vector<Candidate> decide(const Observation& obs, const Memory* memor
     if (failed("agent_docs", &agentDocsCheck)) {
         add("fix_agent_docs", "agent_docs", "Refresh Repo agent docs", agentDocsCheck->detail, 0.79,
             "README Repo agent section lists the CLI, memory file and report format");
+    }
+    const Check* gitignoreCheck = nullptr;
+    if (failed("gitignore_hygiene", &gitignoreCheck)) {
+        add("fix_gitignore", "gitignore_hygiene", "Fix .gitignore patterns", gitignoreCheck->detail, 0.82,
+            ".gitignore ignores build/, *.obj, *.exe, *.pdb and SHA256SUMS.txt");
     }
     const Check* memoryCheck = nullptr;
     const bool memoryFailed = failed("memory_valid", &memoryCheck);
@@ -2120,10 +2359,10 @@ inline std::string repoAgentSection()
            "nightfall has a small self-learning agent that checks the repo on its own.\n"
            "It has no LLM and never talks to a chat service. Each cycle runs four steps:\n"
            "\n"
-           "1. OBSERVE: reads the version, the last test result, offsets.json, the settings, the README, the README layout, the agent docs, the docs notes, the English check and the agent memory.\n"
+           "1. OBSERVE: reads the version, the last test result, offsets.json, the settings, the README, the CHANGELOG count, the README layout, the agent docs, the docs notes, the English check, the workflow pins, the .gitignore patterns and the agent memory.\n"
            "2. DECIDE: ranks safe fixes with rules and the learned success rate of each action.\n"
            "3. ACT: applies the best action that is not blocked (dry-run only reports). When the top action is blocked, the next ranked action runs.\n"
-           "4. LEARN: saves every outcome in `agent-memory.json`. Rates use a context-aware Laplace prior plus a recency-weighted window, so the score reacts faster. An action that fails twice in the same place waits out a 6 hour cooldown before one retry.\n"
+           "4. LEARN: saves every outcome in `agent-memory.json`. Rates blend a context-aware Laplace prior with a recency-weighted window by confidence, and a failure streak lowers the score. An action that fails twice in the same place waits out a 6 hour cooldown, and the wait doubles after each failed retry.\n"
            "\n"
            "Commands:\n"
            "\n"
@@ -2142,6 +2381,60 @@ inline std::string repoAgentSection()
            "```text\n"
            "agent: Fix README claims \u00b7 hit rate 67% (4/6) \u00b7 1 blocked\n"
            "```\n";
+}
+
+inline ActionResult actFixChangelogCount(const std::string& root, const std::string& version, bool dryRun)
+{
+    std::string changelog;
+    if (!readText(joinPath(root, "CHANGELOG.md"), changelog)) return result(false, false, "CHANGELOG.md is missing");
+    const TestsInfo tests = readSavedTests(root);
+    if (!tests.known || tests.total <= 0)
+        return result(false, false, "no saved test result; run tests.bat to refresh build/last-test-result.json");
+    const std::string top = changelogTopVersion(changelog);
+    const std::string section = changelogTopSection(changelog);
+    size_t start = 0, end = 0;
+    if (!changelogChecksRange(section, start, end))
+        return result(false, false, "top CHANGELOG entry has no test count; add \"" + std::to_string(tests.total) + " checks\" by hand");
+    const int old = changelogChecksCount(section);
+    const size_t sectionPos = changelog.find(section);
+    bool changed = false;
+    if (old != tests.total && sectionPos != std::string::npos) {
+        changelog.replace(sectionPos + start, end - start, std::to_string(tests.total));
+        changed = true;
+    }
+    std::vector<std::string> unfixable;
+    if (!version.empty() && top != version)
+        unfixable.push_back("CHANGELOG top entry says " + top + " (add a changelog entry for " + version + " first)");
+    if (dryRun) {
+        if (!unfixable.empty()) return result(false, changed, "dry run: manual edit needed: " + joinList(unfixable, "; "));
+        return result(true, changed, changed ? ("dry run: would update the CHANGELOG test count to " + std::to_string(tests.total))
+                                             : "dry run: CHANGELOG test count already matches");
+    }
+    if (changed && !writeTextAtomic(joinPath(root, "CHANGELOG.md"), changelog)) return result(false, false, "could not write CHANGELOG.md");
+    if (!unfixable.empty()) {
+        return result(false, changed, (changed ? "updated CHANGELOG test count; " : "") + std::string("manual edit needed: ") + joinList(unfixable, "; "));
+    }
+    return result(true, changed, changed ? ("CHANGELOG test count is now " + std::to_string(tests.total))
+                                         : ("CHANGELOG test count already matches " + std::to_string(tests.total)));
+}
+
+inline ActionResult actFixGitignore(const std::string& root, bool dryRun)
+{
+    const std::string path = joinPath(root, ".gitignore");
+    std::string text;
+    readText(path, text);
+    const std::set<std::string> have = gitignorePatternSet(text);
+    std::vector<std::string> missing;
+    for (const char* p : gitignoreRequiredPatterns()) {
+        if (!have.count(p)) missing.push_back(p);
+    }
+    if (missing.empty()) return result(true, false, ".gitignore already ignores build output");
+    if (dryRun) return result(true, true, "dry run: would add " + joinList(missing, ", ") + " to .gitignore");
+    std::string out = text;
+    if (!out.empty() && out.back() != '\n') out += "\n";
+    for (const std::string& p : missing) out += p + "\n";
+    if (!writeTextAtomic(path, out)) return result(false, false, "could not write .gitignore");
+    return result(true, true, "added " + joinList(missing, ", ") + " to .gitignore");
 }
 
 inline ActionResult actFixReadmeLayout(const std::string& root, bool dryRun)
@@ -2538,6 +2831,8 @@ inline ActionResult act(const Candidate& candidate, const ActOptions& options = 
     if (root.empty()) return result(false, false, "no repo root found");
     if (candidate.kind == "bump_version_consistency") return actBumpVersion(root, sourceVersion(root), options.dryRun);
     if (candidate.kind == "fix_readme_truth") return actFixReadmeTruth(root, sourceVersion(root), options.dryRun);
+    if (candidate.kind == "fix_changelog_count") return actFixChangelogCount(root, sourceVersion(root), options.dryRun);
+    if (candidate.kind == "fix_gitignore") return actFixGitignore(root, options.dryRun);
     if (candidate.kind == "fix_readme_layout") return actFixReadmeLayout(root, options.dryRun);
     if (candidate.kind == "fix_agent_docs") return actFixAgentDocs(root, options.dryRun);
     if (candidate.kind == "fix_offsets_file") return actFixOffsetsFile(root, options.dryRun);
@@ -2833,7 +3128,8 @@ inline nlohmann::json memorySummaryJson(const MemorySummary& s)
     for (const auto& b : s.blocked_list) {
         blocked.push_back(nlohmann::json{
             { "kind", b.kind }, { "context", b.context },
-            { "failures", b.failures }, { "since", b.since }
+            { "failures", b.failures }, { "since", b.since },
+            { "cooldown_seconds", blockCooldownFor(b.failures) }
         });
     }
     nlohmann::json j;

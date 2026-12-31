@@ -2048,3 +2048,37 @@ Changes in 1.92:
 Web search quota is exhausted until 2026-12-30 00:00 UTC (rule for this
 round), so no web search was used. Live Fortnite verification is still not
 possible in this environment.
+
+## 1.93 research: confidence blend, cooldown backoff, hygiene checks
+
+What was missing after 1.92:
+
+- The effective rate mixed context rate and recency rate 50/50 no matter how
+  many tries the context had. A context with one try pulled the score as hard
+  as a context with fifty tries, and a fresh failure did not cut the score
+  until the action was blocked.
+- A blocked action always retried every 6 hours, even after several failed
+  retries, so a broken action could keep burning cycles.
+- Nothing checked that workflow actions stay pinned to commit SHAs (a supply
+  chain risk in the release workflow), that .gitignore keeps build output out
+  of git, or that the top CHANGELOG entry states the current test count.
+
+Changes in 1.93:
+
+- Learning: confidence-weighted blend. effective rate = w * context rate +
+  (1 - w) * recency rate, where w = tries / (tries + 2) of the context stats
+  (or of the kind stats when the context is new).
+- Learning: failure streak penalty. Each recent failure cuts the 4-arg score
+  by 8%, capped at 16%; the 3-arg spec score stays plain Laplace.
+- Learning: cooldown backoff. 6h after two failures, then 12h, 24h and 48h
+  (cap) after each failed retry. Status shows the current cooldown and JSON
+  blocked entries include cooldown_seconds.
+- New checks and actions: changelog_truth / fix_changelog_count,
+  workflow_pins (check only) and gitignore_hygiene / fix_gitignore.
+- Tests: 8402 checks, 0 failures. New round 36 checks cover the confidence
+  blend, streak penalty and ranking change, cooldown backoff and cap,
+  workflow pins, gitignore fix, CHANGELOG count fix and the real repo checks.
+
+The shared daily web search limit was reached before this round's search, so
+no web search was used. The rest relies on the repo code and the 1.91 to 1.92
+notes. Live Fortnite verification is still not possible in this environment.

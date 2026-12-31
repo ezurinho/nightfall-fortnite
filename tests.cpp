@@ -562,7 +562,7 @@ static void testOffsetsFeed()
 static void testSelfUpdate()
 {
     using namespace app;
-            CHECK(std::string(versionString()) == "1.92");
+            CHECK(std::string(versionString()) == "1.93");
     // 1.10: Simple / Advanced view defaults to Simple and round-trips through config.
     CHECK(app::gSet.advancedView.load() == false);
     // 1.16: null bullet fallback helper + null_aim_fallback persistence.
@@ -828,7 +828,7 @@ static void testSelfUpdate()
         bool parsed = true;
         try { profile = nlohmann::json::parse(profileText); } catch (...) { parsed = false; }
         CHECK(parsed);
-        CHECK(profile.contains("version") && profile["version"] == "1.92");
+        CHECK(profile.contains("version") && profile["version"] == "1.93");
         CHECK(profile.contains("preset"));
         CHECK(profile.contains("settings") && profile["settings"].is_object());
         CHECK(profile["settings"].contains("aim_fov"));
@@ -6364,7 +6364,8 @@ struct AgentFixture {
         agentWriteAll(root / "src" / "selfupdate.cpp", "namespace app {\nconst char* versionString()\n{\n    return \"9.9\";\n}\n}\n");
         agentWriteAll(root / "src" / "agent.hpp", "// fixture agent header\n");
         agentWriteAll(root / "README.md", agentFixtureReadme());
-        agentWriteAll(root / "CHANGELOG.md", "# nightfall changelog\n\n## 9.9 - fixture\n\n- fixture entry.\n\n## 9.8 - old\n\n- old entry.\n");
+        agentWriteAll(root / "CHANGELOG.md", "# nightfall changelog\n\n## 9.9 - fixture\n\n- fixture entry; 120 checks.\n\n## 9.8 - old\n\n- old entry.\n");
+        agentWriteAll(root / ".gitignore", "build/\nout/\n*.obj\n*.exe\n*.pdb\nSHA256SUMS.txt\n");
         agentWriteAll(root / "SECURITY.md", "# Security\n\nOnly the latest release, `v9.9` and newer, gets fixes.\n");
         agentWriteAll(root / "docs" / "OFFSETS-CURRENT.md", "# Offsets\n\n## 1. 9.9 notes (2026-12-29)\n\nNo new memory offsets were added in 9.9.\n");
         agentWriteAll(root / "docs" / "RESEARCH-NOTES.md", "# Research\n\n## 9.9 research: fixture\n\nFixture research notes.\n");
@@ -6530,9 +6531,10 @@ static void testRound34_91()
         CHECK(obs.tests.command == "tests.bat");
         CHECK(obs.timestamp.size() == 20 && obs.timestamp.back() == 'Z');
         CHECK(obs.timestamp[4] == '-' && obs.timestamp[7] == '-' && obs.timestamp[10] == 'T' && obs.timestamp[13] == ':' && obs.timestamp[16] == ':');
-        CHECK(obs.checks.size() == 12);
+        CHECK(obs.checks.size() == 15);
         CHECK(agentCheck(obs, "version_consistency") && agentCheck(obs, "version_consistency")->ok);
         CHECK(agentCheck(obs, "readme_truth") && agentCheck(obs, "readme_truth")->ok);
+        CHECK(agentCheck(obs, "changelog_truth") && agentCheck(obs, "changelog_truth")->ok);
         CHECK(agentCheck(obs, "readme_layout") && agentCheck(obs, "readme_layout")->ok);
         CHECK(agentCheck(obs, "agent_docs") && agentCheck(obs, "agent_docs")->ok);
         CHECK(agentCheck(obs, "offsets_check") && agentCheck(obs, "offsets_check")->ok);
@@ -6542,8 +6544,10 @@ static void testRound34_91()
         CHECK(agentCheck(obs, "memory_valid") && !agentCheck(obs, "memory_valid")->ok);
         CHECK(agentCheck(obs, "tests_result") && agentCheck(obs, "tests_result")->ok);
         CHECK(agentCheck(obs, "ci_workflows") && agentCheck(obs, "ci_workflows")->ok);
+        CHECK(agentCheck(obs, "workflow_pins") && agentCheck(obs, "workflow_pins")->ok);
         CHECK(agentCheck(obs, "deps_vendored") && agentCheck(obs, "deps_vendored")->ok);
-        CHECK(obs.checksOk == 11);
+        CHECK(agentCheck(obs, "gitignore_hygiene") && agentCheck(obs, "gitignore_hygiene")->ok);
+        CHECK(obs.checksOk == 14);
         CHECK(obs.observeMs >= 0.0);
         CHECK(obs.ci.find("3 of 3 workflows") != std::string::npos);
         CHECK(obs.ci.find("last run unknown") != std::string::npos);
@@ -6701,7 +6705,7 @@ static void testRound34_91()
         CHECK(dryReport.report_line == "agent: Repair agent memory \u00b7 hit rate 0% (0/0) \u00b7 0 blocked");
         CHECK(!fileExists(joinPath(fx.root.string(), "agent-memory.json")));
         CHECK(!fileExists(joinPath(fx.root.string(), "offsets.json.tmp")));
-        CHECK(dryReport.observation.checks.size() == 12);
+        CHECK(dryReport.observation.checks.size() == 15);
 
         const CycleReport first = run_cycle(fo);
         CHECK(first.hasChosen);
@@ -6750,8 +6754,8 @@ static void testRound34_91()
         CHECK(rj["memory"]["per_kind"].contains("memory_health"));
         CHECK(rj["observation"]["version"] == "9.9");
         CHECK(rj["observation"]["tests"]["total"] == 120);
-        CHECK(rj["observation"]["checks"].size() == 12);
-        CHECK(rj["observation"]["checks_ok"] == 12);
+        CHECK(rj["observation"]["checks"].size() == 15);
+        CHECK(rj["observation"]["checks_ok"] == 15);
         CHECK(rj["observation"]["observe_ms"].get<double>() >= 0.0);
         CHECK(rj.contains("explored") && rj["explored"] == false);
         CHECK(rj.contains("retried") && rj["retried"] == false);
@@ -6822,7 +6826,7 @@ static void testRound34_91()
         const ActionResult changelogResult = act(bumpChangelog, fo);
         CHECK(!changelogResult.ok && !changelogResult.changed);
         CHECK(changelogResult.detail.find("CHANGELOG") != std::string::npos);
-        agentWriteAll(changelogPath, "# nightfall changelog\n\n## 9.9 - fixture\n\n- fixture entry.\n\n## 9.8 - old\n\n- old entry.\n");
+        agentWriteAll(changelogPath, "# nightfall changelog\n\n## 9.9 - fixture\n\n- fixture entry; 120 checks.\n\n## 9.8 - old\n\n- old entry.\n");
         CHECK(agentCheck(observe(fo), "version_consistency")->ok);
     }
 
@@ -7011,6 +7015,12 @@ static void testRound34_91()
     {
         const std::filesystem::path resultPath = fx.root / "build" / "last-test-result.json";
         agentWriteAll(resultPath, agentFixtureResult(150, 0));
+        {
+            const std::filesystem::path changelogPath = fx.root / "CHANGELOG.md";
+            std::string cl = agentReadAll(changelogPath);
+            agentReplaceOnce(cl, "120 checks", "150 checks");
+            agentWriteAll(changelogPath, cl);
+        }
         const std::string fixtureMem = joinPath(fx.root.string(), "agent-memory.json");
         Memory mem = loadMemory(fixtureMem, nullptr);
         mem.blocked.push_back(BlockedEntry{ "fix_readme_truth", "readme_truth", 2, "2026-12-29T20:00:00Z" });
@@ -7050,9 +7060,15 @@ static void testRound34_91()
         CHECK(idle.memory.hasObservation && idle.memory.lastObservation.chosen == "nothing to do");
         const Memory kept = loadMemory(fixtureMem, nullptr);
         CHECK(kept.lastObservation.valid && kept.lastObservation.version == "9.9");
-        CHECK(kept.lastObservation.checksTotal == 12 && kept.lastObservation.testsTotal == 150);
+        CHECK(kept.lastObservation.checksTotal == 15 && kept.lastObservation.testsTotal == 150);
         CHECK(kept.history.empty());
         agentWriteAll(resultPath, agentFixtureResult(120, 0));
+        {
+            const std::filesystem::path changelogPath = fx.root / "CHANGELOG.md";
+            std::string cl = agentReadAll(changelogPath);
+            agentReplaceOnce(cl, "150 checks", "120 checks");
+            agentWriteAll(changelogPath, cl);
+        }
     }
 
     // findRoot rejects a folder that is not a repo and finds the real one.
@@ -7068,8 +7084,8 @@ static void testRound34_91()
         const std::string savedMemory = hadMemory ? agentReadAll(realMemPath) : std::string();
         const Observation obs = observe(Options{ realRoot, "", false, "" });
         CHECK(obs.version == std::string(app::versionString()));
-        CHECK(obs.version == "1.92");
-        CHECK(obs.checks.size() == 12);
+        CHECK(obs.version == "1.93");
+        CHECK(obs.checks.size() == 15);
         for (const auto& c : obs.checks) {
             if (c.name == "memory_valid" && !hadMemory) continue;
             CHECK(c.ok);
@@ -7077,7 +7093,7 @@ static void testRound34_91()
         CHECK(obs.ci.find("3 of 3 workflows") != std::string::npos);
         CHECK(obs.deps.pinned == 2 && obs.deps.missing == 0);
         CHECK(obs.errors.size() <= 10);
-        CHECK(agentCheck(obs, "version_consistency")->detail.find("1.92") != std::string::npos);
+        CHECK(agentCheck(obs, "version_consistency")->detail.find("1.93") != std::string::npos);
         CHECK(agentCheck(obs, "offsets_check")->ok);
         CHECK(agentCheck(obs, "settings_check")->ok);
         CHECK(agentCheck(obs, "english_check")->ok);
@@ -7116,9 +7132,9 @@ static void testRound34_91()
         CHECK(after.stats.count(report.chosen.kind) == 1);
         CHECK(after.stats.at(report.chosen.kind).wins >= 1);
         CHECK(after.lastObservation.valid);
-        CHECK(after.lastObservation.version == "1.92");
-        CHECK(after.lastObservation.checksTotal == 12);
-        CHECK(after.lastObservation.checksOk == 12);
+        CHECK(after.lastObservation.version == "1.93");
+        CHECK(after.lastObservation.checksTotal == 15);
+        CHECK(after.lastObservation.checksOk == 15);
         CHECK(after.lastObservation.chosen == report.chosen.kind);
         CHECK(after.contexts.count(contextKey(report.chosen.kind, report.chosen.context)) == 1);
         CHECK(panelLine(realRoot).rfind("agent: ", 0) == 0);
@@ -7189,7 +7205,8 @@ static void testRound35_92()
         const double recentAfterWins = recentRateFor(m, "k", "ctx");
         CHECK_NEAR(afterWinsRate, 6.0 / 7.0, 1e-9);
         CHECK_NEAR(recentAfterWins, (3.05078125 + 1.0) / (3.05078125 + 2.0), 1e-9);
-        CHECK_NEAR(afterWinsEff, 0.5 * afterWinsRate + 0.5 * recentAfterWins, 1e-9);
+        // 1.93: the blend weight is the confidence of the context tries.
+        CHECK_NEAR(afterWinsEff, confidenceFor(5) * afterWinsRate + (1.0 - confidenceFor(5)) * recentAfterWins, 1e-9);
         CHECK(afterWinsEff > 0.75 && afterWinsEff < afterWinsRate);
         CHECK(m.stats.at("k").streak == 0);
         CHECK(m.contexts.at("k@ctx").tries == 5);
@@ -7200,7 +7217,7 @@ static void testRound35_92()
         const double afterLossEff = effectiveRateFor(m, "k", "ctx");
         CHECK_NEAR(afterLossRate, 6.0 / 8.0, 1e-9);
         CHECK_NEAR(recentRateFor(m, "k", "ctx"), (2.2880859375 + 1.0) / (2.2880859375 + 1.0 + 2.0), 1e-9);
-        CHECK_NEAR(afterLossEff, 0.5 * afterLossRate + 0.5 * recentRateFor(m, "k", "ctx"), 1e-9);
+        CHECK_NEAR(afterLossEff, confidenceFor(6) * afterLossRate + (1.0 - confidenceFor(6)) * recentRateFor(m, "k", "ctx"), 1e-9);
         CHECK(afterLossEff < afterLossRate);
         CHECK(scoreFor(0.9, m, "k", "ctx") < scoreFor(0.9, m, "k"));
         // Failure streak grows on losses and resets on a success.
@@ -7319,8 +7336,15 @@ static void testRound35_92()
         CHECK(isBlockedActive(badSince, "fix_readme_truth", "readme_truth", "2026-12-30T03:00:00Z"));
         CHECK(!isBlockedCooled(badSince, "fix_readme_truth", "readme_truth", "2026-12-30T03:00:00Z"));
 
-        // Break the README count so fix_readme_truth is the top action.
+        // Break the README count so fix_readme_truth is the top action. The
+        // CHANGELOG count follows the saved result so only readme_truth fails.
         agentWriteAll(fx.root / "build" / "last-test-result.json", agentFixtureResult(150, 0));
+        {
+            const std::filesystem::path changelogPath = fx.root / "CHANGELOG.md";
+            std::string cl = agentReadAll(changelogPath);
+            agentReplaceOnce(cl, "120 checks", "150 checks");
+            agentWriteAll(changelogPath, cl);
+        }
         const Observation obs = observe(fo);
         CHECK(!agentCheck(obs, "readme_truth")->ok);
         const std::vector<Candidate> ranked = decide(obs, &seed);
@@ -7338,7 +7362,7 @@ static void testRound35_92()
         CHECK(afterEarly.history.back().kind == "memory_health");
         CHECK(afterEarly.history.back().explored);
         CHECK(isBlocked(afterEarly, "fix_readme_truth", "readme_truth"));
-        CHECK(afterEarly.lastObservation.valid && afterEarly.lastObservation.checksOk == 11);
+        CHECK(afterEarly.lastObservation.valid && afterEarly.lastObservation.checksOk == 14);
 
         // After the 6 hour cooldown the blocked action is retried once and succeeds.
         Options later = fo;
@@ -7374,7 +7398,11 @@ static void testRound35_92()
         CHECK(fm.blocked.size() == 1 && fm.blocked[0].failures == 3);
         CHECK(fm.blocked[0].since == "2026-12-30T02:30:00Z");
         CHECK(isBlockedActive(fm, "fix_english_text", "english_check", "2026-12-30T03:00:00Z"));
-        CHECK(isBlockedCooled(fm, "fix_english_text", "english_check", "2026-12-30T08:30:00Z"));
+        // 1.93: the cooldown doubles after a failed retry (12h for 3 failures).
+        CHECK(isBlockedActive(fm, "fix_english_text", "english_check", "2026-12-30T08:30:00Z"));
+        CHECK(blockCooldownRemainingSeconds(fm, "fix_english_text", "english_check", "2026-12-30T08:30:00Z") == 6LL * 3600LL);
+        CHECK(!isBlockedCooled(fm, "fix_english_text", "english_check", "2026-12-30T14:29:59Z"));
+        CHECK(isBlockedCooled(fm, "fix_english_text", "english_check", "2026-12-30T14:30:00Z"));
         CHECK(fm.stats.at("fix_english_text").streak == 3);
         CHECK(fm.contexts.at("fix_english_text@english_check").streak == 3);
         fx.cleanup();
@@ -7492,12 +7520,12 @@ static void testRound35_92()
         mem.stats["memory_health"] = KindStats{ 1, 0, 1, "ts", 0 };
         mem.contexts["fix_readme_truth@readme_truth"] = ContextStats{ 3, 1, 4, 0, "ts" };
         mem.history.push_back(HistoryEntry{ "ts", "memory_health", "memory_health", 0.15, true, "healthy" });
-        mem.lastObservation = ObservationSnapshot{ true, "ts", "9.9", 11, 12, 120, 0, 1, "memory_health" };
+        mem.lastObservation = ObservationSnapshot{ true, "ts", "9.9", 14, 15, 120, 0, 1, "memory_health" };
         const MemorySummary s = summarize(mem);
         CHECK_NEAR(s.confidence.at("fix_readme_truth"), 4.0 / 6.0, 1e-9);
         CHECK_NEAR(s.confidence.at("memory_health"), 1.0 / 3.0, 1e-9);
         CHECK(s.contexts.size() == 1);
-        CHECK(s.hasObservation && s.lastObservation.checksOk == 11);
+        CHECK(s.hasObservation && s.lastObservation.checksOk == 14);
         const nlohmann::json sj = memorySummaryJson(s);
         CHECK(sj["per_kind"]["fix_readme_truth"].contains("confidence"));
         CHECK(sj["per_kind"]["fix_readme_truth"].contains("streak"));
@@ -7505,7 +7533,7 @@ static void testRound35_92()
         CHECK(sj["per_kind"]["memory_health"]["confidence"].get<double>() < sj["per_kind"]["fix_readme_truth"]["confidence"].get<double>());
         CHECK(sj["contexts"].contains("fix_readme_truth@readme_truth"));
         CHECK(sj["contexts"]["fix_readme_truth@readme_truth"]["tries"] == 4);
-        CHECK(sj["last_observation"]["checks_total"] == 12);
+        CHECK(sj["last_observation"]["checks_total"] == 15);
         CHECK(sj["last_observation"]["chosen"] == "memory_health");
         CHECK(sj["last"]["explored"] == false);
 
@@ -7520,6 +7548,267 @@ static void testRound35_92()
         CHECK(line.find("Fix README claims 67%") != std::string::npos);
         CHECK(line.find("Memory health check 50%") != std::string::npos);
         fx.cleanup();
+    }
+}
+
+// ---- 1.93: repo agent upgrades ----------------------------------------------
+
+static void testRound36_93()
+{
+    using namespace agent;
+
+    // 1.93: confidence-weighted blend of the context rate and the recency rate.
+    {
+        Memory m;
+        m.stats["k"] = KindStats{ 3, 1, 4, "ts", 0 };
+        m.contexts["k@ctx"] = ContextStats{ 1, 0, 1, 0, "ts" };
+        m.history.push_back(HistoryEntry{ "t1", "k", "ctx", 0.5, false, "old loss" });
+        m.history.push_back(HistoryEntry{ "t2", "k", "ctx", 0.5, false, "old loss" });
+        m.history.push_back(HistoryEntry{ "t3", "k", "ctx", 0.5, false, "old loss" });
+        m.history.push_back(HistoryEntry{ "t4", "k", "ctx", 0.5, true, "fresh win" });
+        const double ctxRate = 2.0 / 3.0; // laplace(1, 0)
+        const double recRate = recentRateFor(m, "k", "ctx");
+        CHECK_NEAR(recRate, (1.0 + 1.0) / (1.0 + 0.75 + 0.5625 + 0.421875 + 2.0), 1e-9);
+        const double w = confidenceFor(1); // 1/3 from the single context try
+        CHECK_NEAR(w, 1.0 / 3.0, 1e-9);
+        CHECK_NEAR(effectiveRateFor(m, "k", "ctx"), w * ctxRate + (1.0 - w) * recRate, 1e-9);
+        const double oldBlend = 0.5 * ctxRate + 0.5 * recRate;
+        CHECK(effectiveRateFor(m, "k", "ctx") < oldBlend); // recency leads while tries are thin
+        // With no context stats, the kind confidence sets the weight.
+        Memory kindOnly;
+        kindOnly.stats["k2"] = KindStats{ 4, 0, 4, "ts", 0 };
+        kindOnly.history.push_back(HistoryEntry{ "t", "k2", "other", 0.5, true, "win" });
+        const double w2 = confidenceFor(4);
+        CHECK_NEAR(effectiveRateFor(kindOnly, "k2", "newctx"), w2 * rateFor(kindOnly, "k2") + (1.0 - w2) * 0.5, 1e-9);
+        // More context tries move the effective rate toward the context rate.
+        Memory many = m;
+        many.contexts["k@ctx"] = ContextStats{ 8, 0, 8, 0, "ts" };
+        const double ctxRateMany = 9.0 / 10.0;
+        const double wMany = confidenceFor(8);
+        CHECK_NEAR(effectiveRateFor(many, "k", "ctx"), wMany * ctxRateMany + (1.0 - wMany) * recRate, 1e-9);
+        CHECK(effectiveRateFor(many, "k", "ctx") > effectiveRateFor(m, "k", "ctx"));
+    }
+
+    // 1.93: a recent failure streak cuts the score before the action is blocked.
+    {
+        Memory clean;
+        clean.stats["k"] = KindStats{ 2, 0, 2, "ts", 0 };
+        Memory once = clean;
+        once.stats["k"].streak = 1;
+        Memory twice = clean;
+        twice.stats["k"].streak = 2;
+        Memory capped = clean;
+        capped.stats["k"].streak = 5;
+        const double baseScore = scoreFor(0.9, clean, "k", "ctx");
+        CHECK_NEAR(scoreFor(0.9, once, "k", "ctx"), baseScore * 0.92, 1e-9);
+        CHECK_NEAR(scoreFor(0.9, twice, "k", "ctx"), baseScore * 0.84, 1e-9);
+        CHECK_NEAR(scoreFor(0.9, capped, "k", "ctx"), baseScore * 0.84, 1e-9);
+        CHECK_NEAR(scoreFor(0.9, capped, "k"), scoreFor(0.9, clean, "k"), 1e-9); // 3-arg stays plain Laplace
+        CHECK(failureStreakFor(twice, "k", "ctx") == 2);
+        Memory ctxStreak = clean;
+        ctxStreak.contexts["k@ctx"] = ContextStats{ 2, 2, 4, 2, "ts" };
+        CHECK(failureStreakFor(ctxStreak, "k", "ctx") == 2);
+        CHECK(failureStreakFor(clean, "k", "ctx") == 0);
+        // decide: a kind with two recent losses drops below a clean lower base.
+        AgentFixture fx;
+        fx.make();
+        Options fo;
+        fo.root = fx.root.string();
+        Memory streakMem;
+        streakMem.stats["fix_readme_truth"] = KindStats{ 0, 2, 2, "ts", 2 };
+        streakMem.contexts["fix_readme_truth@readme_truth"] = ContextStats{ 0, 2, 2, 2, "ts" };
+        saveMemory(joinPath(fo.root, "agent-memory.json"), streakMem);
+        std::string readme = agentReadAll(fx.root / "README.md");
+        agentReplaceOnce(readme, "tests.bat        :: headless checks (120 checks, 0 failures at 9.9)", "tests.bat        :: headless checks (150 checks, 0 failures at 9.9)");
+        agentWriteAll(fx.root / "README.md", readme);
+        std::string ignore = agentReadAll(fx.root / ".gitignore");
+        agentReplaceOnce(ignore, "*.obj\n", "");
+        agentWriteAll(fx.root / ".gitignore", ignore);
+        const Observation obs = observe(fo);
+        CHECK(!agentCheck(obs, "readme_truth")->ok);
+        CHECK(!agentCheck(obs, "gitignore_hygiene")->ok);
+        const std::vector<Candidate> ranked = decide(obs, &streakMem);
+        CHECK(ranked.size() >= 2);
+        CHECK(ranked.front().kind == "fix_gitignore");
+        CHECK(ranked.front().title == "Fix .gitignore patterns");
+        CHECK_NEAR(ranked.front().base, 0.82, 1e-9);
+        // Without the streak, fix_readme_truth (higher base) wins again.
+        Memory cleanMem;
+        const std::vector<Candidate> rankedClean = decide(obs, &cleanMem);
+        CHECK(rankedClean.front().kind == "fix_readme_truth");
+        // run_cycle picks the clean gitignore fix and it works.
+        Options runOpts = fo;
+        runOpts.timestamp = "2026-12-30T10:00:00Z";
+        const CycleReport rep = run_cycle(runOpts);
+        CHECK(rep.hasChosen && rep.chosen.kind == "fix_gitignore");
+        CHECK(!rep.explored && !rep.retried && rep.blockedSkipped == 0);
+        CHECK(rep.result.ok && rep.result.changed);
+        CHECK(agentCheck(observe(fo), "gitignore_hygiene")->ok);
+        const Memory afterRep = loadMemory(joinPath(fo.root, "agent-memory.json"), nullptr);
+        CHECK(afterRep.stats.at("fix_gitignore").wins == 1 && afterRep.stats.at("fix_gitignore").streak == 0);
+        fx.cleanup();
+    }
+
+    // 1.93: cooldown doubles after each failed retry and stops at 48 hours.
+    {
+        CHECK(blockCooldownFor(0) == 6LL * 3600LL);
+        CHECK(blockCooldownFor(2) == 6LL * 3600LL);
+        CHECK(blockCooldownFor(3) == 12LL * 3600LL);
+        CHECK(blockCooldownFor(4) == 24LL * 3600LL);
+        CHECK(blockCooldownFor(5) == 48LL * 3600LL);
+        CHECK(blockCooldownFor(6) == 48LL * 3600LL);
+        CHECK(kMaxBlockCooldownSeconds == 48 * 60 * 60);
+        Memory m;
+        m.blocked.push_back(BlockedEntry{ "fix_english_text", "english_check", 4, "2026-12-30T00:00:00Z" });
+        CHECK(isBlockedActive(m, "fix_english_text", "english_check", "2026-12-30T23:59:59Z"));
+        CHECK(!isBlockedCooled(m, "fix_english_text", "english_check", "2026-12-30T23:59:59Z"));
+        CHECK(blockCooldownRemainingSeconds(m, "fix_english_text", "english_check", "2026-12-30T20:00:00Z") == 4LL * 3600LL);
+        CHECK(isBlockedCooled(m, "fix_english_text", "english_check", "2026-12-31T00:00:00Z"));
+        m.blocked[0].failures = 6;
+        CHECK(isBlockedActive(m, "fix_english_text", "english_check", "2026-12-31T23:59:59Z"));
+        CHECK(isBlockedCooled(m, "fix_english_text", "english_check", "2027-01-01T00:00:00Z"));
+        CHECK(blockCooldownRemainingSeconds(m, "fix_english_text", "english_check", "2026-12-31T23:00:00Z") == 3600LL);
+        const MemorySummary s = summarize(m);
+        const nlohmann::json sj = memorySummaryJson(s);
+        CHECK(sj["blocked_list"][0]["cooldown_seconds"] == 48 * 60 * 60);
+    }
+
+    // 1.93: workflow_pins check (check-only, no fake fix).
+    {
+        AgentFixture fx;
+        fx.make();
+        Options fo;
+        fo.root = fx.root.string();
+        CHECK(agentCheck(observe(fo), "workflow_pins")->ok);
+        CHECK(agentCheck(observe(fo), "workflow_pins")->detail.find("no workflow uses lines") != std::string::npos);
+        const std::string sha = "3d3c42e5aac5ba805825da76410c181273ba90b1";
+        agentWriteAll(fx.root / ".github" / "workflows" / "release.yml",
+            "name: release\njobs:\n  rel:\n    steps:\n      - uses: actions/checkout@" + sha + " # v7.0.1\n      - uses: actions/setup-node@v4\n      - uses: ./local-action\n");
+        Observation obs = observe(fo);
+        CHECK(!agentCheck(obs, "workflow_pins")->ok);
+        CHECK(agentCheck(obs, "workflow_pins")->detail.find("actions/setup-node@v4 is not pinned") != std::string::npos);
+        CHECK(agentCheck(obs, "workflow_pins")->detail.find("local-action") == std::string::npos);
+        CHECK(agentCandidate(obs, "workflow_pins").kind.empty());
+        agentWriteAll(fx.root / ".github" / "workflows" / "release.yml",
+            "name: release\njobs:\n  rel:\n    steps:\n      - uses: actions/checkout@" + sha + " # v7.0.1\n      - uses: \"actions/setup-node@" + sha + "\"\n      - uses: ./local-action\n      - uses: docker://alpine:3.20\n");
+        obs = observe(fo);
+        CHECK(agentCheck(obs, "workflow_pins")->ok);
+        CHECK(agentCheck(obs, "workflow_pins")->detail == "2 of 2 workflow actions pinned to commit SHAs");
+        agentWriteAll(fx.root / ".github" / "workflows" / "release.yml",
+            "name: release\njobs:\n  rel:\n    steps:\n      - uses: actions/checkout@main\n");
+        CHECK(!agentCheck(observe(fo), "workflow_pins")->ok);
+        fx.cleanup();
+    }
+
+    // 1.93: gitignore_hygiene check and fix_gitignore action.
+    {
+        AgentFixture fx;
+        fx.make();
+        Options fo;
+        fo.root = fx.root.string();
+        CHECK(agentCheck(observe(fo), "gitignore_hygiene")->ok);
+        CHECK(agentCheck(observe(fo), "gitignore_hygiene")->detail.find("build output") != std::string::npos);
+        agentWriteAll(fx.root / ".gitignore", "build/\n*.exe\n");
+        Observation obs = observe(fo);
+        CHECK(!agentCheck(obs, "gitignore_hygiene")->ok);
+        CHECK(agentCheck(obs, "gitignore_hygiene")->detail.find("*.obj") != std::string::npos);
+        CHECK(agentCheck(obs, "gitignore_hygiene")->detail.find("*.pdb") != std::string::npos);
+        CHECK(agentCheck(obs, "gitignore_hygiene")->detail.find("SHA256SUMS.txt") != std::string::npos);
+        Candidate fixIgnore = agentCandidate(obs, "fix_gitignore");
+        CHECK(fixIgnore.kind == "fix_gitignore" && fixIgnore.title == "Fix .gitignore patterns");
+        CHECK(fixIgnore.context == "gitignore_hygiene");
+        CHECK_NEAR(fixIgnore.base, 0.82, 1e-9);
+        Options dry = fo;
+        dry.dryRun = true;
+        const ActionResult dryAct = act(fixIgnore, dry);
+        CHECK(dryAct.ok && dryAct.changed && dryAct.detail.find("dry run") != std::string::npos);
+        CHECK(agentReadAll(fx.root / ".gitignore") == "build/\n*.exe\n");
+        const ActionResult fixed = act(fixIgnore, fo);
+        CHECK(fixed.ok && fixed.changed);
+        const std::string ignore = agentReadAll(fx.root / ".gitignore");
+        CHECK(ignore.find("build/\n*.exe\n*.obj\n*.pdb\nSHA256SUMS.txt\n") != std::string::npos);
+        CHECK(agentCheck(observe(fo), "gitignore_hygiene")->ok);
+        const ActionResult again = act(fixIgnore, fo);
+        CHECK(again.ok && !again.changed);
+        // Missing .gitignore is created with every required pattern.
+        std::error_code ec;
+        std::filesystem::remove(fx.root / ".gitignore", ec);
+        obs = observe(fo);
+        CHECK(!agentCheck(obs, "gitignore_hygiene")->ok);
+        CHECK(agentCheck(obs, "gitignore_hygiene")->detail.find("missing") != std::string::npos);
+        const ActionResult created = act(agentCandidate(obs, "fix_gitignore"), fo);
+        CHECK(created.ok && created.changed);
+        CHECK(agentCheck(observe(fo), "gitignore_hygiene")->ok);
+        fx.cleanup();
+    }
+
+    // 1.93: changelog_truth check and fix_changelog_count action.
+    {
+        AgentFixture fx;
+        fx.make();
+        Options fo;
+        fo.root = fx.root.string();
+        Observation obs = observe(fo);
+        CHECK(agentCheck(obs, "changelog_truth") && agentCheck(obs, "changelog_truth")->ok);
+        CHECK(agentCheck(obs, "changelog_truth")->detail.find("120 checks") != std::string::npos);
+        agentWriteAll(fx.root / "build" / "last-test-result.json", agentFixtureResult(150, 0));
+        obs = observe(fo);
+        CHECK(!agentCheck(obs, "changelog_truth")->ok);
+        CHECK(agentCheck(obs, "changelog_truth")->detail.find("CHANGELOG says 120 checks") != std::string::npos);
+        CHECK(agentCheck(obs, "changelog_truth")->detail.find("150") != std::string::npos);
+        Candidate fixCount = agentCandidate(obs, "fix_changelog_count");
+        CHECK(fixCount.kind == "fix_changelog_count" && fixCount.title == "Fix CHANGELOG test count");
+        CHECK(fixCount.context == "changelog_truth");
+        CHECK_NEAR(fixCount.base, 0.81, 1e-9);
+        Options dry = fo;
+        dry.dryRun = true;
+        const ActionResult dryAct = act(fixCount, dry);
+        CHECK(dryAct.ok && dryAct.changed && dryAct.detail.find("dry run") != std::string::npos);
+        CHECK(agentReadAll(fx.root / "CHANGELOG.md").find("120 checks") != std::string::npos);
+        const ActionResult fixed = act(fixCount, fo);
+        CHECK(fixed.ok && fixed.changed);
+        const std::string cl = agentReadAll(fx.root / "CHANGELOG.md");
+        CHECK(cl.find("- fixture entry; 150 checks.") != std::string::npos);
+        CHECK(cl.find("## 9.8 - old") != std::string::npos);
+        CHECK(cl.find("120 checks") == std::string::npos);
+        CHECK(agentCheck(observe(fo), "changelog_truth")->ok);
+        const ActionResult again = act(fixCount, fo);
+        CHECK(again.ok && !again.changed);
+        // A top entry without a test count fails honestly and is never invented.
+        agentWriteAll(fx.root / "CHANGELOG.md", "# nightfall changelog\n\n## 9.9 - fixture\n\n- no count here.\n\n## 9.8 - old\n\n- old entry; 150 checks.\n");
+        obs = observe(fo);
+        CHECK(!agentCheck(obs, "changelog_truth")->ok);
+        CHECK(agentCheck(obs, "changelog_truth")->detail.find("no test count") != std::string::npos);
+        const ActionResult manual = act(agentCandidate(obs, "fix_changelog_count"), fo);
+        CHECK(!manual.ok && !manual.changed);
+        CHECK(manual.detail.find("by hand") != std::string::npos);
+        // Top version mismatch is reported and the count fix does not fake it.
+        agentWriteAll(fx.root / "CHANGELOG.md", "# nightfall changelog\n\n## 9.8 - old\n\n- old entry; 150 checks.\n");
+        obs = observe(fo);
+        CHECK(!agentCheck(obs, "changelog_truth")->ok);
+        CHECK(agentCheck(obs, "changelog_truth")->detail.find("top entry is 9.8") != std::string::npos);
+        const ActionResult wrongTop = act(agentCandidate(obs, "fix_changelog_count"), fo);
+        CHECK(!wrongTop.ok && !wrongTop.changed);
+        CHECK(wrongTop.detail.find("CHANGELOG top entry says 9.8") != std::string::npos);
+        fx.cleanup();
+    }
+
+    // 1.93: the real repo has 15 checks, all green, with the new checks passing.
+    {
+        const std::string realRoot = findRoot();
+        CHECK(!realRoot.empty());
+        const Observation obs = observe(Options{ realRoot, "", false, "" });
+        CHECK(obs.version == "1.93");
+        CHECK(obs.checks.size() == 15);
+        for (const auto& c : obs.checks) {
+            if (c.name == "memory_valid" && !fileExists(joinPath(realRoot, "agent-memory.json"))) continue;
+            CHECK(c.ok);
+        }
+        CHECK(agentCheck(obs, "workflow_pins")->detail == "3 of 3 workflow actions pinned to commit SHAs");
+        CHECK(agentCheck(obs, "gitignore_hygiene")->ok);
+        CHECK(agentCheck(obs, "changelog_truth")->ok);
+        if (obs.tests.known)
+            CHECK(agentCheck(obs, "changelog_truth")->detail.find(std::to_string(obs.tests.total)) != std::string::npos);
     }
 }
 
@@ -7582,6 +7871,7 @@ int main(int argc, char** argv)
     testRound33_90();
     testRound34_91(); // 1.91: repo agent
     testRound35_92(); // 1.92: repo agent upgrades
+    testRound36_93(); // 1.93: repo agent upgrades
     // 1.70: offsets refresh schedule while waiting for the game.
     {
         CHECK(!nf::offsetsRefreshDue(0, false));
