@@ -22,7 +22,7 @@
   backoff.
 - Docs: README, CHANGELOG, SECURITY, offsets notes and research notes updated.
 - Preview renders refreshed at 1.93.
-- Version 1.93 everywhere; 8402 checks.
+- Version 1.93 everywhere; 8404 checks.
 
 ## 1.92 - smarter repo agent, cooldown retry, confidence, docs checks
 

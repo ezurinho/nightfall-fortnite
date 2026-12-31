@@ -2047,7 +2047,9 @@ inline std::string changelogTopSection(const std::string& changelog)
     return start == std::string::npos ? std::string() : changelog.substr(start);
 }
 
-// Finds the first "<number> checks" token in a CHANGELOG section.
+// Finds the first "<number> checks" token in a CHANGELOG section. A token
+// followed by "total" (like "15 checks total") counts the checks in the agent,
+// not the saved test result, so it is skipped.
 inline bool changelogChecksRange(const std::string& section, size_t& start, size_t& end)
 {
     const std::string word = " checks";
@@ -2055,6 +2057,10 @@ inline bool changelogChecksRange(const std::string& section, size_t& start, size
     while (true) {
         const size_t p = section.find(word, pos);
         if (p == std::string::npos) return false;
+        pos = p + word.size();
+        size_t after = pos;
+        while (after < section.size() && (section[after] == ' ' || section[after] == '\t')) ++after;
+        if (section.compare(after, 5, "total") == 0) continue;
         size_t digits = p;
         while (digits > 0 && section[digits - 1] >= '0' && section[digits - 1] <= '9') --digits;
         if (digits < p && (digits == 0 || !std::isalnum(static_cast<unsigned char>(section[digits - 1])))) {
@@ -2062,7 +2068,6 @@ inline bool changelogChecksRange(const std::string& section, size_t& start, size
             end = p;
             return true;
         }
-        pos = p + word.size();
     }
 }
 

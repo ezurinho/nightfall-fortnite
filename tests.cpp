@@ -7774,6 +7774,10 @@ static void testRound36_93()
         CHECK(agentCheck(observe(fo), "changelog_truth")->ok);
         const ActionResult again = act(fixCount, fo);
         CHECK(again.ok && !again.changed);
+        // A "N checks total" phrase (like the 1.93 entry) is not the result count.
+        agentWriteAll(fx.root / "CHANGELOG.md", "# nightfall changelog\n\n## 9.9 - fixture\n\n- New checks: 15 checks total. Version 9.9; 150 checks.\n\n## 9.8 - old\n\n- old entry.\n");
+        CHECK(agentCheck(observe(fo), "changelog_truth")->ok);
+        CHECK(agentCheck(observe(fo), "changelog_truth")->detail.find("150 checks") != std::string::npos);
         // A top entry without a test count fails honestly and is never invented.
         agentWriteAll(fx.root / "CHANGELOG.md", "# nightfall changelog\n\n## 9.9 - fixture\n\n- no count here.\n\n## 9.8 - old\n\n- old entry; 150 checks.\n");
         obs = observe(fo);

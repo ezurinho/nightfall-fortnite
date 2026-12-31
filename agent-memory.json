@@ -2,11 +2,11 @@
   "blocked": [],
   "contexts": {
     "memory_health@memory_health": {
-      "last": "2026-12-30T08:07:04Z",
+      "last": "2026-12-31T01:31:47Z",
       "losses": 0,
       "streak": 0,
-      "tries": 1,
-      "wins": 1
+      "tries": 2,
+      "wins": 2
     }
   },
   "history": [
@@ -45,17 +45,26 @@
       "ok": true,
       "score": 0.16125,
       "ts": "2026-12-30T08:07:04Z"
+    },
+    {
+      "context": "memory_health",
+      "detail": "agent memory healthy: 4 history entries, hit rate 100% (4/4)",
+      "explored": false,
+      "kind": "memory_health",
+      "ok": true,
+      "score": 0.16014492753623188,
+      "ts": "2026-12-31T01:31:47Z"
     }
   ],
   "last_observation": {
-    "checks_ok": 12,
-    "checks_total": 12,
+    "checks_ok": 15,
+    "checks_total": 15,
     "chosen": "memory_health",
     "errors": 0,
     "tests_failed": 0,
-    "tests_total": 8279,
-    "ts": "2026-12-30T08:07:03Z",
-    "version": "1.92"
+    "tests_total": 8404,
+    "ts": "2026-12-31T01:31:47Z",
+    "version": "1.93"
   },
   "stats": {
     "fix_agent_memory": {
@@ -66,11 +75,11 @@
       "wins": 1
     },
     "memory_health": {
-      "last": "2026-12-30T08:07:04Z",
+      "last": "2026-12-31T01:31:47Z",
       "losses": 0,
       "streak": 0,
-      "tries": 3,
-      "wins": 3
+      "tries": 4,
+      "wins": 4
     }
   },
   "version": 1

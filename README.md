@@ -182,7 +182,7 @@ The release exe is unsigned.
 
 ```bat
 build.bat        :: build nightfall.exe
-tests.bat        :: headless checks (8402 checks, 0 failures at 1.93)
+tests.bat        :: headless checks (8404 checks, 0 failures at 1.93)
 ```
 
 Start Fortnite, get in a match, then run `run.bat` (`--no-console`).
@@ -278,7 +278,7 @@ docs/                offsets notes, render previews, research notes
 
 ## Tested and not tested
 
-- Tested headless: `tests.bat` prints **8402 checks, 0 failures** at 1.93.
+- Tested headless: `tests.bat` prints **8404 checks, 0 failures** at 1.93.
   The checks cover projection, name decrypt, JSON, offsets loading, humanize
   helpers, FName decode, radar basis and compass angles, loot filters,
   categories, throwables / consumables / traps, smart heals thresholds, hide

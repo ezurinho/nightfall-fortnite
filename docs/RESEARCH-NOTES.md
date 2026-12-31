@@ -2075,7 +2075,7 @@ Changes in 1.93:
   blocked entries include cooldown_seconds.
 - New checks and actions: changelog_truth / fix_changelog_count,
   workflow_pins (check only) and gitignore_hygiene / fix_gitignore.
-- Tests: 8402 checks, 0 failures. New round 36 checks cover the confidence
+- Tests: 8404 checks, 0 failures. New round 36 checks cover the confidence
   blend, streak penalty and ranking change, cooldown backoff and cap,
   workflow pins, gitignore fix, CHANGELOG count fix and the real repo checks.
 
